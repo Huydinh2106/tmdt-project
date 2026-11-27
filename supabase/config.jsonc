@@ -1,0 +1,29 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  "project_id": "webgis-vietnam",
+  "api": {
+    "enabled": true,
+    "port": 54321,
+    "schemas": ["public"],
+    "extra_search_path": ["public", "extensions"],
+    "max_rows": 1000,
+    "auto_expose_new_tables": false
+  },
+  "db": {
+    "port": 54322,
+    "shadow_port": 54320,
+    "major_version": 17,
+    "migrations": { "enabled": true },
+    "seed": { "enabled": true, "sql_paths": ["./seed.sql"] }
+  },
+  "studio": { "enabled": true, "port": 54323 },
+  "storage": { "enabled": true, "file_size_limit": "50MiB" },
+  "auth": {
+    "enabled": true,
+    "site_url": "http://localhost:3000",
+    "enable_signup": false
+  },
+  "realtime": { "enabled": false },
+  "edge_runtime": { "enabled": false },
+  "analytics": { "enabled": false }
+}

@@ -1,0 +1,2 @@
+-- Migrations provide the built-in layer catalog.
+-- Import market data separately with its source, version and license.

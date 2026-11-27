@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+  --color-background: #ffffff;
+  --color-foreground: #14282b;
+  --color-muted: #edf4f3;
+  --color-muted-foreground: #4b6265;
+  --color-border: #dbe6e5;
+  --color-primary: #006c63;
+  --color-primary-foreground: #ffffff;
+}
+
+body { @apply bg-background font-sans text-foreground antialiased; }
+::selection { @apply bg-primary/20; }
+
+.map-grid {
+  background-color: #eaf3ef;
+  background-image: linear-gradient(#d1e4df 1px, transparent 1px),
+    linear-gradient(90deg, #d1e4df 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.map-host.mapboxgl-map {
+  position: absolute;
+  inset: 0;
+}
+
+.map-host a:focus-visible { outline: 2px solid var(--color-primary); }

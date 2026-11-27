@@ -1,0 +1,21 @@
+# Schema dữ liệu
+
+Migrations theo thứ tự tạo PostGIS và bảng, áp dụng quyền cùng Storage, rồi thêm RPC đọc. PostGIS nằm ở schema `extensions`. Nếu DEV đã bật PostGIS ở schema khác, đối chiếu trước khi áp dụng vì migration dùng `extensions.geometry`. Chuẩn geometry là EPSG:4326. Các geometry có GiST index. Bản ghi nguồn cần nguồn thật, mã định danh ổn định và quyền sử dụng phù hợp.
+
+| Bảng | Ý nghĩa |
+| --- | --- |
+| `profiles` | Một hàng theo mỗi `auth.users.id`, tạo bằng trigger. Chủ sở hữu xem và chỉnh tên hiển thị. |
+| `admin_regions` | Vùng kinh tế theo mã và thời kỳ. Ranh giới đa vùng tùy tập dữ liệu. |
+| `admin_units` | Phiên bản đơn vị tỉnh/huyện/xã, quan hệ cha và vùng, ranh giới MultiPolygon. Mã có thể tái sử dụng giữa các thời kỳ. Cấp huyện phục vụ lịch sử. |
+| `admin_lineage` | Quan hệ nhiều-nhiều giữa các phiên bản đơn vị, ngày hiệu lực, loại thay đổi, nguồn và tỷ lệ diện tích nếu có. |
+| `pois` | Điểm quan tâm dùng chung, định danh theo nguồn và mã bên ngoài. Dữ liệu cần ở mức địa điểm/cơ sở được phép chia sẻ. |
+| `demographics_timeseries` | Dân số, số hộ và thu nhập VND/người/tháng theo phiên bản đơn vị, kỳ quan sát và nguồn. |
+| `h3_market_grid` | Chỉ số theo ô H3, độ phân giải, kỳ và nguồn, cùng geometry để PostGIS hiển thị và truy vấn. |
+| `layer_catalog` | Danh mục lớp dựng sẵn và lớp riêng của từng người dùng. Slug duy nhất. |
+| `custom_layer_features` | GeoJSON được lưu thành geometry và thuộc tính JSONB, liên kết với lớp do người dùng sở hữu. |
+| `sdss_scenarios` | Kịch bản cá nhân, tên mô hình và tham số có cấu trúc JSON. |
+| `audit_logs` | Dòng sự kiện từ writer được tin cậy. Chưa có luồng nghiệp vụ tạo audit tự động. |
+
+ETL cần kiểm tra hình học, quan hệ cha/con và tránh khoảng hiệu lực chồng lấn cho cùng mã. Dùng khoảng thời gian dạng `[bắt đầu, kết thúc)`. Bảng H3 lưu chỉ mục dạng chuỗi hex để đi qua PostgreSQL và JavaScript chính xác. Quy trình nạp xác thực ô H3 thật và độ phân giải bằng thư viện H3. Cơ sở dữ liệu hiện dùng PostGIS, chưa dùng h3-pg. Tìm kiếm danh mục hiện chuẩn hóa dấu ở frontend. Khi có tra cứu địa giới server-side, đánh giá `unaccent` và `pg_trgm` cùng chỉ mục phù hợp.
+
+RLS được bật cho 11 bảng. Người dùng đăng nhập có quyền đọc bảng tham chiếu, đọc/chỉnh sửa dữ liệu theo chủ sở hữu ở những bảng cho phép. `service_role` quản lý dữ liệu tham chiếu và audit. `gis-uploads` và `report-exports` là bucket riêng tư. Upload cho phép người dùng quản lý tệp của họ dưới tiền tố `<user-id>/`. Export do backend ghi và người dùng đọc trong tiền tố của mình.
