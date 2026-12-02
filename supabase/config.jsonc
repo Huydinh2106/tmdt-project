@@ -21,7 +21,17 @@
   "auth": {
     "enabled": true,
     "site_url": "http://localhost:3000",
-    "enable_signup": false
+    "enable_signup": false,
+    "email": {
+      "otp_length": 6,
+      "otp_expiry": 600,
+      "template": {
+        "magic_link": {
+          "subject": "Mã đăng nhập WebGIS Thị trường",
+          "content_path": "./supabase/templates/magic-link.html"
+        }
+      }
+    }
   },
   "realtime": { "enabled": false },
   "edge_runtime": { "enabled": false },

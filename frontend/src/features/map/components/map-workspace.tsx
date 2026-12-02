@@ -58,7 +58,8 @@ export function MapWorkspace({ mapEnabled, userId, configured }: {
     <div className="grid items-stretch gap-3 lg:grid-cols-[13.5rem_minmax(0,1fr)_14rem] xl:grid-cols-[15rem_minmax(0,1fr)_16rem] 2xl:grid-cols-[17rem_minmax(0,1fr)_17rem]">
       <div className="order-2 lg:order-0 [&>aside]:h-full">
         <LayerPanel layers={layers} ready={ready} states={states}
-          pending={Boolean(userId && catalog.isPending)} error={catalog.isError} retry={() => { void catalog.refetch(); }} />
+          pending={Boolean(userId && catalog.isPending)} error={catalog.isError} retry={() => { void catalog.refetch(); }}
+          canManage={Boolean(userId && !catalog.isError)} />
       </div>
       <MapCanvas mapEnabled={mapEnabled} overlays={overlays} onViewportChange={setViewport} />
       <div className="order-3 lg:order-0 [&>aside]:h-full">

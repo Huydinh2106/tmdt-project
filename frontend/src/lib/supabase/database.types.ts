@@ -427,6 +427,7 @@ export type Database = {
         Returns: Json;
       };
       get_workspace_summary: { Args: Record<PropertyKey, never>; Returns: Json };
+      import_custom_layer: { Args: { collection: Json; layer_name: string }; Returns: Json };
     };
     Enums: {
       [_ in never]: never;

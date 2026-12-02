@@ -7,6 +7,7 @@ export const layerColors = {
 };
 
 export type LayerDefinition = {
+  id?: string;
   slug: string;
   name: string;
   description: string;
