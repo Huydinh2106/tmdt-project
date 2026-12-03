@@ -8,5 +8,8 @@ next-env.d.ts
 supabase/.temp/
 supabase/.branches/
 .venv/
+python-services/.cache/
+python-services/build/
+*.egg-info/
 __pycache__/
 .pytest_cache/

@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Calendar, GitBranch, MapPinned, Store, Users } from "lucide-react";
+import { useState } from "react";
 import {
   adminLevelLabel,
   type FeatureDetailProps,
@@ -27,7 +28,11 @@ export function AdminUnitDetail({
   const fromFeature = selectedAdminUnitFromFeature(selection.feature);
   const unitId = fromFeature?.id ?? null;
   const setReferenceDate = useMapStore((state) => state.setReferenceDate);
+  const setSelection = useMapStore((state) => state.setSelection);
+  const setLayerSetting = useMapStore((state) => state.setLayerSetting);
   const focusBounds = useMapStore((state) => state.focusBounds);
+  const [jumpingId, setJumpingId] = useState<string | null>(null);
+  const [jumpError, setJumpError] = useState<string | null>(null);
 
   const detail = useQuery({
     queryKey: ["admin-unit-detail", userId, unitId],
@@ -37,6 +42,54 @@ export function AdminUnitDetail({
 
   const info = detail.data ?? fromFeature;
   const isPinned = Boolean(info && selectedAdminUnit?.id === info.id);
+
+  async function jumpToUnitVersion(targetId: string, preferredDate?: string) {
+    setJumpError(null);
+    setJumpingId(targetId);
+    try {
+      const controller = new AbortController();
+      const target = await getAdminUnitDetail(targetId, controller.signal);
+      if (!target) {
+        setJumpError("Không tìm thấy phiên bản địa bàn mục tiêu.");
+        return;
+      }
+      const nextDate = preferredDate ?? target.validFrom;
+      if (nextDate) setReferenceDate(nextDate);
+      setLayerSetting("dia-gioi", { visible: true });
+      onSelectAdminUnit(target);
+      if (target.bounds) {
+        focusBounds(target.bounds, { maxZoom: target.level === "commune" ? 13 : 10 });
+      }
+      const center: [number, number] = target.bounds
+        ? [(target.bounds[0] + target.bounds[2]) / 2, (target.bounds[1] + target.bounds[3]) / 2]
+        : selection.at;
+      setSelection({
+        layerId: "dia-gioi",
+        at: center,
+        feature: {
+          type: "Feature",
+          id: target.id,
+          geometry: target.geometry ?? { type: "Point", coordinates: center },
+          properties: {
+            id: target.id,
+            name: target.name,
+            code: target.code,
+            level: target.level,
+            parentId: target.parentId,
+            parentName: target.parentName,
+            region: target.regionName,
+            validFrom: target.validFrom,
+            validTo: target.validTo,
+            source: target.source,
+          },
+        },
+      });
+    } catch {
+      setJumpError("Không thể tải phiên bản địa bàn đã chọn.");
+    } finally {
+      setJumpingId(null);
+    }
+  }
 
   if (!info) {
     return <p className="gis-small-note">Không đọc được mã phiên bản địa bàn từ đối tượng này.</p>;
@@ -77,6 +130,12 @@ export function AdminUnitDetail({
           <Store size={14} aria-hidden="true" /> POI
         </button>
       </div>
+
+      {jumpError && (
+        <p role="alert" className="gis-small-note">
+          {jumpError}
+        </p>
+      )}
 
       <dl className="gis-attributes">
         <div>
@@ -130,10 +189,20 @@ export function AdminUnitDetail({
             <ul className="gis-lineage-list">
               {detail.data.predecessors.map((item) => (
                 <li key={`${item.unitId}-${item.effectiveOn}`}>
-                  <span>
-                    {changeTypeLabels[item.changeType] ?? item.changeType} từ <strong>{item.name}</strong> ({item.code})
-                  </span>
-                  <small>Hiệu lực {item.effectiveOn}</small>
+                  <button
+                    type="button"
+                    className="gis-text-button"
+                    style={{ textAlign: "left" }}
+                    disabled={jumpingId === item.unitId}
+                    onClick={() => void jumpToUnitVersion(item.unitId, "2024-06-01")}
+                  >
+                    {changeTypeLabels[item.changeType] ?? item.changeType} từ <strong>{item.name}</strong> (mã{" "}
+                    {item.code})
+                  </button>
+                  <small>
+                    Hiệu lực {item.effectiveOn}
+                    {item.areaFraction !== null ? ` · Tỷ lệ diện tích ~${Math.round(item.areaFraction * 100)}%` : ""}
+                  </small>
                 </li>
               ))}
             </ul>
@@ -142,9 +211,16 @@ export function AdminUnitDetail({
             <ul className="gis-lineage-list">
               {detail.data.successors.map((item) => (
                 <li key={`${item.unitId}-${item.effectiveOn}`}>
-                  <span>
-                    Chuyển thành <strong>{item.name}</strong> ({item.code}) · {changeTypeLabels[item.changeType] ?? item.changeType}
-                  </span>
+                  <button
+                    type="button"
+                    className="gis-text-button"
+                    style={{ textAlign: "left" }}
+                    disabled={jumpingId === item.unitId}
+                    onClick={() => void jumpToUnitVersion(item.unitId, item.effectiveOn)}
+                  >
+                    Chuyển thành <strong>{item.name}</strong> (mã {item.code}) ·{" "}
+                    {changeTypeLabels[item.changeType] ?? item.changeType}
+                  </button>
                   <small>Hiệu lực {item.effectiveOn}</small>
                 </li>
               ))}
@@ -156,7 +232,7 @@ export function AdminUnitDetail({
       {detail.data && detail.data.versions.length > 1 && (
         <section className="gis-lineage-section">
           <h4>
-            <Calendar size={14} aria-hidden="true" /> Các phiên bản theo thời kỳ
+            <Calendar size={14} aria-hidden="true" /> Các phiên bản dùng cùng mã ({info.code})
           </h4>
           <ul className="gis-version-list">
             {detail.data.versions.map((version) => (
@@ -164,9 +240,10 @@ export function AdminUnitDetail({
                 <button
                   type="button"
                   className="gis-text-button"
-                  onClick={() => setReferenceDate(version.validFrom)}
+                  disabled={jumpingId === version.id || version.id === info.id}
+                  onClick={() => void jumpToUnitVersion(version.id, version.validFrom)}
                 >
-                  {version.validFrom} → {version.validTo ?? "Hiện hành"} ({version.name})
+                  {version.validFrom} → {version.validTo ?? "Hiện hành"} · {version.name}
                 </button>
               </li>
             ))}

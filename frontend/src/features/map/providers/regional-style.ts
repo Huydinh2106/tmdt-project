@@ -106,9 +106,7 @@ export function regionalStyle(dark: boolean): StyleSpecification {
 
 export const vietnamLabels: { at: [number, number]; text: string; type?: string }[] = [
   { at: [105.85, 21.03], text: "Hà Nội", type: "city" },
-  { at: [106.68, 20.85], text: "Hải Phòng", type: "city" },
   { at: [105.69, 18.67], text: "Vinh" },
-  { at: [107.59, 16.46], text: "Huế" },
   { at: [108.21, 16.05], text: "Đà Nẵng", type: "city" },
   { at: [109.19, 12.24], text: "Nha Trang" },
   { at: [106.70, 10.78], text: "TP. Hồ Chí Minh", type: "city" },

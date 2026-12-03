@@ -323,6 +323,11 @@ div.gis-map-message { display: grid; justify-items: center; gap: .64rem; }
   display: inline-flex; align-items: center; justify-content: center; gap: .35rem;
   font-size: .71rem; font-weight: 600;
 }
+.gis-quick-actions button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--gis-accent) 55%, var(--gis-border));
+  background: color-mix(in srgb, var(--gis-accent) 13%, var(--gis-field));
+  color: var(--gis-accent);
+}
 .gis-result-list { display: grid; gap: .42rem; }
 .gis-result-item {
   width: 100%; display: grid; gap: .2rem; padding: .58rem .65rem; text-align: left;
