@@ -1,41 +1,118 @@
 import { create } from "zustand";
 import { defaultLayerOrder } from "@/features/layers/catalog";
-import type { MapSelection, MapViewport } from "@/features/map/types/map-provider";
+import type {
+  LngLatBoundsTuple,
+  MapChoroplethScale,
+  MapSelection,
+  MapViewport,
+} from "@/features/map/types/map-provider";
+import {
+  todayIsoDate,
+  type AdminLevel,
+  type MapFocusCommand,
+  type SelectedAdminUnit,
+  type WorkspaceTab,
+} from "@/features/map/types/workspace-contracts";
 
-type LayerSetting = { visible: boolean; opacity: number };
+export type LayerSetting = { visible: boolean; opacity: number };
 
 type MapState = {
   layerSettings: Record<string, LayerSetting>;
   layerOrder: string[];
+  layerChoropleths: Record<string, MapChoroplethScale | undefined>;
   viewport: MapViewport | null;
   selection: MapSelection | null;
+  selectedAdminUnit: SelectedAdminUnit | null;
+  referenceDate: string;
+  adminLevelFilter: "auto" | AdminLevel;
+  activeTab: WorkspaceTab;
+  focusCommand: MapFocusCommand | null;
   setLayerSetting: (slug: string, change: Partial<LayerSetting>) => void;
   moveLayer: (slug: string, target: string, currentOrder: string[]) => void;
+  setLayerChoropleth: (slug: string, scale: MapChoroplethScale | undefined) => void;
   setViewport: (viewport: MapViewport | null) => void;
   setSelection: (selection: MapSelection | null) => void;
+  setSelectedAdminUnit: (unit: SelectedAdminUnit | null) => void;
+  setReferenceDate: (date: string) => void;
+  setAdminLevelFilter: (level: "auto" | AdminLevel) => void;
+  setActiveTab: (tab: WorkspaceTab) => void;
+  focusPoint: (at: [number, number], zoom?: number) => void;
+  focusBounds: (bounds: LngLatBoundsTuple, options?: { padding?: number; maxZoom?: number }) => void;
+  resetSessionState: () => void;
 };
 
+let focusNonce = 0;
+
+/**
+ * Per MAP-02: when an authenticated session is ready, `dia-gioi` is enabled by default.
+ */
 export function defaultLayerSetting(slug: string): LayerSetting {
-  return { visible: ["dia-gioi", "poi", "h3"].includes(slug), opacity: slug === "h3" ? 0.8 : 1 };
+  return {
+    visible: slug === "dia-gioi",
+    opacity: slug === "h3" ? 0.8 : 1,
+  };
 }
 
 export const useMapStore = create<MapState>((set) => ({
   layerSettings: {},
   layerOrder: defaultLayerOrder,
+  layerChoropleths: {},
   viewport: null,
   selection: null,
-  setLayerSetting: (slug, change) => set((state) => ({
-    layerSettings: {
-      ...state.layerSettings,
-      [slug]: { ...(state.layerSettings[slug] ?? defaultLayerSetting(slug)), ...change },
-    },
-  })),
+  selectedAdminUnit: null,
+  referenceDate: todayIsoDate(),
+  adminLevelFilter: "auto",
+  activeTab: "overview",
+  focusCommand: null,
+  setLayerSetting: (slug, change) =>
+    set((state) => ({
+      layerSettings: {
+        ...state.layerSettings,
+        [slug]: { ...(state.layerSettings[slug] ?? defaultLayerSetting(slug)), ...change },
+      },
+    })),
   moveLayer: (slug, target, currentOrder) => {
     if (slug === target) return;
     const nextOrder = currentOrder.filter((id) => id !== slug);
     nextOrder.splice(currentOrder.indexOf(target), 0, slug);
     set({ layerOrder: nextOrder });
   },
+  setLayerChoropleth: (slug, scale) =>
+    set((state) => ({
+      layerChoropleths: { ...state.layerChoropleths, [slug]: scale },
+    })),
   setViewport: (viewport) => set({ viewport }),
   setSelection: (selection) => set({ selection }),
+  setSelectedAdminUnit: (selectedAdminUnit) => set({ selectedAdminUnit }),
+  setReferenceDate: (referenceDate) => set({ referenceDate: referenceDate || todayIsoDate() }),
+  setAdminLevelFilter: (adminLevelFilter) => set({ adminLevelFilter }),
+  setActiveTab: (activeTab) => set({ activeTab }),
+  focusPoint: (at, zoom) => {
+    focusNonce += 1;
+    set({ focusCommand: { type: "point", at, zoom, nonce: focusNonce } });
+  },
+  focusBounds: (bounds, options) => {
+    focusNonce += 1;
+    set({
+      focusCommand: {
+        type: "bounds",
+        bounds,
+        padding: options?.padding,
+        maxZoom: options?.maxZoom,
+        nonce: focusNonce,
+      },
+    });
+  },
+  resetSessionState: () =>
+    set({
+      layerSettings: {},
+      layerOrder: defaultLayerOrder,
+      layerChoropleths: {},
+      selection: null,
+      selectedAdminUnit: null,
+      referenceDate: todayIsoDate(),
+      adminLevelFilter: "auto",
+      activeTab: "overview",
+      focusCommand: null,
+    }),
 }));

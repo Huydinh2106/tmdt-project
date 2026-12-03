@@ -2,11 +2,40 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(15);
+select plan(22);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000001', 'owner@example.test'),
   ('00000000-0000-4000-8000-000000000002', 'other@example.test');
+
+insert into public.admin_units (id, code, name, level, valid_during, source, geom) values
+  (
+    '10000000-0000-4000-8000-000000000001',
+    '01',
+    'Thành phố Hà Nội',
+    'province',
+    daterange('2020-01-01', '2025-07-01', '[)'),
+    'Test source v1',
+    st_multi(st_setsrid(st_makeenvelope(105.5, 20.8, 106.0, 21.3, 4326), 4326))
+  ),
+  (
+    '10000000-0000-4000-8000-000000000002',
+    '01',
+    'Thành phố Hà Nội',
+    'province',
+    daterange('2025-07-01', null, '[)'),
+    'Test source v2',
+    st_multi(st_setsrid(st_makeenvelope(105.4, 20.7, 106.1, 21.4, 4326), 4326))
+  );
+insert into public.admin_lineage (from_unit_id, to_unit_id, effective_on, change_type, area_fraction, source) values
+  (
+    '10000000-0000-4000-8000-000000000001',
+    '10000000-0000-4000-8000-000000000002',
+    '2025-07-01',
+    'boundary_adjustment',
+    1,
+    'Test lineage'
+  );
 
 insert into public.layer_catalog (slug, name, kind, owner_id) values
   ('owner-layer', 'Owner layer', 'custom', '00000000-0000-4000-8000-000000000001'),
@@ -26,6 +55,10 @@ select throws_ok('select id from public.profiles', '42501', null, 'Anonymous ses
 select throws_ok('select public.get_workspace_summary()', '42501', null, 'Anonymous sessions cannot call workspace RPC');
 select throws_ok($q$select public.get_layer_geojson('owner-layer', 100, 10, 110, 20, 8)$q$,
   '42501', null, 'Anonymous sessions cannot call geometry RPC');
+select throws_ok($q$select public.search_admin_units('ha noi')$q$,
+  '42501', null, 'Anonymous sessions cannot search admin units');
+select throws_ok($q$select public.get_admin_unit_detail('10000000-0000-4000-8000-000000000002')$q$,
+  '42501', null, 'Anonymous sessions cannot read admin unit detail');
 reset role;
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
@@ -46,6 +79,31 @@ select is(jsonb_array_length(public.get_layer_geojson('other-layer', 100, 10, 11
 select throws_ok($q$select public.get_layer_geojson('owner-layer', 110, 10, 100, 20, 8)$q$,
   '22023', null, 'Geometry RPC rejects invalid bounds');
 select ok(public.get_workspace_summary() ? 'poiCategories', 'Authenticated sessions can read workspace aggregates');
+select is(
+  public.search_admin_units('ha noi', date '2024-06-01', 'province', 10)->'items'->0->>'id',
+  '10000000-0000-4000-8000-000000000001',
+  'Admin search matches Vietnamese diacritic-insensitive names by reference date'
+);
+select is(
+  public.search_admin_units('ha noi', date '2026-01-01', 'province', 10)->'items'->0->>'id',
+  '10000000-0000-4000-8000-000000000002',
+  'Admin search resolves newer version on later reference date'
+);
+select is(
+  (public.search_admin_units('', date '2019-01-01', null, 10)->'coverage'->>'hasUnitsOnDate')::boolean,
+  false,
+  'Admin search reports out-of-coverage reference dates'
+);
+select is(
+  jsonb_array_length(public.get_admin_unit_detail('10000000-0000-4000-8000-000000000002')->'predecessors'),
+  1,
+  'Admin detail includes lineage predecessors'
+);
+select is(
+  public.get_layer_geojson('dia-gioi', 105, 20, 107, 22, 6, date '2024-06-01', 'province', '{}'::jsonb)->'features'->0->'properties'->>'source',
+  'Test source v1',
+  'Geometry RPC supports historical as_of_date and returns enriched admin metadata'
+);
 reset role;
 
 select * from finish();

@@ -415,9 +415,13 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      get_admin_unit_detail: { Args: { unit_id: string }; Returns: Json };
       get_layer_geojson: {
         Args: {
+          admin_level?: string;
+          as_of_date?: string;
           east: number;
+          filters?: Json;
           layer_slug: string;
           map_zoom: number;
           north: number;
@@ -427,6 +431,16 @@ export type Database = {
         Returns: Json;
       };
       get_workspace_summary: { Args: Record<PropertyKey, never>; Returns: Json };
+      normalize_vi_search: { Args: { input: string }; Returns: string };
+      search_admin_units: {
+        Args: {
+          as_of_date?: string;
+          level_filter?: string;
+          max_results?: number;
+          search_query?: string;
+        };
+        Returns: Json;
+      };
     };
     Enums: {
       [_ in never]: never;

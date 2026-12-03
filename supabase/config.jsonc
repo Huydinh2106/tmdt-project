@@ -21,7 +21,22 @@
   "auth": {
     "enabled": true,
     "site_url": "http://localhost:3000",
-    "enable_signup": false
+    "enable_signup": true,
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "otp_length": 6,
+      "template": {
+        "confirmation": {
+          "subject": "Mã đăng nhập WebGIS",
+          "content_path": "./supabase/templates/magic-link.html"
+        },
+        "magic_link": {
+          "subject": "Mã đăng nhập WebGIS",
+          "content_path": "./supabase/templates/magic-link.html"
+        }
+      }
+    }
   },
   "realtime": { "enabled": false },
   "edge_runtime": { "enabled": false },

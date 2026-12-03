@@ -1,6 +1,8 @@
 import type { Feature, FeatureCollection } from "geojson";
 import type { LayerDefinition } from "@/features/layers/catalog";
 
+export type LngLatBoundsTuple = [west: number, south: number, east: number, north: number];
+
 export type MapViewport = {
   west: number;
   south: number;
@@ -10,12 +12,21 @@ export type MapViewport = {
   center: [number, number];
 };
 
+export type MapChoroplethScale = {
+  property: string;
+  stops: [number, string][];
+  fallbackColor?: string;
+  label?: string;
+  unit?: string;
+};
+
 export type MapOverlay = {
   id: string;
   color: string;
   opacity: number;
   kind: LayerDefinition["kind"];
   data: FeatureCollection;
+  choropleth?: MapChoroplethScale;
 };
 
 export type MapSelection = {
@@ -29,8 +40,12 @@ export interface MapController {
   onViewportChange(listener: () => void): () => void;
   onSelect(listener: (selection: MapSelection | null) => void): () => void;
   setOverlays(overlays: MapOverlay[]): void;
+  setHighlight(feature: Feature | null): void;
   showSelection(selection: MapSelection | null): void;
   focus(selection: MapSelection): void;
+  flyTo(center: [number, number], zoom?: number): void;
+  fitBounds(bounds: LngLatBoundsTuple, options?: { padding?: number; maxZoom?: number }): void;
+  resize(): void;
   setDark(dark: boolean): void;
   zoomIn(): void;
   zoomOut(): void;
@@ -39,5 +54,5 @@ export interface MapController {
 }
 
 export interface MapProvider {
-  mount(container: HTMLElement, signal: AbortSignal, regional: boolean, dark: boolean): Promise<MapController>;
+  mount(container: HTMLElement, signal: AbortSignal, fallbackBasemap: boolean, dark: boolean): Promise<MapController>;
 }

@@ -14,6 +14,16 @@ Supabase CLI 3.4.0 dùng `supabase/config.jsonc`. PostgreSQL local dùng major 1
 
 Chạy `npm ci` trong `frontend/`. Điền `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` và `WEMAP_WEB_TOKEN` ở `.env.local`, rồi chạy `npm run dev`. Chỉ publishable key hoặc legacy anon key được dùng ở frontend. Giữ service-role key, mật khẩu DB, access token CLI và credentials ETL trong môi trường riêng.
 
+## Đăng nhập bằng email OTP
+
+Người dùng nhập email để yêu cầu mã 6 chữ số. Supabase tạo tài khoản cho email mới và xác nhận quyền sở hữu email khi người dùng nhập đúng mã. Phiên được lưu qua cookie SSR.
+
+- **Local.** Supabase CLI dùng `supabase/templates/magic-link.html` cho email xác nhận tài khoản mới và đăng nhập. Khởi động lại stack sau khi sửa cấu hình Auth. Dùng một email thử nghiệm và đọc mã trong [Mailpit](http://localhost:54324).
+- **Cloud.** Trong **Authentication → Sign In / Providers**, bật đăng ký người dùng mới, bật nhà cung cấp Email và xác nhận email, rồi chọn OTP 6 chữ số. Trong **Authentication → Email Templates**, đặt cả hai mẫu **Confirm sign up** và **Magic Link** thành mẫu HTML trong repo, với tiêu đề **Mã đăng nhập WebGIS**. Biến `{{ .Token }}` được Supabase thay bằng mã.
+- **Gửi thư ra ngoài tổ chức.** Trong **Authentication → SMTP Settings**, bật **Custom SMTP** và nhập host, port, username, password cùng địa chỉ người gửi đã được nhà cung cấp xác minh. Cấu hình SMTP mặc định của Supabase chỉ gửi tới thành viên trong tổ chức. [Hướng dẫn SMTP](https://supabase.com/docs/guides/auth/auth-smtp)
+
+Sau khi nhập mã, dashboard hiển thị nút **Đăng xuất**. Tải lại trang để kiểm tra cookie vẫn giữ phiên.
+
 ## Khi pull code hoặc thay đổi schema
 
 ```powershell

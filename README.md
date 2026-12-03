@@ -24,7 +24,7 @@ npx --yes supabase@3.4.0 start
 npx --yes supabase@3.4.0 status
 ```
 
-Điền URL và publishable key hoặc legacy anon key vào `frontend/.env.local`, rồi khởi động lại Next.js. Dùng [Supabase Studio](http://localhost:54323) để tạo người dùng Email thủ công trong Authentication. Cấu hình local tắt đăng ký công khai. Quy trình dùng DEV chung có trong [hướng dẫn phát triển](docs/DEVELOPMENT_GUIDE.md).
+Điền URL và publishable key hoặc legacy anon key vào `frontend/.env.local`, rồi khởi động lại Next.js. Nhập một email thử nghiệm trên trang đăng nhập và lấy mã trong [Mailpit](http://localhost:54324). Xem [hướng dẫn phát triển](docs/DEVELOPMENT_GUIDE.md#đăng-nhập-bằng-email-otp) để thiết lập gửi mã từ Supabase Cloud.
 
 ## Cấu trúc
 
@@ -51,6 +51,7 @@ AGENTS.md                    Quy tắc làm việc trong repository
 Trong `frontend/`, chạy `npm run lint`, `npm run typecheck` và `npm run build`. Từ gốc, chạy `npx --yes supabase@3.4.0 test db` khi local stack đang chạy.
 
 - [Kiến trúc](docs/ARCHITECTURE.md)
+- [Hướng dẫn chia module không conflict](docs/TEAM_MODULE_GUIDE.md)
 - [Schema](docs/DATABASE_SCHEMA.md)
 - [Hướng dẫn phát triển](docs/DEVELOPMENT_GUIDE.md)
 - [Quy ước API](docs/API_CONVENTIONS.md)
