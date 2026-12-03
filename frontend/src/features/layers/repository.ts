@@ -2,6 +2,7 @@ import type { FeatureCollection } from "geojson";
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
 import type { MapViewport } from "@/features/map/types/map-provider";
 import { layerColors, type LayerDefinition } from "./catalog";
+import { isFeatureCollection } from "./geojson";
 
 export async function listLayers(signal: AbortSignal): Promise<LayerDefinition[]> {
   const { data, error } = await getSupabaseBrowser()
@@ -28,7 +29,9 @@ export async function getLayerGeoJson(slug: string, viewport: MapViewport, signa
   return data;
 }
 
-function isFeatureCollection(data: unknown): data is FeatureCollection {
-  return Boolean(data && typeof data === "object" && "type" in data && data.type === "FeatureCollection"
-    && "features" in data && Array.isArray(data.features));
+export async function getRegionalBasemap(signal: AbortSignal): Promise<FeatureCollection> {
+  const response = await fetch("/maps/nam-bo.geojson", { signal });
+  const data: unknown = response.ok ? await response.json() : null;
+  if (!isFeatureCollection(data)) throw new Error("Không thể tải bản đồ nền khu vực.");
+  return data;
 }

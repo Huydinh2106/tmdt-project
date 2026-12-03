@@ -6,7 +6,11 @@ Adapter `features/map/providers/wemap-provider.ts` tải `wemap-gl-js@0.0.4` qua
 
 Đặt token WeMap vào `WEMAP_WEB_TOKEN` trong `frontend/.env.local`. Route `/api/wemap/` giữ token trên máy chủ và gắn `key` khi gọi API WeMap. Route có danh sách tài nguyên cố định cho style, TileJSON, tile, font và sprite. Các URL tài nguyên trong style được đổi sang cùng origin với ứng dụng. Cấu hình này xử lý lỗi HTTP 403 quan sát được với request trực tiếp từ Edge. Trên Vercel, đặt biến này ở môi trường cần dùng và kiểm tra quyền WeMap cho môi trường triển khai.
 
-Để chạy chế độ mô phỏng, để trống token hoặc đặt `WEMAP_MODE=mock`. Khung mô phỏng cho biết cần cấu hình WeMap và hiển thị danh mục lớp tương ứng với trạng thái Supabase. Token có mặt nhưng SDK, mạng, xác thực hoặc WebGL gặp lỗi sẽ hiển thị trạng thái lỗi và nút tải lại.
+Khách dùng phiên minh họa với bản đồ nền Nam Bộ kết xuất bằng SDK WeMap. Khi đã đăng nhập, dashboard dùng bản đồ nền WeMap và GeoJSON theo quyền Supabase. Nếu để trống token hoặc đặt `WEMAP_MODE=mock`, dashboard dùng nền khu vực cho phiên đăng nhập. Nếu tải nền WeMap thất bại, giao diện cho phép thử lại hoặc chuyển sang nền khu vực.
+
+Nền khu vực được đóng gói tại `frontend/public/maps/nam-bo.geojson`. Nguồn là Natural Earth 1:10m, phiên bản 5.1.2, thuộc phạm vi công cộng. Địa giới minh họa theo thời kỳ của bộ dữ liệu nguồn. Điểm quan tâm, dân số và điểm số trên lưới lục giác của phiên minh họa là số liệu giả lập cho kỳ 2024, được tạo ở frontend. [Dữ liệu nguồn](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson) · [Điều khoản sử dụng](https://www.naturalearthdata.com/about/terms-of-use/)
+
+Trong phiên kết nối, KPI và biểu đồ tổng hợp kết quả GeoJSON theo khung nhìn và bộ lọc đang áp dụng. Công tắc và độ đục chỉ điều khiển hiển thị các lớp chuẩn. API trả tối đa 250 đối tượng mỗi lớp. Dashboard báo khi một lớp đạt giới hạn, và lưới H3 thật có dữ liệu từ zoom 8 theo hợp đồng RPC.
 
 ## Kiểm tra
 

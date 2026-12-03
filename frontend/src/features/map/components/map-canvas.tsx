@@ -1,100 +1,135 @@
 "use client";
 
-import { Crosshair, MapPin, Minus, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Compass, Crosshair, MapPin, Maximize, Minimize, Minus, Plus, TriangleAlert } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { layerColors } from "@/features/layers/catalog";
+import { useMapStore } from "@/stores/map-store";
 import { wemapProvider } from "../providers/wemap-provider";
-import type { MapController, MapOverlay, MapViewport } from "../types/map-provider";
+import type { MapController, MapOverlay, MapSelection } from "../types/map-provider";
 
-type Props = {
-  mapEnabled: boolean;
+type CanvasProps = {
+  remote: boolean;
+  demo: boolean;
+  dark: boolean;
   overlays: MapOverlay[];
-  onViewportChange: (viewport: MapViewport | null) => void;
+  selection: MapSelection | null;
+  focusRequest: MapSelection | null;
+  onSelect: (selection: MapSelection | null) => void;
+  expanded: boolean;
+  onExpand: () => void;
 };
 
-function LiveMap({ overlays, onViewportChange, retry }: Omit<Props, "mapEnabled"> & {
-  retry: () => void;
-}) {
-  const container = useRef<HTMLDivElement>(null);
+export function MapCanvas({ remote, demo, dark, overlays, selection, focusRequest, onSelect, expanded, onExpand }: CanvasProps) {
+  const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapController | null>(null);
-  const [failure, setFailure] = useState<"load" | "overlay" | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [overlayFailed, setOverlayFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [localFallback, setLocalFallback] = useState(false);
+  const regional = !remote || localFallback;
+  const readDark = useEffectEvent(() => dark);
+  const reportSelection = useEffectEvent((next: MapSelection | null) => onSelect(next));
 
   useEffect(() => {
-    if (!container.current) return;
+    if (!host.current) return;
     const abort = new AbortController();
+    const setViewport = useMapStore.getState().setViewport;
     let controller: MapController | undefined;
-    let unsubscribe: (() => void) | undefined;
+    let stopViewport: (() => void) | undefined;
+    let stopSelection: (() => void) | undefined;
 
-    wemapProvider.mount(container.current, abort.signal).then((mounted) => {
+    wemapProvider.mount(host.current, abort.signal, regional, readDark()).then((mounted) => {
       if (abort.signal.aborted) {
         mounted.destroy();
         return;
       }
       controller = mounted;
-      const reportViewport = () => onViewportChange(mounted.getViewport());
-      unsubscribe = mounted.onViewportChange(reportViewport);
+      const reportViewport = () => setViewport(mounted.getViewport());
+      stopViewport = mounted.onViewportChange(reportViewport);
+      stopSelection = mounted.onSelect((next) => reportSelection(next));
       reportViewport();
       setMap(mounted);
     }).catch(() => {
-      if (!abort.signal.aborted) setFailure("load");
+      if (!abort.signal.aborted) setFailed(true);
     });
 
     return () => {
       abort.abort();
-      unsubscribe?.();
+      stopViewport?.();
+      stopSelection?.();
       controller?.destroy();
-      onViewportChange(null);
+      setViewport(null);
     };
-  }, [onViewportChange]);
+  }, [regional, attempt]);
 
   useEffect(() => {
     if (!map) return;
-    try {
-      map.setOverlays(overlays);
-    } catch {
-      queueMicrotask(() => setFailure("overlay"));
-    }
+    let current = true;
+    let failed = false;
+    try { map.setOverlays(overlays); } catch { failed = true; }
+    queueMicrotask(() => { if (current) setOverlayFailed(failed); });
+    return () => { current = false; };
   }, [map, overlays]);
 
-  return (
-    <>
-      <div ref={container} className="map-host absolute inset-0" aria-label="Bản đồ tương tác WeMap" />
-      {map ? (
-        <div className="absolute right-3 top-3 flex flex-col gap-2">
-          <div className="flex flex-col rounded-lg border border-border bg-background p-0.5 shadow-sm">
-            <Button variant="ghost" size="icon" onClick={() => map.zoomIn()} aria-label="Phóng to"><Plus /></Button>
-            <Button variant="ghost" size="icon" onClick={() => map.zoomOut()} aria-label="Thu nhỏ"><Minus /></Button>
-          </div>
-          <Button variant="outline" size="icon" onClick={() => map.resetView()} aria-label="Về vị trí ban đầu" className="rounded-lg shadow-sm"><Crosshair /></Button>
-        </div>
-      ) : !failure && (
-        <p role="status" className="absolute left-1/2 top-1/2 w-max max-w-[85%] -translate-1/2 rounded-lg border border-border bg-background px-4 py-3 text-sm shadow-sm">
-          Đang tải bản đồ WeMap…
-        </p>
-      )}
-      {failure && (
-        <div role="alert" className="absolute bottom-9 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-xl border border-border bg-background p-4 shadow-sm">
-          <p className="mb-3 text-sm font-medium">{failure === "load" ? "Không thể tải bản đồ WeMap." : "Không thể hiển thị một lớp dữ liệu."}</p>
-          <Button variant="outline" onClick={retry}>Tải lại bản đồ</Button>
-        </div>
-      )}
-    </>
-  );
-}
+  useEffect(() => { map?.setDark(dark); }, [map, dark]);
+  useEffect(() => { map?.showSelection(selection); }, [map, selection]);
+  useEffect(() => { if (map && focusRequest) map.focus(focusRequest); }, [map, focusRequest]);
 
-export function MapCanvas({ mapEnabled, overlays, onViewportChange }: Props) {
-  const [attempt, setAttempt] = useState(0);
+  function retry(fallback = localFallback) {
+    setFailed(false);
+    setOverlayFailed(false);
+    setMap(null);
+    setLocalFallback(fallback);
+    setAttempt((value) => value + 1);
+  }
+
   return (
-    <section aria-label="Bản đồ Việt Nam" className="map-grid relative isolate min-h-[460px] overflow-hidden rounded-xl border border-border lg:min-h-[max(620px,calc(100dvh-12.25rem))]">
-      {mapEnabled ? <LiveMap key={attempt} overlays={overlays} onViewportChange={onViewportChange} retry={() => setAttempt((n) => n + 1)} /> : (
-        <div className="absolute inset-0 grid place-items-center p-6 text-center">
-          <div className="max-w-[18rem] rounded-2xl border border-border bg-background p-6 shadow-sm">
-            <span className="mx-auto grid size-11 place-items-center rounded-xl bg-muted text-primary"><MapPin aria-hidden="true" size={22} /></span>
-            <h2 className="mt-4 text-base font-semibold">Bản đồ mô phỏng</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">Cấu hình token WeMap để mở bản đồ tương tác.</p>
-          </div>
+    <section className="gis-map" aria-label="Khung bản đồ" id="ban-do" tabIndex={-1}>
+      <div ref={host} className="map-host absolute inset-0" />
+      <div className="gis-map-location gis-map-glass">
+        <span className="gis-location-icon"><MapPin size={17} aria-hidden="true" /></span>
+        <span><strong>{regional ? "Nam Bộ, Việt Nam" : "Việt Nam"}</strong>
+          <small>{regional ? demo ? "Nền khu vực · Natural Earth" : "Nền khu vực · thiếu kết nối WeMap" : "Bản đồ nền WeMap"}</small></span>
+      </div>
+      <div className="gis-map-tools">
+        <div className="gis-compass gis-map-glass" aria-label="Bản đồ hướng bắc">
+          <span>B</span><Compass size={25} strokeWidth={1.35} aria-hidden="true" />
         </div>
+        <div className="gis-map-tool-group gis-map-glass">
+          <button className="gis-icon" type="button" title="Phóng to" aria-label="Phóng to" disabled={!map} onClick={() => map?.zoomIn()}><Plus size={19} aria-hidden="true" /></button>
+          <button className="gis-icon" type="button" title="Thu nhỏ" aria-label="Thu nhỏ" disabled={!map} onClick={() => map?.zoomOut()}><Minus size={19} aria-hidden="true" /></button>
+        </div>
+        <button className="gis-icon gis-map-glass" type="button" title="Về khung nhìn ban đầu" aria-label="Về khung nhìn ban đầu"
+          disabled={!map} onClick={() => map?.resetView()}><Crosshair size={18} aria-hidden="true" /></button>
+        <button className="gis-icon gis-map-glass" type="button" aria-label={expanded ? "Thu gọn bản đồ" : "Mở bản đồ toàn màn hình"}
+          title={expanded ? "Thu gọn bản đồ" : "Mở bản đồ toàn màn hình"} onClick={onExpand}>
+          {expanded ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
+        </button>
+      </div>
+      {map && overlays.some(({ opacity }) => opacity > 0) && (
+        <details className="gis-legend gis-map-glass" open>
+          <summary>Chú giải bản đồ</summary>
+          <ul>
+            {[...overlays].reverse().filter(({ opacity }) => opacity > 0).map(({ id, kind, color }) => (
+              <li key={id}><i data-kind={kind} style={{ color }} />
+                {kind === "poi" ? "Điểm quan tâm" : kind === "admin" ? "Địa giới hành chính" :
+                  kind === "demographics" ? "Nhân khẩu học" : kind === "h3" ? "Ô lưới phân tích" : "Lớp tùy chỉnh"}</li>
+            ))}
+          </ul>
+          {demo && overlays.some(({ kind, opacity }) => kind === "h3" && opacity > 0) && (
+            <div className="gis-legend-score" style={{ color: layerColors.h3 }}>
+              <div aria-hidden="true" /><p><span>Thấp</span><span>Điểm minh họa</span><span>Cao</span></p>
+            </div>
+          )}
+        </details>
       )}
+      {!map && !failed && <p role="status" className="gis-map-message gis-map-glass">Đang tải bản đồ…</p>}
+      {(failed || overlayFailed) && <div role="alert" className="gis-map-message gis-map-glass">
+        <TriangleAlert size={20} aria-hidden="true" />
+        <p>{failed ? "Không thể mở bản đồ. Kiểm tra kết nối và WebGL." : "Một số lớp bản đồ không thể hiển thị."}</p>
+        <button className="gis-neutral-button" type="button" onClick={() => retry()}>Thử lại</button>
+        {remote && !regional && <button className="gis-neutral-button" type="button" onClick={() => retry(true)}>Dùng nền khu vực</button>}
+      </div>}
     </section>
   );
 }

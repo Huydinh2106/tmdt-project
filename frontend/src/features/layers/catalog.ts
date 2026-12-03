@@ -1,9 +1,9 @@
 export const layerColors = {
-  admin: "#087f73",
-  demographics: "#9a6225",
-  poi: "#3267a4",
-  h3: "#7655a2",
-  custom: "#9b4e64",
+  admin: "#62b5f4",
+  demographics: "#f3b961",
+  poi: "#ac90fa",
+  h3: "#57e1ba",
+  custom: "#f092b2",
 };
 
 export type LayerDefinition = {
@@ -19,3 +19,5 @@ export const defaultCatalog: LayerDefinition[] = [
   { slug: "poi", name: "Điểm quan tâm", description: "Cửa hàng, doanh nghiệp và địa điểm.", kind: "poi" },
   { slug: "h3", name: "Lưới thị trường H3", description: "Chỉ số thị trường theo ô lục giác.", kind: "h3" },
 ];
+
+export const defaultLayerOrder = ["poi", "dan-so", "h3", "dia-gioi"];
