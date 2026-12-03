@@ -5,7 +5,9 @@
 - **Phạm vi yêu cầu:** `AUTH-01`–`AUTH-04` (+ Google OAuth), `LAYER-01`–`LAYER-05`
 - **Tài liệu gốc cần đọc kèm:** `AGENTS.md`, `docs/product-specification.md`, `docs/DEVELOPMENT_GUIDE.md`, `docs/TEAM_MODULE_GUIDE.md`
 
-## 1. Khởi tạo môi trường
+## 1. Khởi tạo môi trường (Supabase Cloud dùng chung)
+
+Cả nhóm dùng chung backend **Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)**.
 
 ```powershell
 git fetch origin
@@ -13,13 +15,14 @@ git checkout -b feat/account-layers origin/main
 
 cd frontend
 npm ci
+# Tạo frontend/.env.local từ .env.example và điền NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY của Cloud chung + WEMAP_WEB_TOKEN
 npm run dev
-
-# Supabase local (từ thư mục gốc dự án, yêu cầu Docker)
-npx --yes supabase@3.4.0 start
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
 ```
+
+> **Lưu ý Cloud chung:**
+> - Migration `20261202000100_custom_layer_import.sql` (chứa RPC `public.import_custom_layer(layer_name, collection)`) **đã có sẵn trên Cloud và trong `main`** — bạn có thể gọi trực tiếp từ `features/custom-layers/repository.ts`.
+> - Cấu hình Email OTP template, Custom SMTP và Google OAuth trên Supabase Cloud theo `docs/DEVELOPMENT_GUIDE.md`.
+> - KHÔNG sửa bảng/RLS/RPC bằng tay trên Dashboard và KHÔNG tự chạy `db reset --remote`. Nếu cần thêm migration mới, tạo bằng `supabase migration new` và gửi PR để Huy duyệt trước khi `db push --remote`.
 
 ## 2. Ranh giới tệp (Anti-Conflict)
 

@@ -5,7 +5,9 @@
 - **Phạm vi yêu cầu:** `H3-01`, `H3-02`, `H3-03`, `H3-04`
 - **Tài liệu gốc cần đọc kèm:** `AGENTS.md`, `docs/product-specification.md`, `docs/TEAM_MODULE_GUIDE.md`
 
-## 1. Khởi tạo môi trường
+## 1. Khởi tạo môi trường (Supabase Cloud dùng chung)
+
+Cả nhóm dùng chung backend **Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — không cần bật Docker khi chỉ code frontend.
 
 ```powershell
 git fetch origin
@@ -13,13 +15,11 @@ git checkout -b feat/h3 origin/main
 
 cd frontend
 npm ci
+# Tạo frontend/.env.local từ .env.example và điền NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY của Cloud chung + WEMAP_WEB_TOKEN
 npm run dev
-
-# Supabase local (từ thư mục gốc dự án, yêu cầu Docker)
-npx --yes supabase@3.4.0 start
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
 ```
+
+> **Quy tắc Cloud chung:** KHÔNG sửa schema/RLS/RPC trực tiếp trên Supabase Dashboard và KHÔNG tự chạy `db push --remote` hay `db reset --remote`. Khi cần thêm RPC mới (`npx --yes supabase@3.4.0 migration new h3_dataset_metadata`), kiểm thử local (nếu có Docker) rồi gửi PR để Huy duyệt và đẩy lên Cloud chung.
 
 ## 2. Ranh giới tệp (Anti-Conflict)
 

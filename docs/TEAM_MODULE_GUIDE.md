@@ -14,20 +14,24 @@ Tài liệu này mô tả ranh giới thư mục, hợp đồng dữ liệu và 
 
 ## 2. Nguyên tắc tránh conflict bắt buộc
 
-1. **Không sửa file vỏ dùng chung** khi phát triển tính năng riêng:
+1. **Dùng chung Supabase Cloud (`tmdt-project` · `ttimfsuhvwvojklwrtbm`) để đồng bộ backend:**
+   - Mọi thành viên điền cùng `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (của dự án Cloud chung) và `WEMAP_WEB_TOKEN` vào `frontend/.env.local`, sau đó chỉ cần chạy `cd frontend && npm ci && npm run dev` (không bắt buộc bật Docker nếu không sửa SQL).
+   - **KHÔNG** sửa schema/RLS/RPC bằng tay trên Supabase Dashboard và **KHÔNG** tự chạy `db push --remote` hay `db reset --remote` khi chưa duyệt diff.
+   - Giữ `service_role` key và mật khẩu DB ở phía vận hành/server, tuyệt đối không đưa vào `.env.local` frontend hay commit lên Git.
+2. **Không sửa file vỏ dùng chung** khi phát triển tính năng riêng:
    - `frontend/src/features/map/components/map-workspace.tsx`
    - `frontend/src/features/map/components/map-canvas.tsx`
    - `frontend/src/features/map/components/detail-drawer.tsx`
    - `frontend/src/features/map/components/map-workspace.css`
    - `frontend/src/features/map/providers/wemap-provider.ts`
    - `frontend/src/features/layers/layer-panel.tsx`
-2. **CSS riêng theo module**: Mỗi người có thể dùng các biến CSS có sẵn (`--gis-bg`, `--gis-panel`, `--gis-field`, `--gis-border`, `--gis-text`, `--gis-muted`, `--gis-accent`, `--gis-danger`), Tailwind CSS, hoặc tạo file CSS riêng ngay trong thư mục tính năng của mình (ví dụ `features/poi/poi.css`) và import trong panel của mình.
-3. **State cục bộ riêng theo module**: Nếu cần thêm state UI nội bộ ngoài các lát cắt đã có trong `useMapStore` / `useFilterStore`, tạo store riêng trong `features/<module>/store.ts`.
-4. **Migration bất biến**: Không bao giờ sửa các file migration đã tồn tại trong `supabase/migrations/`. Khi cần thêm RPC/chỉ mục cho tính năng của mình, tạo migration mới bằng:
+3. **CSS riêng theo module**: Mỗi người có thể dùng các biến CSS có sẵn (`--gis-bg`, `--gis-panel`, `--gis-field`, `--gis-border`, `--gis-text`, `--gis-muted`, `--gis-accent`, `--gis-danger`), Tailwind CSS, hoặc tạo file CSS riêng ngay trong thư mục tính năng của mình (ví dụ `features/poi/poi.css`) và import trong panel của mình.
+4. **State cục bộ riêng theo module**: Nếu cần thêm state UI nội bộ ngoài các lát cắt đã có trong `useMapStore` / `useFilterStore`, tạo store riêng trong `features/<module>/store.ts`.
+5. **Migration bất biến**: Không bao giờ sửa các file migration đã tồn tại trong `supabase/migrations/`. Khi cần thêm RPC/chỉ mục cho tính năng của mình, tạo migration mới bằng:
    ```powershell
    npx --yes supabase@3.4.0 migration new <ten_tinh_nang>_<mo_ta>
    ```
-   Sau đó chạy `npx --yes supabase@3.4.0 db push`, `npx --yes supabase@3.4.0 test db`, rồi sinh lại `frontend/src/lib/supabase/database.types.ts` (khi ghép PR vào `main`, người 1 tổng hợp `database.types.ts` nếu nhiều PR cùng thêm migration).
+   Kiểm thử trước (nếu có Docker local: `db push` + `test db`), commit vào PR. Sau khi duyệt diff, Huy (Người 1) chạy `db push --dry-run --remote` → `db push --remote` lên Supabase Cloud và chạy lại `gen types --remote` cập nhật `frontend/src/lib/supabase/database.types.ts`.
 
 ## 3. Hợp đồng tích hợp đã cắm sẵn
 

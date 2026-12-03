@@ -5,7 +5,9 @@
 - **Phạm vi yêu cầu:** `MAP-01`–`MAP-06`, `ADM-01`–`ADM-04`
 - **Tài liệu gốc cần đọc kèm:** `AGENTS.md`, `docs/product-specification.md`, `docs/TEAM_MODULE_GUIDE.md`
 
-## 1. Khởi tạo môi trường
+## 1. Khởi tạo môi trường (Supabase Cloud dùng chung)
+
+Cả nhóm dùng chung dự án **Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)**.
 
 ```powershell
 git fetch origin
@@ -13,12 +15,22 @@ git checkout -b feat/map-admin origin/main
 
 cd frontend
 npm ci
+# frontend/.env.local trỏ tới NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY của Cloud chung và WEMAP_WEB_TOKEN
 npm run dev
+```
 
-# Supabase local (từ thư mục gốc dự án, yêu cầu Docker)
-npx --yes supabase@3.4.0 start
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
+### Quy trình đẩy migration lên Supabase Cloud (chỉ Huy điều phối)
+```powershell
+# Kiểm tra đối chiếu migration & chạy thử trước khi ghi vào Cloud
+npx --yes supabase@3.4.0 link --project-ref ttimfsuhvwvojklwrtbm
+npx --yes supabase@3.4.0 migration list --remote
+npx --yes supabase@3.4.0 db push --dry-run --remote
+
+# Sau khi duyệt diff với nhóm:
+npx --yes supabase@3.4.0 db push --remote
+npx --yes supabase@3.4.0 gen types --lang typescript --schema public --remote |
+  Set-Content -Encoding utf8 frontend/src/lib/supabase/database.types.ts
+npx --yes oxfmt frontend/src/lib/supabase/database.types.ts
 ```
 
 ## 2. Ranh giới tệp (Anti-Conflict)
