@@ -1,9 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Eye, Hexagon, ZoomIn } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
+import { EyeIcon, H3GridIcon, ZoomInIcon } from "@/components/icons";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
 import { useMapStore } from "@/stores/map-store";
@@ -45,17 +45,17 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
   return (
     <div className="gis-module-content">
       <div className="gis-chart-scope">
-        <Hexagon size={14} aria-hidden="true" /> Lưới lục giác H3 (từ zoom {H3_MIN_ZOOM} trở lên)
+        <H3GridIcon size={14} /> Lưới lục giác H3 (từ zoom {H3_MIN_ZOOM} trở lên)
       </div>
 
       {!configured ? (
         <div className="gis-empty">
-          <Hexagon size={20} aria-hidden="true" />
+          <H3GridIcon size={20} />
           <p>Supabase chưa được cấu hình.</p>
         </div>
       ) : !userId ? (
         <div className="gis-empty">
-          <Hexagon size={20} aria-hidden="true" />
+          <H3GridIcon size={20} />
           <p>Đăng nhập để xem lưới thị trường H3 theo kỳ và độ phân giải.</p>
           <Link href="/login" className="gis-primary-button gis-inline-cta">
             Đăng nhập
@@ -65,7 +65,7 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
         <>
           {!zoomReady && (
             <div className="gis-empty" role="status">
-              <ZoomIn size={20} aria-hidden="true" />
+              <ZoomInIcon size={20} />
               <p>
                 Mức zoom hiện tại ({viewport?.zoom.toFixed(1) ?? "—"}) thấp hơn {H3_MIN_ZOOM}. Phóng to bản đồ để tải
                 các ô lưới H3.
@@ -150,7 +150,7 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
               className="gis-primary-button"
               onClick={() => setLayerSetting("h3", { visible: true })}
             >
-              <Eye size={15} aria-hidden="true" /> Bật lớp lưới H3 trên bản đồ
+              <EyeIcon size={16} /> Bật lớp lưới H3 trên bản đồ
             </button>
           </div>
 
@@ -167,7 +167,7 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
             </p>
           ) : options.length === 0 ? (
             <div className="gis-empty">
-              <Hexagon size={20} aria-hidden="true" />
+              <H3GridIcon size={20} />
               <p>Chưa có bộ dữ liệu H3 trong cơ sở dữ liệu. Nạp `h3_market_grid` để hiển thị theo kỳ.</p>
             </div>
           ) : null}

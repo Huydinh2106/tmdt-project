@@ -3,7 +3,7 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { WorkspaceSummary } from "./repository";
 
-const colors = ["#a78bfa", "#34d399", "#60a5fa", "#f59e0b", "#f472b6", "#94a3b8"];
+const colors = ["#0d7a64", "#2563a8", "#b56b22", "#b44c3a", "#60738a", "#94a6b4"];
 const number = new Intl.NumberFormat("vi-VN");
 const tooltipStyle = {
   backgroundColor: "var(--gis-panel)",

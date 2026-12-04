@@ -1,9 +1,17 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Box, Database, Globe2, Hexagon, LogIn, MapPin, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
+import {
+  AdminBoundaryIcon,
+  CategoryIcon,
+  DatabaseIcon,
+  DemographicsIcon,
+  GlobeIcon,
+  LoginIcon,
+  PoiMarkerIcon,
+} from "@/components/icons";
 import { getWorkspaceSummary } from "./repository";
 
 const AnalyticsCharts = dynamic(() => import("./analytics-charts").then((module) => module.AnalyticsCharts), {
@@ -34,25 +42,25 @@ export function AnalyticsPanel({
     {
       name: "Đơn vị hành chính",
       value: summary ? number.format(summary.adminUnits) : "—",
-      icon: Box,
+      icon: AdminBoundaryIcon,
       kind: "admin",
     },
     {
       name: "Điểm quan tâm",
       value: summary ? number.format(summary.pois) : "—",
-      icon: MapPin,
+      icon: PoiMarkerIcon,
       kind: "poi",
     },
     {
       name: "Kỳ dữ liệu dân số",
       value: summary ? number.format(summary.demographics) : "—",
-      icon: Users,
+      icon: DemographicsIcon,
       kind: "demographics",
     },
     {
       name: "Nhóm ngành POI",
       value: summary ? number.format(summary.poiCategories.length) : "—",
-      icon: Hexagon,
+      icon: CategoryIcon,
       kind: "h3",
     },
   ];
@@ -61,14 +69,14 @@ export function AnalyticsPanel({
     <div className="gis-analytics-content" data-compact={compact}>
       {!configured ? (
         <div className="gis-empty">
-          <Database size={18} aria-hidden="true" />
+          <DatabaseIcon size={20} />
           <p>Dịch vụ dữ liệu hiện chưa kết nối. Bạn vẫn có thể xem và thao tác với bản đồ nền.</p>
         </div>
       ) : !userId ? (
         <div className="gis-guest-card">
           <div className="gis-guest-row">
             <div className="gis-guest-icon">
-              <Globe2 size={19} aria-hidden="true" />
+              <GlobeIcon size={18} />
             </div>
             <div>
               <h3>Khám phá dữ liệu thị trường</h3>
@@ -78,7 +86,7 @@ export function AnalyticsPanel({
             </div>
           </div>
           <Link href="/login" className="gis-primary-button gis-inline-cta">
-            <LogIn size={14} aria-hidden="true" /> Đăng nhập
+            <LoginIcon size={14} /> Đăng nhập
           </Link>
         </div>
       ) : (
@@ -86,7 +94,7 @@ export function AnalyticsPanel({
           {!compact && (
             <div className="gis-scope-row">
               <span className="gis-scope-pill">
-                <Globe2 size={12} aria-hidden="true" /> Phạm vi: Toàn hệ thống
+                <GlobeIcon size={14} /> Phạm vi: Toàn hệ thống
               </span>
             </div>
           )}
@@ -114,7 +122,7 @@ export function AnalyticsPanel({
                 {metrics.map(({ name, value, icon: Icon, kind }) => (
                   <div className="gis-kpi" key={name} data-kind={kind}>
                     <dt>
-                      <Icon size={14} aria-hidden="true" />
+                      <Icon size={14} />
                       <span>{name}</span>
                     </dt>
                     <dd>{value}</dd>
@@ -124,7 +132,7 @@ export function AnalyticsPanel({
 
               {!compact && summary && summary.adminUnits === 0 && summary.pois === 0 && summary.demographics === 0 && (
                 <div className="gis-empty">
-                  <Database size={18} aria-hidden="true" />
+                  <DatabaseIcon size={20} />
                   <p>Chưa có dữ liệu thị trường trong hệ thống.</p>
                 </div>
               )}

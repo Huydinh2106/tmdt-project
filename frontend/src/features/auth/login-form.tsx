@@ -1,12 +1,12 @@
 "use client";
 
-import { LoaderCircle, Mail, ShieldCheck } from "lucide-react";
 import { useActionState, useEffect, useRef } from "react";
+import { MailIcon, ShieldCheckIcon, SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { signInWithEmailCode, type LoginState } from "./actions";
 
 const initialState: LoginState = { step: "email", email: "" };
-const inputClass = "h-12 w-full rounded-xl border border-border bg-background outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:bg-muted";
+const inputClass = "h-11 w-full rounded-xl border border-border bg-background outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15 disabled:bg-muted";
 
 export function LoginForm() {
   const [state, action, pending] = useActionState(signInWithEmailCode, initialState);
@@ -49,7 +49,7 @@ export function LoginForm() {
           <label className="grid gap-2 text-sm font-semibold">
             Địa chỉ email
             <span className="relative">
-              <Mail size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <MailIcon size={18} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
               <input
                 key={state.email}
                 name="email"
@@ -68,8 +68,8 @@ export function LoginForm() {
         )}
         {state.error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{state.error}</p>}
         {state.message && <p role="status" className="text-sm text-primary">{state.message}</p>}
-        <Button type="submit" disabled={pending} className="h-12 w-full rounded-xl font-semibold">
-          {pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : enteringCode ? <ShieldCheck aria-hidden="true" /> : <Mail aria-hidden="true" />}
+        <Button type="submit" disabled={pending} className="h-11 w-full rounded-xl font-semibold">
+          {pending ? <SpinnerIcon size={16} className="animate-spin" /> : enteringCode ? <ShieldCheckIcon size={16} /> : <MailIcon size={16} />}
           {pending ? "Đang xử lý…" : enteringCode ? "Xác minh và đăng nhập" : "Gửi mã qua email"}
         </Button>
       </form>

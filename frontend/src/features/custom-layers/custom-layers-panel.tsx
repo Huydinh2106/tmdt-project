@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Eye, EyeOff, FolderPlus, Layers3 } from "lucide-react";
 import Link from "next/link";
+import { CustomLayerIcon, EyeIcon, EyeOffIcon } from "@/components/icons";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import { listOwnCustomLayers } from "./repository";
@@ -21,17 +21,17 @@ export function CustomLayersPanel({ userId, configured }: FeaturePanelProps) {
   return (
     <div className="gis-module-content">
       <div className="gis-chart-scope">
-        <FolderPlus size={14} aria-hidden="true" /> Lớp GeoJSON cá nhân (riêng theo tài khoản)
+        <CustomLayerIcon size={14} /> Lớp GeoJSON cá nhân (riêng theo tài khoản)
       </div>
 
       {!configured ? (
         <div className="gis-empty">
-          <Layers3 size={20} aria-hidden="true" />
+          <CustomLayerIcon size={20} />
           <p>Supabase chưa được cấu hình.</p>
         </div>
       ) : !userId ? (
         <div className="gis-empty">
-          <Layers3 size={20} aria-hidden="true" />
+          <CustomLayerIcon size={20} />
           <p>Đăng nhập để nhập tệp GeoJSON, đổi tên, bật/tắt và quản lý lớp riêng của tài khoản.</p>
           <Link href="/login" className="gis-primary-button gis-inline-cta">
             Đăng nhập
@@ -52,7 +52,7 @@ export function CustomLayersPanel({ userId, configured }: FeaturePanelProps) {
         <>
           {ownLayers.data.length === 0 ? (
             <div className="gis-empty">
-              <FolderPlus size={20} aria-hidden="true" />
+              <CustomLayerIcon size={20} />
               <p>Tài khoản chưa có lớp GeoJSON cá nhân nào.</p>
             </div>
           ) : (
@@ -73,7 +73,7 @@ export function CustomLayersPanel({ userId, configured }: FeaturePanelProps) {
                         aria-label={setting.visible ? `Ẩn lớp ${layer.name}` : `Hiện lớp ${layer.name}`}
                         onClick={() => setLayerSetting(layer.slug, { visible: !setting.visible })}
                       >
-                        {setting.visible ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+                        {setting.visible ? <EyeIcon size={16} /> : <EyeOffIcon size={16} />}
                       </button>
                     </div>
                   </li>

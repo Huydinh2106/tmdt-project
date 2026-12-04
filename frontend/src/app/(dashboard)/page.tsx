@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { LogIn, LogOut } from "lucide-react";
 import { connection } from "next/server";
+import { LoginIcon, LogoutIcon } from "@/components/icons";
 import { QueryProvider } from "@/components/shared/query-provider";
 import { signOut } from "@/features/auth/actions";
 import { MapWorkspace } from "@/features/map/components/map-workspace";
@@ -25,13 +25,13 @@ export default async function DashboardPage() {
           userId ? (
             <form action={signOut}>
               <button type="submit" className="gis-auth-logout" title="Đăng xuất" aria-label="Đăng xuất">
-                <LogOut size={15} aria-hidden="true" />
+                <LogoutIcon size={16} />
                 <span>Đăng xuất</span>
               </button>
             </form>
           ) : (
             <Link href="/login" className="gis-auth-login" aria-label="Đăng nhập">
-              <LogIn size={15} aria-hidden="true" />
+              <LoginIcon size={16} />
               <span>Đăng nhập</span>
             </Link>
           )

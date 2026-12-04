@@ -1,25 +1,26 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import {
-  AlertTriangle,
-  Calendar,
-  Crosshair,
-  Info,
-  LogIn,
-  MapPinned,
-  RotateCcw,
-  Search,
-  Store,
-  Users,
-  X,
-} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import {
+  AdminBoundaryIcon,
+  AlertIcon,
+  CalendarIcon,
+  CloseIcon,
+  DemographicsIcon,
+  FocusIcon,
+  HistoryIcon,
+  LoginIcon,
+  PoiMarkerIcon,
+  ResetIcon,
+  SearchIcon,
+} from "@/components/icons";
 import type { LngLatBoundsTuple } from "@/features/map/types/map-provider";
 import {
   adminFocusMaxZoom,
   adminLevelLabel,
+  isUnitValidOnDate,
   todayIsoDate,
   type AdminLevel,
   type FeaturePanelProps,
@@ -34,13 +35,6 @@ const number = new Intl.NumberFormat("vi-VN");
 function formatPeriod(validFrom: string | null, validTo: string | null): string {
   if (!validFrom) return "Chưa rõ thời kỳ";
   return validTo ? `${validFrom} → ${validTo}` : `Từ ${validFrom} · Hiện hành`;
-}
-
-function isUnitValidOnDate(validFrom: string | null, validTo: string | null, date: string): boolean {
-  if (!validFrom) return true;
-  if (date < validFrom) return false;
-  if (validTo && date >= validTo) return false;
-  return true;
 }
 
 function sameBounds(a: LngLatBoundsTuple | null, b: LngLatBoundsTuple | null): boolean {
@@ -180,7 +174,7 @@ export function AdminUnitPanel({
           <label className="gis-search-grow">
             <span className="sr-only">Tìm tên tỉnh, phường/xã hoặc mã địa bàn</span>
             <span className="gis-field">
-              <Search size={14} aria-hidden="true" />
+              <SearchIcon size={14} />
               <input
                 type="search"
                 name="admin-query"
@@ -204,7 +198,7 @@ export function AdminUnitPanel({
                 setAdminLevelFilter("auto");
               }}
             >
-              <RotateCcw size={14} aria-hidden="true" />
+              <ResetIcon size={14} />
             </button>
           )}
         </div>
@@ -230,7 +224,7 @@ export function AdminUnitPanel({
           <label>
             <span>Ngày tham chiếu</span>
             <span className="gis-field">
-              <Calendar size={13} aria-hidden="true" />
+              <CalendarIcon size={14} />
               <input
                 type="date"
                 name="reference-date"
@@ -275,14 +269,14 @@ export function AdminUnitPanel({
               aria-label="Bỏ chọn địa bàn"
               onClick={() => onSelectAdminUnit(null)}
             >
-              <X size={15} aria-hidden="true" />
+              <CloseIcon size={16} />
             </button>
           </div>
 
           {!selectedValidOnDate && (
             <div className="gis-layer-alert" role="status">
               <span>
-                <AlertTriangle size={12} aria-hidden="true" style={{ display: "inline", marginRight: 4 }} />
+                <AlertIcon size={14} style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
                 Không có hiệu lực vào ngày <strong>{referenceDate}</strong>.
               </span>
               {selectedAdminUnit.validFrom && (
@@ -306,17 +300,17 @@ export function AdminUnitPanel({
                   focusBounds(selectedAdminUnit.bounds!, { maxZoom: adminFocusMaxZoom(selectedAdminUnit.level) })
                 }
               >
-                <Crosshair size={13} aria-hidden="true" /> Phóng tới
+                <FocusIcon size={14} /> Phóng tới
               </button>
             )}
             <button type="button" className="gis-neutral-button" onClick={openSelectedDetail}>
-              <Info size={13} aria-hidden="true" /> Lịch sử
+              <HistoryIcon size={14} /> Lịch sử
             </button>
             <button type="button" className="gis-neutral-button" onClick={() => onNavigateTab("demographics")}>
-              <Users size={13} aria-hidden="true" /> Dân số
+              <DemographicsIcon size={14} /> Dân số
             </button>
             <button type="button" className="gis-neutral-button" onClick={() => onNavigateTab("poi")}>
-              <Store size={13} aria-hidden="true" /> POI
+              <PoiMarkerIcon size={14} /> POI
             </button>
           </div>
         </section>
@@ -330,15 +324,15 @@ export function AdminUnitPanel({
 
       {!configured ? (
         <div className="gis-empty">
-          <MapPinned size={18} aria-hidden="true" />
+          <AdminBoundaryIcon size={20} />
           <p>Dịch vụ dữ liệu hiện chưa kết nối. Bản đồ nền vẫn hoạt động bình thường.</p>
         </div>
       ) : !userId ? (
         <div className="gis-empty">
-          <MapPinned size={18} aria-hidden="true" />
+          <AdminBoundaryIcon size={20} />
           <p>Đăng nhập để tra cứu tỉnh, phường/xã theo mốc thời gian và xem lịch sử địa giới.</p>
           <Link href="/login" className="gis-primary-button gis-inline-cta">
-            <LogIn size={14} aria-hidden="true" /> Đăng nhập
+            <LoginIcon size={14} /> Đăng nhập
           </Link>
         </div>
       ) : search.isPending ? (
@@ -357,12 +351,12 @@ export function AdminUnitPanel({
         </div>
       ) : !search.data.coverage.hasAnyUnits ? (
         <div className="gis-empty">
-          <MapPinned size={18} aria-hidden="true" />
+          <AdminBoundaryIcon size={20} />
           <p>Chưa có dữ liệu địa giới hành chính trong hệ thống.</p>
         </div>
       ) : !search.data.coverage.hasUnitsOnDate ? (
         <div className="gis-empty">
-          <Calendar size={18} aria-hidden="true" />
+          <CalendarIcon size={20} />
           <p>
             Ngày <strong>{referenceDate}</strong> nằm ngoài phạm vi dữ liệu
             {search.data.coverage.minDate
@@ -390,7 +384,7 @@ export function AdminUnitPanel({
         </div>
       ) : search.data.items.length === 0 ? (
         <div className="gis-empty">
-          <Search size={18} aria-hidden="true" />
+          <SearchIcon size={20} />
           <p>Không tìm thấy đơn vị phù hợp với &ldquo;{debouncedQuery}&rdquo; tại ngày {referenceDate}.</p>
           <button
             type="button"

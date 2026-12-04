@@ -1,21 +1,21 @@
 "use client";
 
 import type { Feature } from "geojson";
-import {
-  Crosshair,
-  Info,
-  Loader2,
-  MapPinned,
-  Maximize,
-  Minimize,
-  Minus,
-  Plus,
-  RefreshCw,
-  TriangleAlert,
-  WifiOff,
-  ZoomIn,
-} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  AdminBoundaryIcon,
+  AlertIcon,
+  FocusIcon,
+  InfoIcon,
+  MaximizeIcon,
+  MinimizeIcon,
+  MinusIcon,
+  PlusIcon,
+  RefreshIcon,
+  SpinnerIcon,
+  WifiOffIcon,
+  ZoomInIcon,
+} from "@/components/icons";
 import { useMapStore } from "@/stores/map-store";
 import { wemapProvider } from "../providers/wemap-provider";
 import type { MapController, MapOverlay, MapPadding, MapSelection } from "../types/map-provider";
@@ -36,13 +36,13 @@ function computeFitPadding(container: HTMLElement | null, expanded: boolean): Ma
     const { leftPanelOpen, rightPanelOpen } = useMapStore.getState();
     const measuredLeft = document.getElementById("gis-sidebar")?.getBoundingClientRect().width ?? 0;
     const measuredRight = document.getElementById("gis-inspector")?.getBoundingClientRect().width ?? 0;
-    const leftWidth = measuredLeft > 0 ? measuredLeft : Math.min(356, Math.max(316, width * 0.22));
-    const rightWidth = measuredRight > 0 ? measuredRight : Math.min(372, Math.max(332, width * 0.24));
+    const leftWidth = measuredLeft > 0 ? measuredLeft : Math.min(322, Math.max(286, width * 0.198));
+    const rightWidth = measuredRight > 0 ? measuredRight : Math.min(338, Math.max(301, width * 0.216));
 
-    top = 88;
-    bottom = 36;
-    left = leftPanelOpen ? Math.round(leftWidth) + 36 : 48;
-    right = rightPanelOpen ? Math.round(rightWidth) + 36 : 72;
+    top = 78;
+    bottom = 32;
+    left = leftPanelOpen ? Math.round(leftWidth) + 28 : 42;
+    right = rightPanelOpen ? Math.round(rightWidth) + 28 : 64;
   } else {
     top = 80;
     bottom = 80;
@@ -214,7 +214,7 @@ export function MapCanvas({
         <div className="gis-map-top-left">
           {scopedProvince && (
             <div className="gis-map-context-pill gis-map-glass" role="status">
-              <MapPinned size={14} className="gis-map-pill-accent" aria-hidden="true" />
+              <AdminBoundaryIcon size={14} className="gis-map-pill-accent" />
               <div className="gis-map-context-text">
                 <strong>{scopedProvince.name}</strong>
                 <small>{scopedProvince.count} xã/phường</small>
@@ -234,7 +234,7 @@ export function MapCanvas({
           )}
           {useFallbackBasemap && (
             <div className="gis-map-offline-pill gis-map-glass" role="status">
-              <WifiOff size={13} aria-hidden="true" />
+              <WifiOffIcon size={14} />
               <span>Bản đồ ngoại tuyến</span>
               {mapEnabled && localFallback && (
                 <button
@@ -243,7 +243,7 @@ export function MapCanvas({
                   onClick={() => retry(false)}
                   title="Kết nối lại bản đồ trực tuyến"
                 >
-                  <RefreshCw size={11} aria-hidden="true" /> Kết nối lại
+                  <RefreshIcon size={12} /> Kết nối lại
                 </button>
               )}
             </div>
@@ -261,7 +261,7 @@ export function MapCanvas({
             disabled={!map}
             onClick={() => map?.zoomIn()}
           >
-            <Plus size={18} aria-hidden="true" />
+            <PlusIcon size={18} />
           </button>
           <button
             className="gis-icon"
@@ -271,7 +271,7 @@ export function MapCanvas({
             disabled={!map}
             onClick={() => map?.zoomOut()}
           >
-            <Minus size={18} aria-hidden="true" />
+            <MinusIcon size={18} />
           </button>
         </div>
         <button
@@ -285,7 +285,7 @@ export function MapCanvas({
             map?.resetView();
           }}
         >
-          <Crosshair size={17} aria-hidden="true" />
+          <FocusIcon size={18} />
         </button>
         <button
           className="gis-icon gis-map-glass"
@@ -294,7 +294,7 @@ export function MapCanvas({
           title={expanded ? "Thu gọn bản đồ" : "Mở rộng toàn màn hình"}
           onClick={onExpand}
         >
-          {expanded ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
+          {expanded ? <MinimizeIcon size={16} /> : <MaximizeIcon size={16} />}
         </button>
       </div>
 
@@ -302,7 +302,7 @@ export function MapCanvas({
         <div className="gis-map-hints" aria-live="polite">
           {h3ZoomHint && (
             <div role="status" className="gis-map-hint-pill gis-map-glass">
-              <ZoomIn size={14} aria-hidden="true" />
+              <ZoomInIcon size={14} />
               <span>Lưới H3 hiển thị từ mức zoom 8.</span>
               <button type="button" className="gis-inline-chip" onClick={zoomToH3Level}>
                 Phóng tới zoom 8
@@ -311,7 +311,7 @@ export function MapCanvas({
           )}
           {limited && (
             <div role="status" className="gis-map-hint-pill gis-map-glass">
-              <Info size={14} aria-hidden="true" />
+              <InfoIcon size={14} />
               <span>Đang giới hạn số đối tượng hiển thị · Phóng to để xem đầy đủ.</span>
             </div>
           )}
@@ -320,14 +320,14 @@ export function MapCanvas({
 
       {!map && !failed && (
         <p role="status" className="gis-map-loading gis-map-glass">
-          <Loader2 size={15} className="gis-spin" aria-hidden="true" />
+          <SpinnerIcon size={16} className="gis-spin" />
           Đang tải bản đồ…
         </p>
       )}
 
       {(failed || overlayFailed) && (
         <div role="alert" className="gis-map-message gis-map-glass">
-          <TriangleAlert size={20} aria-hidden="true" />
+          <AlertIcon size={20} />
           <p>
             {failed
               ? "Không thể kết nối bản đồ nền. Vui lòng kiểm tra mạng hoặc thử chế độ ngoại tuyến."

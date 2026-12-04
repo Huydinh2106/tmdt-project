@@ -71,6 +71,13 @@ export function todayIsoDate(): string {
   return `${year}-${month}-${day}`;
 }
 
+export function isUnitValidOnDate(validFrom: string | null, validTo: string | null, date: string): boolean {
+  if (!validFrom) return true;
+  if (date < validFrom) return false;
+  if (validTo && date >= validTo) return false;
+  return true;
+}
+
 export function adminLevelLabel(level: string): string {
   if (level === "province") return "Tỉnh / Thành phố";
   if (level === "district") return "Quận / Huyện (lịch sử)";

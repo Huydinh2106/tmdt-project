@@ -1,8 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Eye, MapPinned, Users } from "lucide-react";
 import Link from "next/link";
+import { AdminBoundaryIcon, DemographicsIcon, EyeIcon } from "@/components/icons";
 import { adminLevelLabel, type FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
 import { useMapStore } from "@/stores/map-store";
@@ -48,18 +48,18 @@ export function DemographicsPanel({
     <div className="gis-module-content">
       {!embedded && (
         <div className="gis-chart-scope">
-          <Users size={14} aria-hidden="true" /> Dân số, số hộ và thu nhập theo phiên bản địa bàn
+          <DemographicsIcon size={14} /> Dân số, số hộ và thu nhập theo phiên bản địa bàn
         </div>
       )}
 
       {!configured ? (
         <div className="gis-empty">
-          <Users size={20} aria-hidden="true" />
+          <DemographicsIcon size={20} />
           <p>Supabase chưa được cấu hình.</p>
         </div>
       ) : !userId ? (
         <div className="gis-empty">
-          <Users size={20} aria-hidden="true" />
+          <DemographicsIcon size={20} />
           <p>Đăng nhập để xem chuỗi số liệu nhân khẩu học theo địa bàn và kỳ.</p>
           <Link href="/login" className="gis-primary-button gis-inline-cta">
             Đăng nhập
@@ -67,7 +67,7 @@ export function DemographicsPanel({
         </div>
       ) : !selectedAdminUnit ? (
         <div className="gis-empty">
-          <MapPinned size={20} aria-hidden="true" />
+          <AdminBoundaryIcon size={20} />
           <p>Chọn một tỉnh hoặc xã từ bản đồ hoặc tab Địa bàn để xem dân số, số hộ và thu nhập theo kỳ.</p>
           <button
             type="button"
@@ -92,7 +92,7 @@ export function DemographicsPanel({
                   className="gis-neutral-button gis-compact-button"
                   onClick={() => setLayerSetting("dan-so", { visible: true })}
                 >
-                  <Eye size={14} aria-hidden="true" /> Bật lớp
+                  <EyeIcon size={14} /> Bật lớp
                 </button>
               </div>
             </section>
@@ -104,7 +104,7 @@ export function DemographicsPanel({
                 className="gis-neutral-button gis-compact-button"
                 onClick={() => setLayerSetting("dan-so", { visible: true })}
               >
-                <Eye size={13} aria-hidden="true" /> Bật lớp
+                <EyeIcon size={14} /> Bật lớp
               </button>
             </div>
           )}
@@ -122,7 +122,7 @@ export function DemographicsPanel({
             </p>
           ) : records.length === 0 ? (
             <div className="gis-empty">
-              <Users size={20} aria-hidden="true" />
+              <DemographicsIcon size={20} />
               <p>Chưa có bản ghi dân số/thu nhập cho phiên bản địa bàn này.</p>
             </div>
           ) : (

@@ -1,9 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, LogIn, MapPin, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { AdminBoundaryIcon, CloseIcon, LoginIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
 import { getAdminUnitDetail, searchAdminUnits } from "@/features/admin-units/repository";
 import type { AdminSearchItem } from "@/features/admin-units/types";
 import type { LngLatBoundsTuple } from "@/features/map/types/map-provider";
@@ -127,7 +127,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
   return (
     <div className="gis-omnibox" ref={containerRef}>
       <div className="gis-omnibox-field" data-open={open}>
-        <Search size={15} className="gis-omnibox-icon" aria-hidden="true" />
+        <SearchIcon size={16} className="gis-omnibox-icon" />
         <input
           ref={inputRef}
           type="search"
@@ -166,7 +166,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           }}
         />
         {pickingId || (authenticated && open && searchQuery.isFetching) ? (
-          <Loader2 size={14} className="gis-spin gis-omnibox-end" aria-hidden="true" />
+          <SpinnerIcon size={14} className="gis-spin gis-omnibox-end" />
         ) : inputValue ? (
           <button
             type="button"
@@ -178,7 +178,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
               inputRef.current?.focus();
             }}
           >
-            <X size={13} aria-hidden="true" />
+            <CloseIcon size={14} />
           </button>
         ) : (
           <kbd className="gis-kbd" aria-hidden="true">
@@ -195,7 +195,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
             <div className="gis-omnibox-guest">
               <span>Đăng nhập để tra cứu nhanh tỉnh, phường/xã trên bản đồ.</span>
               <Link href="/login" className="gis-inline-chip" onClick={() => setOpen(false)}>
-                <LogIn size={12} aria-hidden="true" /> Đăng nhập
+                <LoginIcon size={14} /> Đăng nhập
               </Link>
             </div>
           ) : searchQuery.isPending ? (
@@ -227,7 +227,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
                     onMouseEnter={() => setHighlightedIndex(index)}
                     onClick={() => void selectItem(item)}
                   >
-                    <MapPin size={14} className="gis-omnibox-pin" aria-hidden="true" />
+                    <AdminBoundaryIcon size={16} className="gis-omnibox-pin" />
                     <span className="gis-omnibox-meta">
                       <strong>{item.name}</strong>
                       <small>
