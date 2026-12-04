@@ -79,6 +79,7 @@ function combine(queries: UseQueryResult<FeatureCollection>[]) {
     data: queries.map((query) => query.data),
     pending: queries.some((query) => query.isPending),
     fetching: queries.map((query) => query.isFetching),
+    placeholder: queries.map((query) => query.isPlaceholderData),
     error: queries.some((query) => query.isError),
     errors: queries.map((query) => query.isError),
     refetchers: queries.map((query) => () => {
@@ -226,6 +227,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   const layerMetrics = useMemo(() => {
     const statuses = new Map<string, LayerStatus>();
     const results = new Map<string, FeatureCollection>();
+    const settledLayers = new Set<string>();
     let anyLimited = false;
 
     const queriedIndex = new Map(queriedLayers.map((layer, index) => [layer.slug, index]));
@@ -258,12 +260,21 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       }
 
       const collection = queries.data[idx];
-      if (!collection) {
-        statuses.set(
-          layer.slug,
-          queries.errors[idx] ? { state: "error", retry: queries.refetchers[idx] } : { state: "pending" },
-        );
+      if (queries.errors[idx]) {
+        statuses.set(layer.slug, { state: "error", retry: queries.refetchers[idx] });
+        if (collection && !queries.placeholder[idx]) {
+          results.set(layer.slug, collection);
+        }
         continue;
+      }
+
+      if (!collection) {
+        statuses.set(layer.slug, { state: "pending" });
+        continue;
+      }
+
+      if (!queries.fetching[idx] && !queries.placeholder[idx]) {
+        settledLayers.add(layer.slug);
       }
 
       const layerLimit =
@@ -274,8 +285,20 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       results.set(layer.slug, collection);
     }
 
-    return { statuses, results, limited: anyLimited };
-  }, [configured, layers, queriedLayers, queries.data, queries.errors, queries.refetchers, rawViewport, settings, userId]);
+    return { statuses, results, settledLayers, limited: anyLimited };
+  }, [
+    configured,
+    layers,
+    queriedLayers,
+    queries.data,
+    queries.errors,
+    queries.fetching,
+    queries.placeholder,
+    queries.refetchers,
+    rawViewport,
+    settings,
+    userId,
+  ]);
 
   const overlays = useMemo(() => {
     const next: MapOverlay[] = [];
@@ -348,6 +371,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     layers,
     overlays,
     statuses: layerMetrics.statuses,
+    settledLayers: layerMetrics.settledLayers,
     limited: layerMetrics.limited,
     h3ZoomHint,
     adminLevelHint,

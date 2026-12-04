@@ -1,15 +1,15 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useFormStatus } from "react-dom";
+import { GoogleMarkIcon, SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 
 export function GoogleSignInButton() {
   const { pending } = useFormStatus();
   return (
-    <Button type="submit" variant="outline" disabled={pending} className="h-12 w-full justify-center gap-2.5 rounded-xl px-3 font-semibold">
-      {pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : (
-        <span className="grid size-6 place-items-center rounded-md border border-border bg-background text-sm font-bold text-primary" aria-hidden="true">G</span>
+    <Button type="submit" variant="outline" disabled={pending} className="h-11 w-full justify-center gap-2.5 rounded-xl px-3 font-semibold">
+      {pending ? <SpinnerIcon size={16} className="animate-spin" /> : (
+        <GoogleMarkIcon size={16} className="text-foreground/80" />
       )}
       {pending ? "Đang chuyển tới Google…" : "Đăng nhập bằng Google"}
     </Button>

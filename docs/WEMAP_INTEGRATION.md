@@ -10,7 +10,7 @@ Khi có `WEMAP_WEB_TOKEN`, cả khách chưa đăng nhập, môi trường thi�
 
 Nền dự phòng sử dụng hình học ranh giới đất liền Việt Nam và lân cận từ `frontend/public/maps/nam-bo.geojson` (nguồn Natural Earth 1:10m, phiên bản 5.1.2, thuộc phạm vi công cộng). [Dữ liệu nguồn](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson) · [Điều khoản sử dụng](https://www.naturalearthdata.com/about/terms-of-use/)
 
-Trong phiên đã đăng nhập, chỉ các lớp đang bật (`visible && opacity > 0`) được gọi `get_layer_geojson` theo khung nhìn và bộ lọc của từng tính năng. API trả tối đa 250 đối tượng mỗi lớp, lưới H3 tải từ zoom 8 theo hợp đồng RPC, và chỉ tiêu tổng quan toàn hệ thống lấy từ `get_workspace_summary()`.
+Trong phiên đã đăng nhập, chỉ các lớp đang bật (`visible && opacity > 0`) được gọi `get_layer_geojson` theo khung nhìn và bộ lọc của từng tính năng. API trả tối đa `1500` đối tượng cho lớp địa giới/nhân khẩu học (hỗ trợ lọc xã trực thuộc qua `filters.parentId`) và `250` đối tượng cho lớp POI, H3 và lớp cá nhân; lưới H3 tải từ zoom 8 theo hợp đồng RPC, và chỉ tiêu tổng quan toàn hệ thống lấy từ `get_workspace_summary()`.
 
 ## Kiểm tra
 

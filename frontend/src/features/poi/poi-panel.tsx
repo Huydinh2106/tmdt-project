@@ -1,9 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Eye, ListFilter, MapPin, RotateCcw, Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { EyeIcon, FilterIcon, PoiMarkerIcon, ResetIcon, SearchIcon } from "@/components/icons";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
 import { useMapStore } from "@/stores/map-store";
@@ -37,17 +37,17 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
   return (
     <div className="gis-module-content">
       <div className="gis-chart-scope">
-        <MapPin size={14} aria-hidden="true" /> {scopeLabel}
+        <PoiMarkerIcon size={14} /> {scopeLabel}
       </div>
 
       {!configured ? (
         <div className="gis-empty">
-          <MapPin size={20} aria-hidden="true" />
+          <PoiMarkerIcon size={20} />
           <p>Supabase chưa được cấu hình.</p>
         </div>
       ) : !userId ? (
         <div className="gis-empty">
-          <MapPin size={20} aria-hidden="true" />
+          <PoiMarkerIcon size={20} />
           <p>Đăng nhập để tìm kiếm, lọc nhóm và xem thống kê điểm quan tâm (POI).</p>
           <Link href="/login" className="gis-primary-button gis-inline-cta">
             Đăng nhập
@@ -66,7 +66,7 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
             <label>
               <span>Tìm điểm quan tâm theo tên</span>
               <span className="gis-field">
-                <Search size={15} aria-hidden="true" />
+                <SearchIcon size={14} />
                 <input
                   type="search"
                   name="poi-query"
@@ -117,7 +117,7 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
 
             <div className="gis-filter-actions">
               <button type="submit" className="gis-primary-button">
-                <ListFilter size={15} aria-hidden="true" /> Áp dụng bộ lọc POI
+                <FilterIcon size={16} /> Áp dụng bộ lọc POI
               </button>
               <button
                 type="button"
@@ -130,7 +130,7 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
                   resetPoiFilter();
                 }}
               >
-                <RotateCcw size={15} aria-hidden="true" />
+                <ResetIcon size={16} />
               </button>
             </div>
           </form>
@@ -140,11 +140,11 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
             className="gis-neutral-button gis-compact-button"
             onClick={() => setLayerSetting("poi", { visible: true })}
           >
-            <Eye size={14} aria-hidden="true" /> Bật lớp POI trên bản đồ
+            <EyeIcon size={14} /> Bật lớp POI trên bản đồ
           </button>
 
           <div className="gis-empty">
-            <MapPin size={20} aria-hidden="true" />
+            <PoiMarkerIcon size={20} />
             <p>
               Khung tích hợp sẵn cho Người 3: bổ sung RPC thống kê nhóm POI độc lập giới hạn 250 điểm và danh sách kết
               quả chia trang tại <code>features/poi/</code>.

@@ -15,16 +15,11 @@ npm run dev
 
 Mở [dashboard](http://localhost:3000). Bản đồ hoạt động độc lập khi có `WEMAP_WEB_TOKEN`. Khi biến này trống, khung bản đồ ở chế độ mô phỏng. Khi chưa cấu hình Supabase, danh mục dựng sẵn chỉ hiển thị mô tả lớp và phần chỉ tiêu ở trạng thái trống. Khi cấu hình Supabase và đăng nhập, ứng dụng đọc dữ liệu thật qua RLS.
 
-## Chạy Supabase cục bộ
+## Backend (100% Supabase Cloud)
 
-Từ thư mục gốc, khởi động Docker rồi chạy:
+Toàn bộ backend (PostgreSQL/PostGIS, Auth Email OTP/Google, RLS, RPC và Storage) chạy trên dự án **Supabase Cloud dùng chung `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — **không cần chạy Docker hay Supabase local**.
 
-```powershell
-npx --yes supabase@3.4.0 start
-npx --yes supabase@3.4.0 status
-```
-
-Điền URL và publishable key hoặc legacy anon key vào `frontend/.env.local`, rồi khởi động lại Next.js. Nhập một email thử nghiệm trên trang đăng nhập và lấy mã trong [Mailpit](http://localhost:54324). Xem [hướng dẫn phát triển](docs/DEVELOPMENT_GUIDE.md#đăng-nhập-bằng-email-otp) để thiết lập gửi mã từ Supabase Cloud.
+Điền `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` của Cloud chung và `WEMAP_WEB_TOKEN` vào `frontend/.env.local`, rồi khởi động lại Next.js. Xem [hướng dẫn phát triển](docs/DEVELOPMENT_GUIDE.md) để biết quy trình đồng bộ migration và sinh kiểu TypeScript từ Cloud.
 
 ## Cấu trúc
 
@@ -48,7 +43,7 @@ AGENTS.md                    Quy tắc làm việc trong repository
 
 ## Kiểm tra
 
-Trong `frontend/`, chạy `npm run lint`, `npm run typecheck` và `npm run build`. Từ gốc, chạy `npx --yes supabase@3.4.0 test db` khi local stack đang chạy.
+Trong `frontend/`, chạy `npm run lint`, `npm run typecheck` và `npm run build`. Với thay đổi SQL/migration, kiểm tra đối chiếu với Supabase Cloud bằng `npx --yes supabase@3.4.0 migration list --remote` và `npx --yes supabase@3.4.0 db push --dry-run --remote`; bộ kiểm thử `supabase/tests/` chạy tự động trên GitHub Actions (`.github/workflows/verify.yml`) khi đẩy nhánh hoặc mở PR.
 
 - [Kiến trúc](docs/ARCHITECTURE.md)
 - [Hướng dẫn chia module không conflict](docs/TEAM_MODULE_GUIDE.md)

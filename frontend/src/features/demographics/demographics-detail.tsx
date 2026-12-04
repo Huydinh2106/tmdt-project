@@ -1,6 +1,6 @@
 "use client";
 
-import { Users } from "lucide-react";
+import { DemographicsIcon } from "@/components/icons";
 import type { FeatureDetailProps } from "@/features/map/types/workspace-contracts";
 
 const number = new Intl.NumberFormat("vi-VN");
@@ -19,7 +19,7 @@ export function DemographicsDetail({ selection, onNavigateTab }: FeatureDetailPr
     <div className="gis-detail-domain">
       <div className="gis-quick-actions">
         <button type="button" className="gis-primary-button" onClick={() => onNavigateTab("demographics")}>
-          <Users size={14} aria-hidden="true" /> Mở chuỗi thời gian dân số
+          <DemographicsIcon size={14} /> Mở chuỗi thời gian dân số
         </button>
       </div>
 

@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, Copy, Crosshair, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { CheckIcon, CloseIcon, CopyIcon, FocusIcon } from "@/components/icons";
 import { AdminUnitDetail } from "@/features/admin-units/admin-unit-detail";
 import { CustomLayerDetail } from "@/features/custom-layers/custom-layer-detail";
 import { DemographicsDetail } from "@/features/demographics/demographics-detail";
@@ -75,7 +75,7 @@ export function DetailDrawer(props: FeatureDetailProps) {
           aria-label="Đóng chi tiết"
           onClick={onClose}
         >
-          <X size={15} aria-hidden="true" />
+          <CloseIcon size={16} />
         </button>
       </div>
 
@@ -96,13 +96,13 @@ export function DetailDrawer(props: FeatureDetailProps) {
               aria-label="Sao chép tọa độ"
               onClick={copyCoordinates}
             >
-              {copied ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+              {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
               <span>{copied ? "Đã chép" : "Tọa độ"}</span>
             </button>
           </div>
 
           <button type="button" className="gis-neutral-button gis-focus-feature" onClick={focusSelection}>
-            <Crosshair size={14} aria-hidden="true" /> Phóng tới vị trí
+            <FocusIcon size={14} /> Phóng tới vị trí
           </button>
         </div>
 

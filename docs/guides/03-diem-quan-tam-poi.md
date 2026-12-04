@@ -7,7 +7,7 @@
 
 ## 1. Khởi tạo môi trường (Supabase Cloud dùng chung)
 
-Cả nhóm dùng chung backend **Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — không cần bật Docker khi chỉ code frontend.
+Cả nhóm dùng **100% backend Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — không chạy Docker hay Supabase local.
 
 ```powershell
 git fetch origin
@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-> **Quy tắc Cloud chung:** KHÔNG sửa schema/RLS/RPC trực tiếp trên Supabase Dashboard và KHÔNG tự chạy `db push --remote` hay `db reset --remote`. Khi tạo migration RPC mới (`npx --yes supabase@3.4.0 migration new poi_search_and_stats`), kiểm thử local (nếu có Docker) rồi gửi PR để Huy duyệt và đẩy lên Cloud chung.
+> **Quy tắc Cloud chung:** KHÔNG sửa schema/RLS/RPC trực tiếp trên Supabase Dashboard và KHÔNG tự chạy `db push --remote` hay `db reset --remote`. Khi tạo migration RPC mới (`npx --yes supabase@3.4.0 migration new poi_search_and_stats`), bổ sung test vào `supabase/tests/` (CI GitHub Actions tự chạy `supabase test db` trên PR) rồi gửi PR để Huy duyệt và đẩy lên Cloud chung.
 
 ## 2. Ranh giới tệp (Anti-Conflict)
 
@@ -78,9 +78,9 @@ npm run lint
 npm run typecheck
 npm run build
 
-# Từ thư mục gốc dự án
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
+# Nếu thêm migration SQL (đối chiếu với Supabase Cloud; CI tự chạy `supabase test db` trên PR)
+npx --yes supabase@3.4.0 migration list --remote
+npx --yes supabase@3.4.0 db push --dry-run --remote
 ```
 
 - [ ] Nghiệm thu `AC-06`: lọc POI trong địa bàn → xóa địa bàn và di chuyển bản đồ; thống kê chuyển đúng phạm vi và đếm đúng tổng kể cả khi bản đồ chỉ vẽ tối đa 250 điểm.

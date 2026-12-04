@@ -1,27 +1,30 @@
 "use client";
 
 import type { Feature } from "geojson";
-import {
-  BarChart3,
-  Crosshair,
-  FolderPlus,
-  Hexagon,
-  History,
-  Info,
-  Layers3,
-  List,
-  Map as MapIcon,
-  MapPin,
-  MapPinned,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
-  User,
-  Users,
-  X,
-} from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  AdminBoundaryIcon,
+  AlertIcon,
+  ChartBarIcon,
+  CloseIcon,
+  CustomLayerIcon,
+  DemographicsIcon,
+  FocusIcon,
+  H3GridIcon,
+  HistoryIcon,
+  InfoIcon,
+  LayersIcon,
+  ListIcon,
+  MapViewIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  PanelRightCloseIcon,
+  PanelRightOpenIcon,
+  PoiMarkerIcon,
+  UserIcon,
+  type AppIconComponent,
+} from "@/components/icons";
+import { AppLogo } from "@/components/layout/app-logo";
 import { AdminUnitPanel } from "@/features/admin-units/admin-unit-panel";
 import { selectedAdminUnitFromFeature } from "@/features/admin-units/repository";
 import { AnalyticsPanel } from "@/features/analytics/analytics-panel";
@@ -29,7 +32,7 @@ import { CustomLayersPanel } from "@/features/custom-layers/custom-layers-panel"
 import { DemographicsPanel } from "@/features/demographics/demographics-panel";
 import { H3Panel } from "@/features/h3/h3-panel";
 import { layerColors } from "@/features/layers/catalog";
-import { featureBoundsTuple, featureCenter, featureName } from "@/features/layers/geojson";
+import { featureBoundsTuple, featureCenter, featureName, searchText } from "@/features/layers/geojson";
 import { layerIcons, LayerPanel } from "@/features/layers/layer-panel";
 import { PoiPanel } from "@/features/poi/poi-panel";
 import { useFilterStore } from "@/stores/filter-store";
@@ -38,6 +41,7 @@ import type { MapSelection } from "../types/map-provider";
 import {
   adminFocusMaxZoom,
   adminLevelLabel,
+  isUnitValidOnDate,
   todayIsoDate,
   type FeaturePanelProps,
   type LeftWorkspaceTab,
@@ -53,12 +57,12 @@ import "./map-workspace.css";
 const number = new Intl.NumberFormat("vi-VN");
 const HISTORICAL_PRESET_DATE = "2024-06-01";
 
-const leftWorkspaceTabs: { id: LeftWorkspaceTab; label: string; shortLabel: string; icon: typeof Layers3 }[] = [
-  { id: "layers", label: "Lớp bản đồ", shortLabel: "Lớp", icon: Layers3 },
-  { id: "admin", label: "Địa bàn", shortLabel: "Địa bàn", icon: MapPinned },
-  { id: "poi", label: "Điểm quan tâm", shortLabel: "POI", icon: MapPin },
-  { id: "h3", label: "Lưới thị trường H3", shortLabel: "H3", icon: Hexagon },
-  { id: "custom-layers", label: "Lớp cá nhân", shortLabel: "Lớp riêng", icon: FolderPlus },
+const leftWorkspaceTabs: { id: LeftWorkspaceTab; label: string; shortLabel: string; icon: AppIconComponent }[] = [
+  { id: "layers", label: "Lớp bản đồ", shortLabel: "Lớp", icon: LayersIcon },
+  { id: "admin", label: "Địa bàn", shortLabel: "Địa bàn", icon: AdminBoundaryIcon },
+  { id: "poi", label: "Điểm quan tâm", shortLabel: "POI", icon: PoiMarkerIcon },
+  { id: "h3", label: "Lưới thị trường H3", shortLabel: "H3", icon: H3GridIcon },
+  { id: "custom-layers", label: "Lớp cá nhân", shortLabel: "Lớp riêng", icon: CustomLayerIcon },
 ];
 
 function userDisplayName(email: string | null): string {
@@ -123,6 +127,9 @@ export function MapWorkspace({
   const setRightPanelOpen = useMapStore((state) => state.setRightPanelOpen);
   const toggleLeftPanel = useMapStore((state) => state.toggleLeftPanel);
   const toggleRightPanel = useMapStore((state) => state.toggleRightPanel);
+  const poiFilter = useFilterStore((state) => state.poi);
+  const demographicsFilter = useFilterStore((state) => state.demographics);
+  const h3Filter = useFilterStore((state) => state.h3);
 
   const [mobilePanel, setMobilePanel] = useState<"map" | "layers" | "analytics">("map");
   const [showObjectList, setShowObjectList] = useState(false);
@@ -132,12 +139,94 @@ export function MapWorkspace({
 
   const selectedLayer = rawSelection && data.layers.find(({ slug }) => slug === rawSelection.layerId);
   const setting = selectionSetting ?? (rawSelection && defaultLayerSetting(rawSelection.layerId));
-  const selection =
-    rawSelection && selectedLayer && setting?.visible && setting.opacity > 0 ? rawSelection : null;
+  const selectedOverlay = selectedLayer ? data.overlays.find(({ id }) => id === selectedLayer.slug) : undefined;
+  const selectedLayerSettled = Boolean(selectedLayer && data.settledLayers.has(selectedLayer.slug));
+
+  const selection = useMemo<MapSelection | null>(() => {
+    if (!rawSelection || !selectedLayer || !setting?.visible || setting.opacity <= 0) return null;
+    const props = rawSelection.feature.properties ?? {};
+
+    if (selectedLayer.kind === "h3") {
+      if (data.h3ZoomHint) return null;
+      if (h3Filter.periodStart && props.periodStart !== h3Filter.periodStart) return null;
+      if (h3Filter.resolution !== null && props.resolution !== h3Filter.resolution) return null;
+      if (h3Filter.source && props.source !== h3Filter.source) return null;
+      if (selectedLayerSettled && selectedOverlay) {
+        const h3Index = typeof props.h3Index === "string" ? props.h3Index : null;
+        const matched = selectedOverlay.data.features.find(
+          (candidate) =>
+            (h3Index !== null && candidate.properties?.h3Index === h3Index) ||
+            (rawSelection.feature.id !== undefined && candidate.id === rawSelection.feature.id),
+        );
+        if (matched) return matched === rawSelection.feature ? rawSelection : { ...rawSelection, feature: matched };
+        if (h3Filter.metric && props.metricKey !== h3Filter.metric) return null;
+      }
+      return rawSelection;
+    }
+
+    if (selectedLayer.kind === "poi") {
+      if (poiFilter.category && props.category !== poiFilter.category) return null;
+      const cleanQuery = poiFilter.query.trim();
+      if (cleanQuery && !searchText(featureName(rawSelection.feature)).includes(searchText(cleanQuery))) {
+        return null;
+      }
+      const useAdminScope =
+        poiFilter.scope === "admin" || (poiFilter.scope === "auto" && Boolean(selectedAdminUnit));
+      if (
+        useAdminScope &&
+        selectedAdminUnit &&
+        typeof props.adminUnitId === "string" &&
+        props.adminUnitId !== selectedAdminUnit.id
+      ) {
+        return null;
+      }
+      return rawSelection;
+    }
+
+    if (selectedLayer.kind === "demographics") {
+      const filterMismatch =
+        (Boolean(demographicsFilter.periodStart) && props.periodStart !== demographicsFilter.periodStart) ||
+        (Boolean(demographicsFilter.source) && props.source !== demographicsFilter.source);
+      if (selectedLayerSettled && selectedOverlay) {
+        const adminUnitId = typeof props.adminUnitId === "string" ? props.adminUnitId : null;
+        const matched = selectedOverlay.data.features.find(
+          (candidate) =>
+            (adminUnitId !== null && candidate.properties?.adminUnitId === adminUnitId) ||
+            (rawSelection.feature.id !== undefined && candidate.id === rawSelection.feature.id),
+        );
+        if (matched) return matched === rawSelection.feature ? rawSelection : { ...rawSelection, feature: matched };
+        if (filterMismatch) return null;
+      }
+      return rawSelection;
+    }
+
+    return rawSelection;
+  }, [
+    data.h3ZoomHint,
+    demographicsFilter.periodStart,
+    demographicsFilter.source,
+    h3Filter.metric,
+    h3Filter.periodStart,
+    h3Filter.resolution,
+    h3Filter.source,
+    poiFilter.category,
+    poiFilter.query,
+    poiFilter.scope,
+    rawSelection,
+    selectedAdminUnit,
+    selectedLayer,
+    selectedLayerSettled,
+    selectedOverlay,
+    setting?.opacity,
+    setting?.visible,
+  ]);
   const activeOverlays = data.overlays.filter(({ opacity }) => opacity > 0);
 
   useEffect(() => {
     if (rawSelection && !selection) setSelection(null);
+    else if (rawSelection && selection && selection.feature !== rawSelection.feature) {
+      setSelection(selection);
+    }
   }, [rawSelection, selection, setSelection]);
 
   const displayedAdminLevel =
@@ -350,7 +439,7 @@ export function MapWorkspace({
         <div className="gis-header-left">
           <div className="gis-brand">
             <span className="gis-brand-mark">
-              <Layers3 size={18} strokeWidth={2} aria-hidden="true" />
+              <AppLogo size={26} tone="brand" />
             </span>
             <div>
               <strong>WebGIS</strong>
@@ -392,7 +481,7 @@ export function MapWorkspace({
           {userId ? (
             <div className="gis-account-pill">
               <span className="gis-avatar" aria-hidden="true">
-                {initial ?? <User size={13} />}
+                {initial ?? <UserIcon size={14} />}
               </span>
               <span className="gis-account-name" title={userEmail ?? undefined}>
                 {userDisplayName(userEmail)}
@@ -430,7 +519,7 @@ export function MapWorkspace({
 
           <section className="gis-glass-card gis-left-panel-card" aria-labelledby="left-panel-heading">
             <div className="gis-section-heading gis-card-heading">
-              <activeLeftTabMeta.icon size={16} aria-hidden="true" />
+              <activeLeftTabMeta.icon size={16} />
               <h2 id="left-panel-heading">{activeLeftTabMeta.label}</h2>
               {leftTab === "layers" && (
                 <span className="gis-counter" aria-label={`${visibleLayerCount} trên ${data.layers.length} lớp đang bật`}>
@@ -444,7 +533,7 @@ export function MapWorkspace({
                 aria-label="Thu gọn bảng điều khiển"
                 onClick={toggleLeftPanel}
               >
-                <PanelLeftClose size={15} aria-hidden="true" />
+                <PanelLeftCloseIcon size={16} />
               </button>
             </div>
 
@@ -487,7 +576,7 @@ export function MapWorkspace({
             aria-label="Mở bảng điều khiển"
             onClick={toggleLeftPanel}
           >
-            <PanelLeftOpen size={17} aria-hidden="true" />
+            <PanelLeftOpenIcon size={18} />
           </button>
         )}
 
@@ -500,7 +589,7 @@ export function MapWorkspace({
             aria-label="Mở bảng phân tích"
             onClick={toggleRightPanel}
           >
-            <PanelRightOpen size={17} aria-hidden="true" />
+            <PanelRightOpenIcon size={18} />
           </button>
         )}
 
@@ -524,7 +613,7 @@ export function MapWorkspace({
             {/* Card 1: Always-visible Overview KPIs (or Object List when toggled) */}
             <section className="gis-glass-card" aria-labelledby="analysis-heading">
               <div className="gis-section-heading gis-card-heading">
-                <BarChart3 size={16} aria-hidden="true" />
+                <ChartBarIcon size={16} />
                 <h2 id="analysis-heading" tabIndex={-1} ref={overviewHeading}>
                   {showObjectList ? "Đối tượng đang hiển thị" : "Tổng quan thị trường"}
                 </h2>
@@ -536,7 +625,7 @@ export function MapWorkspace({
                   aria-pressed={showObjectList}
                   onClick={() => setShowObjectList((value) => !value)}
                 >
-                  <List size={15} aria-hidden="true" />
+                  <ListIcon size={16} />
                 </button>
                 <button
                   type="button"
@@ -545,7 +634,7 @@ export function MapWorkspace({
                   aria-label="Thu gọn bảng phân tích"
                   onClick={toggleRightPanel}
                 >
-                  <PanelRightClose size={15} aria-hidden="true" />
+                  <PanelRightCloseIcon size={16} />
                 </button>
               </div>
 
@@ -578,7 +667,7 @@ export function MapWorkspace({
                     ))
                   ) : (
                     <div className="gis-empty">
-                      <List size={18} aria-hidden="true" />
+                      <ListIcon size={20} />
                       <p>Chưa có đối tượng hiển thị trong khung nhìn hiện tại.</p>
                     </div>
                   )}
@@ -605,7 +694,7 @@ export function MapWorkspace({
             {!showObjectList && selectedAdminUnit && !selectionShowsSameAdmin && (
               <section className="gis-glass-card" aria-labelledby="selected-admin-heading">
                 <div className="gis-section-heading gis-card-heading">
-                  <MapPinned size={16} aria-hidden="true" />
+                  <AdminBoundaryIcon size={16} />
                   <h2 id="selected-admin-heading">Thông tin địa bàn</h2>
                   {selectedAdminUnit.bounds && (
                     <button
@@ -619,7 +708,7 @@ export function MapWorkspace({
                         })
                       }
                     >
-                      <Crosshair size={14} aria-hidden="true" />
+                      <FocusIcon size={14} />
                     </button>
                   )}
                   <button
@@ -629,7 +718,7 @@ export function MapWorkspace({
                     aria-label="Xem lịch sử biến động"
                     onClick={openAdminHistory}
                   >
-                    <History size={14} aria-hidden="true" />
+                    <HistoryIcon size={14} />
                   </button>
                   <button
                     type="button"
@@ -638,11 +727,28 @@ export function MapWorkspace({
                     aria-label="Bỏ chọn địa bàn"
                     onClick={() => setSelectedAdminUnit(null)}
                   >
-                    <X size={14} aria-hidden="true" />
+                    <CloseIcon size={14} />
                   </button>
                 </div>
 
                 <div className="gis-module-content">
+                  {!isUnitValidOnDate(selectedAdminUnit.validFrom, selectedAdminUnit.validTo, referenceDate) && (
+                    <div className="gis-layer-alert" role="status">
+                      <span>
+                        <AlertIcon size={14} style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+                        Không có hiệu lực vào ngày <strong>{referenceDate}</strong>.
+                      </span>
+                      {selectedAdminUnit.validFrom && (
+                        <button
+                          type="button"
+                          className="gis-text-button"
+                          onClick={() => setReferenceDate(selectedAdminUnit.validFrom!)}
+                        >
+                          Chuyển ngày
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <dl className="gis-attributes">
                     <div>
                       <dt>Mã địa bàn</dt>
@@ -686,7 +792,7 @@ export function MapWorkspace({
                 aria-labelledby="demographics-card-heading"
               >
                 <div className="gis-section-heading gis-card-heading">
-                  <Users size={16} aria-hidden="true" />
+                  <DemographicsIcon size={16} />
                   <h2 id="demographics-card-heading">Dân số &amp; Thu nhập</h2>
                   <span className="gis-badge">{selectedAdminUnit.name}</span>
                 </div>
@@ -694,12 +800,12 @@ export function MapWorkspace({
               </section>
             )}
 
-            {/* Idle State Cards: Layer Guide + No Selection Prompt (mirrors Mockup 1) */}
+            {/* Idle State Cards: Layer Guide + No Selection Prompt */}
             {!showObjectList && !hasContextDetail && (
               <>
                 <section className="gis-glass-card" aria-labelledby="layer-guide-heading">
                   <div className="gis-section-heading gis-card-heading">
-                    <Layers3 size={16} aria-hidden="true" />
+                    <LayersIcon size={16} />
                     <h2 id="layer-guide-heading">Chú giải lớp hiển thị</h2>
                   </div>
                   <ul className="gis-guide-list">
@@ -708,8 +814,9 @@ export function MapWorkspace({
                       const visible = (layerSettings[slug] ?? defaultLayerSetting(slug)).visible;
                       return (
                         <li key={slug} className="gis-guide-item" data-visible={visible}>
-                          <span className="gis-layer-icon" style={{ color: layerColors[kind] }}>
-                            <Icon size={15} aria-hidden="true" />
+                          <span className="gis-layer-icon">
+                            <Icon size={16} />
+                            <i className="gis-layer-swatch" style={{ backgroundColor: layerColors[kind] }} aria-hidden="true" />
                           </span>
                           <div className="gis-guide-meta">
                             <div className="gis-guide-title-row">
@@ -727,7 +834,7 @@ export function MapWorkspace({
                 <section className="gis-glass-card gis-empty-callout" aria-labelledby="no-selection-heading">
                   <div className="gis-callout-head">
                     <span className="gis-callout-icon" aria-hidden="true">
-                      <Info size={15} />
+                      <InfoIcon size={16} />
                     </span>
                     <h2 id="no-selection-heading">Chưa chọn đối tượng</h2>
                   </div>
@@ -749,7 +856,7 @@ export function MapWorkspace({
           aria-pressed={mobilePanel === "map"}
           onClick={() => setMobilePanel("map")}
         >
-          <MapIcon size={17} aria-hidden="true" /> Bản đồ
+          <MapViewIcon size={18} /> Bản đồ
         </button>
         <button
           type="button"
@@ -757,7 +864,7 @@ export function MapWorkspace({
           aria-pressed={mobilePanel === "layers"}
           onClick={() => setMobilePanel("layers")}
         >
-          <Layers3 size={17} aria-hidden="true" /> {activeLeftTabMeta.shortLabel}
+          <LayersIcon size={18} /> {activeLeftTabMeta.shortLabel}
         </button>
         <button
           type="button"
@@ -765,7 +872,7 @@ export function MapWorkspace({
           aria-pressed={mobilePanel === "analytics"}
           onClick={() => setMobilePanel("analytics")}
         >
-          <BarChart3 size={17} aria-hidden="true" /> {selection ? "Chi tiết" : "Tổng quan"}
+          <ChartBarIcon size={18} /> {selection ? "Chi tiết" : "Tổng quan"}
         </button>
       </nav>
     </div>

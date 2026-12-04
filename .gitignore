@@ -10,6 +10,7 @@ supabase/.branches/
 .venv/
 python-services/.cache/
 python-services/build/
+output/
 *.egg-info/
 __pycache__/
 .pytest_cache/
