@@ -1,16 +1,19 @@
 import type { Geometry } from "geojson";
 import type { LayerDefinition } from "@/features/layers/catalog";
-import type { LngLatBoundsTuple, MapSelection, MapViewport } from "./map-provider";
+import type { LngLatBoundsTuple, MapPadding, MapSelection, MapViewport } from "./map-provider";
 
 export type AdminLevel = "province" | "district" | "commune";
 
 export type WorkspaceTab =
+  | "layers"
   | "overview"
   | "admin"
   | "demographics"
   | "poi"
   | "h3"
   | "custom-layers";
+
+export type LeftWorkspaceTab = "layers" | "admin" | "poi" | "h3" | "custom-layers";
 
 export type SelectedAdminUnit = {
   id: string;
@@ -29,7 +32,7 @@ export type SelectedAdminUnit = {
 
 export type MapFocusCommand =
   | { type: "point"; at: [number, number]; zoom?: number; nonce: number }
-  | { type: "bounds"; bounds: LngLatBoundsTuple; padding?: number; maxZoom?: number; nonce: number };
+  | { type: "bounds"; bounds: LngLatBoundsTuple; padding?: MapPadding; maxZoom?: number; nonce: number };
 
 /**
  * Shared props injected by MapWorkspace into every domain panel (Người 1–5).
@@ -73,4 +76,10 @@ export function adminLevelLabel(level: string): string {
   if (level === "district") return "Quận / Huyện (lịch sử)";
   if (level === "commune") return "Phường / Xã";
   return level;
+}
+
+export function adminFocusMaxZoom(level: AdminLevel | string | null | undefined): number {
+  if (level === "commune") return 14;
+  if (level === "district") return 12;
+  return 10;
 }

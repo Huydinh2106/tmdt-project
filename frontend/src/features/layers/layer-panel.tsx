@@ -4,13 +4,14 @@ import {
   ArrowDown,
   ArrowUp,
   Box,
-  Eye,
-  EyeOff,
+  ChevronRight,
   FolderPlus,
   GripVertical,
   Hexagon,
   Layers3,
+  Loader2,
   MapPin,
+  PanelLeftClose,
   Search,
   SlidersHorizontal,
   Users,
@@ -21,7 +22,6 @@ import { layerColors, type LayerDefinition } from "./catalog";
 import { searchText } from "./geojson";
 
 export const layerIcons = { admin: Box, demographics: Users, poi: MapPin, h3: Hexagon, custom: Layers3 };
-const geometryLabels = { admin: "Vùng", demographics: "Vùng", poi: "Điểm", h3: "Lục giác", custom: "GeoJSON" };
 
 export type LayerStatus =
   | { state: "guest" | "unconfigured" | "hidden" | "pending" }
@@ -36,6 +36,8 @@ export function LayerPanel({
   error,
   retry,
   onOpenCustomLayers,
+  onCollapse,
+  hideHeading = false,
 }: {
   layers: LayerDefinition[];
   statuses: ReadonlyMap<string, LayerStatus>;
@@ -43,6 +45,8 @@ export function LayerPanel({
   error: boolean;
   retry: () => void;
   onOpenCustomLayers: () => void;
+  onCollapse?: () => void;
+  hideHeading?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
@@ -66,24 +70,46 @@ export function LayerPanel({
   }, [layers, query]);
 
   return (
-    <section aria-labelledby="layers-heading" className="gis-layer-section">
-      <div className="gis-section-heading">
-        <Layers3 size={17} aria-hidden="true" />
-        <h2 id="layers-heading">Danh mục lớp</h2>
-        <span className="gis-counter" aria-label={`${visibleCount} trên ${layers.length} lớp đang bật`}>
-          {visibleCount}/{layers.length}
-        </span>
-      </div>
+    <section aria-labelledby={hideHeading ? undefined : "layers-heading"} className="gis-layer-section">
+      {!hideHeading && (
+        <div className="gis-section-heading">
+          <Layers3 size={16} aria-hidden="true" />
+          <h2 id="layers-heading">Lớp bản đồ</h2>
+          <span className="gis-counter" aria-label={`${visibleCount} trên ${layers.length} lớp đang bật`}>
+            {visibleCount}/{layers.length}
+          </span>
+          <button
+            type="button"
+            className="gis-icon gis-layer-add"
+            title="Quản lý lớp cá nhân"
+            aria-label="Quản lý lớp cá nhân"
+            onClick={onOpenCustomLayers}
+          >
+            <FolderPlus size={15} aria-hidden="true" />
+          </button>
+          {onCollapse && (
+            <button
+              type="button"
+              className="gis-icon gis-layer-add gis-panel-toggle"
+              title="Thu gọn danh mục lớp"
+              aria-label="Thu gọn danh mục lớp"
+              onClick={onCollapse}
+            >
+              <PanelLeftClose size={15} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+      )}
 
-      <label className="gis-layer-search">
-        <span className="sr-only">Tìm lớp theo tên tiếng Việt</span>
+      <label className="gis-layer-search" data-flush={hideHeading}>
+        <span className="sr-only">Tìm lớp bản đồ</span>
         <span className="gis-field">
           <Search size={14} aria-hidden="true" />
           <input
             type="search"
             name="layer-search"
             autoComplete="off"
-            placeholder="Tìm lớp theo tên (có hoặc không dấu)…"
+            placeholder="Lọc lớp dữ liệu…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -92,23 +118,27 @@ export function LayerPanel({
 
       <div className="gis-layer-list">
         {pending && (
-          <p role="status" className="gis-small-note">
-            Đang tải danh mục lớp…
-          </p>
+          <div role="status" aria-label="Đang tải danh mục lớp" className="gis-skeleton-stack">
+            <div className="gis-skeleton gis-skeleton-layer" />
+            <div className="gis-skeleton gis-skeleton-layer" />
+            <div className="gis-skeleton gis-skeleton-layer" />
+            <div className="gis-skeleton gis-skeleton-layer" />
+          </div>
         )}
         {error && (
-          <p role="alert" className="gis-small-note">
-            Không thể tải danh mục.{" "}
+          <div role="alert" className="gis-layer-alert">
+            <span>Không thể tải danh mục lớp.</span>
             <button type="button" onClick={retry} className="gis-text-button">
               Thử lại
             </button>
-          </p>
+          </div>
         )}
-        {!pending && !error && !layers.length && <p className="gis-small-note">Danh mục chưa có lớp dữ liệu.</p>}
+        {!pending && !error && !layers.length && <p className="gis-small-note">Chưa có lớp dữ liệu khả dụng.</p>}
         {!pending && !error && layers.length > 0 && !filteredLayers.length && (
-          <p className="gis-small-note">Không có lớp nào khớp với &ldquo;{query}&rdquo;.</p>
+          <p className="gis-small-note">Không tìm thấy lớp phù hợp với &ldquo;{query}&rdquo;.</p>
         )}
-        <ol className="space-y-2">
+
+        <ol className="gis-layer-items">
           {filteredLayers.map(({ slug, name, kind, description }) => {
             const Icon = layerIcons[kind];
             const setting = settings[slug] ?? defaultLayerSetting(slug);
@@ -123,6 +153,7 @@ export function LayerPanel({
                 key={slug}
                 className="gis-layer"
                 data-visible={setting.visible}
+                data-expanded={expanded}
                 data-drop={dragTarget === slug && dragging !== slug}
                 onDragOver={(event) => {
                   if (!dragging) return;
@@ -143,8 +174,8 @@ export function LayerPanel({
                     type="button"
                     className="gis-icon gis-grip"
                     draggable
-                    title="Kéo để đổi thứ tự hoặc dùng phím mũi tên"
-                    aria-label={`Đổi thứ tự lớp ${name}. Dùng phím lên hoặc xuống.`}
+                    title="Kéo để đổi thứ tự hiển thị"
+                    aria-label={`Đổi thứ tự lớp ${name}. Dùng phím mũi tên lên hoặc xuống.`}
                     onKeyDown={(event) => {
                       if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
                       event.preventDefault();
@@ -161,57 +192,75 @@ export function LayerPanel({
                       setDragTarget(null);
                     }}
                   >
-                    <GripVertical size={15} aria-hidden="true" />
+                    <GripVertical size={14} aria-hidden="true" />
                   </button>
+
                   <span className="gis-layer-icon" style={{ color: layerColors[kind] }}>
-                    <Icon size={16} aria-hidden="true" />
+                    <Icon size={15} aria-hidden="true" />
                   </span>
+
                   <button
                     type="button"
                     className="gis-layer-name"
                     aria-expanded={expanded}
                     aria-controls={`layer-controls-${slug}`}
+                    title={description || name}
                     onClick={() => setSettingsOpen(expanded ? null : slug)}
                   >
-                    <span>{name}</span>
-                    {description && <small className="gis-layer-desc">{description}</small>}
-                    <small>
-                      {geometryLabels[kind]} ·{" "}
-                      {status?.state === "ready" ? (
-                        <>
-                          {status.count > 0 ? `${status.count} đối tượng` : "Trống trong khung nhìn"}
-                          {status.limited ? " · chạm ngưỡng 250" : ""}
-                        </>
-                      ) : status?.state === "zoom-required" ? (
-                        `Phóng to từ zoom ${status.minZoom}`
-                      ) : status?.state === "pending" ? (
-                        "Đang tải…"
-                      ) : status?.state === "guest" ? (
-                        "Đăng nhập để xem"
-                      ) : status?.state === "unconfigured" ? (
-                        "Thiếu Supabase"
-                      ) : status?.state === "error" ? (
-                        "Lỗi tải"
-                      ) : (
-                        "Đang tắt"
-                      )}
-                    </small>
+                    <span className="gis-layer-title-line">
+                      <span className="gis-layer-title">{name}</span>
+                      <ChevronRight size={12} className="gis-layer-caret" aria-hidden="true" />
+                    </span>
+
+                    {setting.visible && status && status.state !== "hidden" && (
+                      <span className="gis-layer-meta">
+                        {status.state === "pending" ? (
+                          <span className="gis-layer-pill" data-tone="muted">
+                            <Loader2 size={10} className="gis-spin" aria-hidden="true" /> Đang tải
+                          </span>
+                        ) : status.state === "ready" ? (
+                          <span className="gis-layer-pill" data-tone="ready">
+                            {status.count > 0
+                              ? `${status.count}${status.limited ? "+" : ""} đối tượng`
+                              : "Trống trong khung nhìn"}
+                          </span>
+                        ) : status.state === "zoom-required" ? (
+                          <span className="gis-layer-pill" data-tone="warn">
+                            Từ zoom {status.minZoom}
+                          </span>
+                        ) : status.state === "guest" ? (
+                          <span className="gis-layer-pill" data-tone="muted">
+                            Cần đăng nhập
+                          </span>
+                        ) : status.state === "unconfigured" ? (
+                          <span className="gis-layer-pill" data-tone="muted">
+                            Chưa kết nối
+                          </span>
+                        ) : status.state === "error" ? (
+                          <span className="gis-layer-pill" data-tone="danger">
+                            Lỗi tải
+                          </span>
+                        ) : null}
+                      </span>
+                    )}
                   </button>
+
                   <button
                     type="button"
-                    className="gis-icon gis-eye"
-                    title={setting.visible ? "Ẩn lớp" : "Hiện lớp"}
+                    role="switch"
+                    className="gis-switch"
+                    title={setting.visible ? `Ẩn ${name}` : `Hiện ${name}`}
                     aria-label={`Hiển thị lớp ${name}`}
-                    aria-pressed={setting.visible}
+                    aria-checked={setting.visible}
                     onClick={() => setSetting(slug, { visible: !setting.visible })}
                   >
-                    {setting.visible ? <Eye size={16} aria-hidden="true" /> : <EyeOff size={16} aria-hidden="true" />}
+                    <span aria-hidden="true" />
                   </button>
                 </div>
 
                 {status?.state === "error" && (
                   <div className="gis-layer-alert" role="alert">
-                    <span>Không thể tải lớp trong khung nhìn này.</span>
+                    <span>Không thể tải lớp trong vùng này.</span>
                     <button type="button" className="gis-text-button" onClick={status.retry}>
                       Thử lại
                     </button>
@@ -219,53 +268,52 @@ export function LayerPanel({
                 )}
 
                 <div id={`layer-controls-${slug}`} hidden={!expanded} className="gis-layer-controls">
-                  <label className="gis-opacity">
-                    <span>
-                      <SlidersHorizontal size={13} aria-hidden="true" /> Độ đục{" "}
-                      <b>{Math.round(setting.opacity * 100)}%</b>
-                    </span>
-                    <input
-                      type="range"
-                      name={`opacity-${slug}`}
-                      aria-label={`Độ đục lớp ${name}`}
-                      min="0"
-                      max="100"
-                      step="5"
-                      value={Math.round(setting.opacity * 100)}
-                      onChange={(event) => setSetting(slug, { opacity: Number(event.target.value) / 100 })}
-                    />
-                  </label>
-                  <div className="gis-order-buttons">
-                    <button
-                      type="button"
-                      className="gis-icon"
-                      aria-label={`Đưa lớp ${name} lên trên`}
-                      title="Đưa lên trên"
-                      disabled={!earlier}
-                      onClick={() => moveLayer(slug, earlier, order)}
-                    >
-                      <ArrowUp size={15} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="gis-icon"
-                      aria-label={`Đưa lớp ${name} xuống dưới`}
-                      title="Đưa xuống dưới"
-                      disabled={!later}
-                      onClick={() => moveLayer(slug, later, order)}
-                    >
-                      <ArrowDown size={15} aria-hidden="true" />
-                    </button>
+                  {description && <p className="gis-layer-desc-detail">{description}</p>}
+                  <div className="gis-layer-controls-bar">
+                    <label className="gis-opacity">
+                      <span>
+                        <SlidersHorizontal size={12} aria-hidden="true" /> Độ mờ hiển thị
+                        <b>{Math.round(setting.opacity * 100)}%</b>
+                      </span>
+                      <input
+                        type="range"
+                        name={`opacity-${slug}`}
+                        aria-label={`Độ mờ lớp ${name}`}
+                        min="0"
+                        max="100"
+                        step="5"
+                        value={Math.round(setting.opacity * 100)}
+                        onChange={(event) => setSetting(slug, { opacity: Number(event.target.value) / 100 })}
+                      />
+                    </label>
+                    <div className="gis-order-buttons">
+                      <button
+                        type="button"
+                        className="gis-icon"
+                        aria-label={`Đưa lớp ${name} lên trên`}
+                        title="Đưa lên trên"
+                        disabled={!earlier}
+                        onClick={() => moveLayer(slug, earlier, order)}
+                      >
+                        <ArrowUp size={14} aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        className="gis-icon"
+                        aria-label={`Đưa lớp ${name} xuống dưới`}
+                        title="Đưa xuống dưới"
+                        disabled={!later}
+                        onClick={() => moveLayer(slug, later, order)}
+                      >
+                        <ArrowDown size={14} aria-hidden="true" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               </li>
             );
           })}
         </ol>
-
-        <button type="button" className="gis-neutral-button gis-custom-layer-trigger" onClick={onOpenCustomLayers}>
-          <FolderPlus size={15} aria-hidden="true" /> Quản lý lớp GeoJSON cá nhân
-        </button>
       </div>
     </section>
   );

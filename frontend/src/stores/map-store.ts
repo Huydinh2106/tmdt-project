@@ -3,12 +3,14 @@ import { defaultLayerOrder } from "@/features/layers/catalog";
 import type {
   LngLatBoundsTuple,
   MapChoroplethScale,
+  MapPadding,
   MapSelection,
   MapViewport,
 } from "@/features/map/types/map-provider";
 import {
   todayIsoDate,
   type AdminLevel,
+  type LeftWorkspaceTab,
   type MapFocusCommand,
   type SelectedAdminUnit,
   type WorkspaceTab,
@@ -25,8 +27,11 @@ type MapState = {
   selectedAdminUnit: SelectedAdminUnit | null;
   referenceDate: string;
   adminLevelFilter: "auto" | AdminLevel;
+  leftTab: LeftWorkspaceTab;
   activeTab: WorkspaceTab;
   focusCommand: MapFocusCommand | null;
+  leftPanelOpen: boolean;
+  rightPanelOpen: boolean;
   setLayerSetting: (slug: string, change: Partial<LayerSetting>) => void;
   moveLayer: (slug: string, target: string, currentOrder: string[]) => void;
   setLayerChoropleth: (slug: string, scale: MapChoroplethScale | undefined) => void;
@@ -35,9 +40,14 @@ type MapState = {
   setSelectedAdminUnit: (unit: SelectedAdminUnit | null) => void;
   setReferenceDate: (date: string) => void;
   setAdminLevelFilter: (level: "auto" | AdminLevel) => void;
+  setLeftTab: (tab: LeftWorkspaceTab) => void;
   setActiveTab: (tab: WorkspaceTab) => void;
+  setLeftPanelOpen: (open: boolean) => void;
+  setRightPanelOpen: (open: boolean) => void;
+  toggleLeftPanel: () => void;
+  toggleRightPanel: () => void;
   focusPoint: (at: [number, number], zoom?: number) => void;
-  focusBounds: (bounds: LngLatBoundsTuple, options?: { padding?: number; maxZoom?: number }) => void;
+  focusBounds: (bounds: LngLatBoundsTuple, options?: { padding?: MapPadding; maxZoom?: number }) => void;
   resetSessionState: () => void;
 };
 
@@ -62,8 +72,11 @@ export const useMapStore = create<MapState>((set) => ({
   selectedAdminUnit: null,
   referenceDate: todayIsoDate(),
   adminLevelFilter: "auto",
+  leftTab: "layers",
   activeTab: "overview",
   focusCommand: null,
+  leftPanelOpen: true,
+  rightPanelOpen: true,
   setLayerSetting: (slug, change) =>
     set((state) => ({
       layerSettings: {
@@ -86,7 +99,12 @@ export const useMapStore = create<MapState>((set) => ({
   setSelectedAdminUnit: (selectedAdminUnit) => set({ selectedAdminUnit }),
   setReferenceDate: (referenceDate) => set({ referenceDate: referenceDate || todayIsoDate() }),
   setAdminLevelFilter: (adminLevelFilter) => set({ adminLevelFilter }),
+  setLeftTab: (leftTab) => set({ leftTab }),
   setActiveTab: (activeTab) => set({ activeTab }),
+  setLeftPanelOpen: (leftPanelOpen) => set({ leftPanelOpen }),
+  setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
+  toggleLeftPanel: () => set((state) => ({ leftPanelOpen: !state.leftPanelOpen })),
+  toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
   focusPoint: (at, zoom) => {
     focusNonce += 1;
     set({ focusCommand: { type: "point", at, zoom, nonce: focusNonce } });
@@ -112,6 +130,7 @@ export const useMapStore = create<MapState>((set) => ({
       selectedAdminUnit: null,
       referenceDate: todayIsoDate(),
       adminLevelFilter: "auto",
+      leftTab: "layers",
       activeTab: "overview",
       focusCommand: null,
     }),

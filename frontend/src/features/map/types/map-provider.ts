@@ -3,6 +3,15 @@ import type { LayerDefinition } from "@/features/layers/catalog";
 
 export type LngLatBoundsTuple = [west: number, south: number, east: number, north: number];
 
+export type MapPadding =
+  | number
+  | {
+      top?: number;
+      bottom?: number;
+      left?: number;
+      right?: number;
+    };
+
 export type MapViewport = {
   west: number;
   south: number;
@@ -44,9 +53,8 @@ export interface MapController {
   showSelection(selection: MapSelection | null): void;
   focus(selection: MapSelection): void;
   flyTo(center: [number, number], zoom?: number): void;
-  fitBounds(bounds: LngLatBoundsTuple, options?: { padding?: number; maxZoom?: number }): void;
+  fitBounds(bounds: LngLatBoundsTuple, options?: { padding?: MapPadding; maxZoom?: number }): void;
   resize(): void;
-  setDark(dark: boolean): void;
   zoomIn(): void;
   zoomOut(): void;
   resetView(): void;
@@ -54,5 +62,5 @@ export interface MapController {
 }
 
 export interface MapProvider {
-  mount(container: HTMLElement, signal: AbortSignal, fallbackBasemap: boolean, dark: boolean): Promise<MapController>;
+  mount(container: HTMLElement, signal: AbortSignal, fallbackBasemap: boolean): Promise<MapController>;
 }

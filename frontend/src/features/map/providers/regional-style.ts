@@ -1,32 +1,19 @@
 import type { StyleSpecification } from "wemap-gl-js/esm";
 
 export const regionalColors = {
-  dark: {
-    water: "#0d202b",
-    land: "#1b2c32",
-    vietnam: "#1f353b",
-    coast: "#4b6268",
-    border: "#3b5055",
-    road: "#36474b",
-    express: "#57615a",
-    river: "#355562",
-    grid: "#476173",
-  },
-  light: {
-    water: "#c8e2eb",
-    land: "#edeadd",
-    vietnam: "#e4ead9",
-    coast: "#8ea4a0",
-    border: "#a5aaa2",
-    road: "#b5b7a7",
-    express: "#9f967e",
-    river: "#93bac8",
-    grid: "#8fb2bc",
-  },
+  water: "#c8e2eb",
+  land: "#edeadd",
+  vietnam: "#e4ead9",
+  coast: "#8ea4a0",
+  border: "#a5aaa2",
+  road: "#b5b7a7",
+  express: "#9f967e",
+  river: "#93bac8",
+  grid: "#8fb2bc",
 };
 
-export function regionalStyle(dark: boolean): StyleSpecification {
-  const colors = regionalColors[dark ? "dark" : "light"];
+export function regionalStyle(): StyleSpecification {
+  const colors = regionalColors;
   return {
     version: 8,
     sources: {

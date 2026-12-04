@@ -128,6 +128,23 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
               </label>
             </div>
 
+            <div className="gis-h3-scale" aria-label={`Thang màu ${activeMetric.label}`}>
+              <div className="gis-h3-scale-head">
+                <span>Thấp</span>
+                <b>
+                  {activeMetric.label} ({activeMetric.unit})
+                </b>
+                <span>Cao</span>
+              </div>
+              <div
+                aria-hidden="true"
+                className="gis-h3-scale-bar"
+                style={{
+                  background: `linear-gradient(90deg, ${activeMetric.stops.map(([, color]) => color).join(", ")})`,
+                }}
+              />
+            </div>
+
             <button
               type="button"
               className="gis-primary-button"

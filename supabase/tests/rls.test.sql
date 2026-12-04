@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(22);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000001', 'owner@example.test'),
@@ -26,7 +26,19 @@ insert into public.admin_units (id, code, name, level, valid_during, source, geo
     daterange('1995-07-01', '1999-01-01', '[)'),
     'Test source v2',
     st_multi(st_setsrid(st_makeenvelope(105.4, 20.7, 106.1, 21.4, 4326), 4326))
+  ),
+  (
+    '10000000-0000-4000-8000-000000000003',
+    'TEST-01-001',
+    'Phường Thử Nghiệm 1',
+    'commune',
+    daterange('1995-07-01', '1999-01-01', '[)'),
+    'Test source v2',
+    st_multi(st_setsrid(st_makeenvelope(105.5, 20.8, 105.8, 21.1, 4326), 4326))
   );
+update public.admin_units
+set parent_id = '10000000-0000-4000-8000-000000000002'
+where id = '10000000-0000-4000-8000-000000000003';
 insert into public.admin_lineage (from_unit_id, to_unit_id, effective_on, change_type, area_fraction, source) values
   (
     '10000000-0000-4000-8000-000000000001',
@@ -103,6 +115,17 @@ select is(
   public.get_layer_geojson('dia-gioi', 105, 20, 107, 22, 6, date '1992-06-01', 'province', '{}'::jsonb)->'features'->0->'properties'->>'source',
   'Test source v1',
   'Geometry RPC supports historical as_of_date and returns enriched admin metadata'
+);
+select is(
+  public.get_layer_geojson('dia-gioi', 101, 7, 118, 24, 6, date '1996-01-01', null, '{"parentId":"10000000-0000-4000-8000-000000000002"}'::jsonb)->'features'->0->>'id',
+  '10000000-0000-4000-8000-000000000003',
+  'Geometry RPC scopes admin layer to child communes when parentId filter is provided'
+);
+select throws_ok(
+  $q$select public.get_layer_geojson('dia-gioi', 105, 20, 107, 22, 9, date '1996-01-01', null, '{"parentId":"not-a-uuid"}'::jsonb)$q$,
+  '22023',
+  null,
+  'Geometry RPC rejects malformed parentId filter'
 );
 reset role;
 

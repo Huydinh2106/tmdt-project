@@ -24,7 +24,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import psycopg
+import shapely
 from pyproj import Geod
 from shapely.geometry import GeometryCollection, MultiPolygon, Polygon, shape
 from shapely.ops import unary_union
@@ -230,6 +232,29 @@ def simplify_multipolygon(mp: MultiPolygon, tolerance: float) -> MultiPolygon:
     return extract_multipolygon(simplified)
 
 
+def clean_and_simplify_coverage(
+    geoms: list[MultiPolygon],
+    *,
+    tolerance: float,
+    gap_width: float = 0.0002,
+    snapping_distance: float = 1e-6,
+    label: str = "coverage",
+) -> list[MultiPolygon]:
+    """Build a non-overlapping, edge-matched polygonal coverage and simplify shared arcs."""
+    if not geoms:
+        return []
+    arr = np.array(geoms, dtype=object)
+    cleaned = shapely.coverage_clean(arr, gap_width=gap_width, snapping_distance=snapping_distance)
+    if any(g is None or g.is_empty for g in cleaned):
+        raise RuntimeError(f"{label}: coverage_clean produced empty geometry")
+    result = shapely.coverage_simplify(cleaned, tolerance=tolerance) if tolerance > 0 else cleaned
+    if any(g is None or g.is_empty for g in result):
+        raise RuntimeError(f"{label}: coverage_simplify produced empty geometry")
+    if not shapely.coverage_is_valid(result):
+        raise RuntimeError(f"{label}: simplified coverage failed topology validation")
+    return [extract_multipolygon(g) for g in result]
+
+
 def geodesic_area_km2(mp: MultiPolygon) -> float:
     area_m2, _ = GEOD.geometry_area_perimeter(mp)
     return abs(area_m2) / 1_000_000.0
@@ -264,13 +289,21 @@ def load_pre2025_provinces(
     if missing or extra:
         raise RuntimeError(f"geoBoundaries mismatch: missing={missing}, extra={extra}")
 
+    ordered_items = sorted(PRE2025_MAP.items(), key=lambda item: item[1][0])
+    raw_geoms = [extract_multipolygon(unary_union(by_name[name_key])) for name_key, _ in ordered_items]
+    cleaned_geoms = clean_and_simplify_coverage(
+        raw_geoms,
+        tolerance=tolerance,
+        gap_width=0.0005,
+        snapping_distance=1e-6,
+        label="pre2025_provinces",
+    )
+
     rows: list[AdminUnitRow] = []
     lineage_meta: dict[str, tuple[str, str, float]] = {}  # old_id -> (post2025_code, change_type, area_km2)
-    for name_key, (code, full_name, region_code, post_code, change_type) in sorted(
-        PRE2025_MAP.items(), key=lambda item: item[1][0]
+    for (name_key, (code, full_name, region_code, post_code, change_type)), mp in zip(
+        ordered_items, cleaned_geoms, strict=True
     ):
-        merged = unary_union(by_name[name_key])
-        mp = simplify_multipolygon(extract_multipolygon(merged), tolerance)
         uid = stable_uuid("admin_unit", "province", code, VALID_PRE2025)
         rows.append(
             AdminUnitRow(
@@ -321,8 +354,8 @@ def load_post2025_units(
             w_code = str(w["Code"]).zfill(5)
             ward_meta[w_code] = {**w, "ProvinceCode": p_code}
 
-    provinces: list[AdminUnitRow] = []
-    communes: list[AdminUnitRow] = []
+    province_records: list[tuple[str, str, str, str, MultiPolygon]] = []
+    commune_records: list[tuple[str, str, str, str, str, str, MultiPolygon]] = []
     province_ids_by_code: dict[str, str] = {}
     seen_provinces: set[str] = set()
     seen_communes: set[str] = set()
@@ -344,19 +377,7 @@ def load_post2025_units(
             region_code = POST2025_REGION_MAP.get(code, "R03")
             uid = stable_uuid("admin_unit", "province", code, VALID_POST2025)
             province_ids_by_code[code] = uid
-            provinces.append(
-                AdminUnitRow(
-                    id=uid,
-                    code=code,
-                    name=full_name,
-                    level="province",
-                    parent_id=None,
-                    region_id=region_ids[region_code],
-                    valid_during=VALID_POST2025,
-                    source=SOURCE_POST2025_PROVINCE,
-                    geom=simplify_multipolygon(mp, province_tolerance),
-                )
-            )
+            province_records.append((uid, code, full_name, region_code, mp))
 
         if include_communes:
             for entry in ward_files:
@@ -378,19 +399,108 @@ def load_post2025_units(
                 full_name = str(meta.get("FullName") or props.get("fullName") or props.get("name") or code).strip()
                 region_code = POST2025_REGION_MAP.get(parent_code, "R03")
                 uid = stable_uuid("admin_unit", "commune", code, VALID_POST2025)
-                communes.append(
-                    AdminUnitRow(
-                        id=uid,
-                        code=code,
-                        name=full_name,
-                        level="commune",
-                        parent_id=parent_id,
-                        region_id=region_ids[region_code],
-                        valid_during=VALID_POST2025,
-                        source=SOURCE_POST2025_COMMUNE,
-                        geom=simplify_multipolygon(mp, commune_tolerance),
-                    )
+                commune_records.append((uid, code, full_name, parent_code, parent_id, region_code, mp))
+
+    provinces: list[AdminUnitRow] = []
+    communes: list[AdminUnitRow] = []
+
+    if include_communes and commune_records:
+        # Two-stage topological coverage cleaning:
+        # 1) Clean & lightly simplify shared edges within each province to make nationwide snap-rounding fast.
+        # 2) Clean & simplify across all 3,321 communes nationwide so inter-province borders are also edge-matched.
+        by_province_idx: dict[str, list[int]] = {}
+        for idx, rec in enumerate(commune_records):
+            by_province_idx.setdefault(rec[3], []).append(idx)
+
+        stage1_tolerance = min(commune_tolerance * 0.4, 0.00015) if commune_tolerance > 0 else 0.0
+        stage1_geoms: list[MultiPolygon | None] = [None] * len(commune_records)
+        for p_code, indices in sorted(by_province_idx.items()):
+            cleaned_sub = clean_and_simplify_coverage(
+                [commune_records[i][6] for i in indices],
+                tolerance=stage1_tolerance,
+                gap_width=0.0002,
+                snapping_distance=1e-6,
+                label=f"province_{p_code}_communes",
+            )
+            for i, geom in zip(indices, cleaned_sub, strict=True):
+                stage1_geoms[i] = geom
+
+        final_commune_geoms = clean_and_simplify_coverage(
+            [g for g in stage1_geoms if g is not None],
+            tolerance=commune_tolerance,
+            gap_width=0.0002,
+            snapping_distance=1e-6,
+            label="nationwide_communes",
+        )
+
+        # Derive each province geometry directly from the topological union of its cleaned communes
+        # so province borders align 100% vertex-for-vertex with commune borders.
+        derived_province_geoms: dict[str, MultiPolygon] = {}
+        for p_code, indices in sorted(by_province_idx.items()):
+            derived_province_geoms[p_code] = extract_multipolygon(
+                shapely.coverage_union_all([final_commune_geoms[i] for i in indices])
+            )
+
+        derived_list = [derived_province_geoms[rec[1]] for rec in province_records if rec[1] in derived_province_geoms]
+        if len(derived_list) == len(province_records) and not shapely.coverage_is_valid(
+            np.array(derived_list, dtype=object)
+        ):
+            raise RuntimeError("Derived post-2025 provinces failed coverage topology validation")
+
+        for uid, code, full_name, region_code, fallback_mp in province_records:
+            mp = derived_province_geoms.get(code) or simplify_multipolygon(fallback_mp, province_tolerance)
+            provinces.append(
+                AdminUnitRow(
+                    id=uid,
+                    code=code,
+                    name=full_name,
+                    level="province",
+                    parent_id=None,
+                    region_id=region_ids[region_code],
+                    valid_during=VALID_POST2025,
+                    source=SOURCE_POST2025_PROVINCE,
+                    geom=mp,
                 )
+            )
+
+        for (uid, code, full_name, _parent_code, parent_id, region_code, _raw_mp), mp in zip(
+            commune_records, final_commune_geoms, strict=True
+        ):
+            communes.append(
+                AdminUnitRow(
+                    id=uid,
+                    code=code,
+                    name=full_name,
+                    level="commune",
+                    parent_id=parent_id,
+                    region_id=region_ids[region_code],
+                    valid_during=VALID_POST2025,
+                    source=SOURCE_POST2025_COMMUNE,
+                    geom=mp,
+                )
+            )
+    else:
+        cleaned_provinces = clean_and_simplify_coverage(
+            [rec[4] for rec in province_records],
+            tolerance=province_tolerance,
+            gap_width=0.0005,
+            snapping_distance=1e-6,
+            label="post2025_provinces",
+        )
+        for (uid, code, full_name, region_code, _raw_mp), mp in zip(province_records, cleaned_provinces, strict=True):
+            provinces.append(
+                AdminUnitRow(
+                    id=uid,
+                    code=code,
+                    name=full_name,
+                    level="province",
+                    parent_id=None,
+                    region_id=region_ids[region_code],
+                    valid_during=VALID_POST2025,
+                    source=SOURCE_POST2025_PROVINCE,
+                    geom=mp,
+                )
+            )
 
     return provinces, communes, province_ids_by_code
 
@@ -423,7 +533,7 @@ def build_region_geometries(
         rc = id_to_code[row.region_id]
         grouped.setdefault(rc, []).append(row.geom)
     return {
-        rc: simplify_multipolygon(extract_multipolygon(unary_union(geoms)), 0.002)
+        rc: simplify_multipolygon(extract_multipolygon(shapely.coverage_union_all(geoms)), 0.002)
         for rc, geoms in grouped.items()
     }
 
@@ -517,12 +627,104 @@ def upsert_database(
     print(f"  - admin_lineage: {lineage_count} rows")
 
 
+def sql_str(value: str | None) -> str:
+    if value is None:
+        return "null"
+    return "'" + value.replace("'", "''") + "'"
+
+
+def write_sql_chunks(
+    out_dir: Path,
+    region_ids: dict[str, str],
+    region_geoms: dict[str, MultiPolygon],
+    all_units: list[AdminUnitRow],
+    lineage_rows: list[tuple[str, str, str, str, float, str]],
+    max_chunk_bytes: int = 900_000,
+) -> list[Path]:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for old in out_dir.glob("chunk_*.sql"):
+        old.unlink()
+
+    files: list[Path] = []
+    chunk_idx = 1
+    buf: list[str] = ["begin;"]
+    buf_bytes = len("begin;\n")
+
+    def flush() -> None:
+        nonlocal chunk_idx, buf, buf_bytes
+        if len(buf) <= 1:
+            return
+        buf.append("commit;")
+        target = out_dir / f"chunk_{chunk_idx:03d}.sql"
+        target.write_text("\n".join(buf) + "\n", encoding="utf-8")
+        files.append(target)
+        chunk_idx += 1
+        buf = ["begin;"]
+        buf_bytes = len("begin;\n")
+
+    def append_stmt(stmt: str) -> None:
+        nonlocal buf_bytes
+        stmt_bytes = len(stmt.encode("utf-8")) + 1
+        if len(buf) > 1 and buf_bytes + stmt_bytes > max_chunk_bytes:
+            flush()
+        buf.append(stmt)
+        buf_bytes += stmt_bytes
+
+    for code, name in REGIONS:
+        uid = region_ids[code]
+        wkb_hex = region_geoms[code].wkb.hex() if code in region_geoms else None
+        geom_sql = (
+            f"extensions.st_setsrid(extensions.st_geomfromwkb(decode('{wkb_hex}', 'hex')), 4326)"
+            if wkb_hex
+            else "null"
+        )
+        append_stmt(
+            f"insert into public.admin_regions (id, code, name, valid_during, source, geom) values "
+            f"({sql_str(uid)}, {sql_str(code)}, {sql_str(name)}, {sql_str(VALID_REGION)}::daterange, "
+            f"{sql_str(SOURCE_REGIONS)}, {geom_sql}) "
+            f"on conflict (code, valid_during) do update set name = excluded.name, source = excluded.source, geom = excluded.geom;"
+        )
+    flush()
+
+    for u in all_units:
+        wkb_hex = u.geom.wkb.hex()
+        geom_sql = f"extensions.st_setsrid(extensions.st_geomfromwkb(decode('{wkb_hex}', 'hex')), 4326)"
+        append_stmt(
+            f"insert into public.admin_units (id, code, name, level, parent_id, region_id, valid_during, source, geom) values "
+            f"({sql_str(u.id)}, {sql_str(u.code)}, {sql_str(u.name)}, {sql_str(u.level)}, "
+            f"{sql_str(u.parent_id)}, {sql_str(u.region_id)}, {sql_str(u.valid_during)}::daterange, "
+            f"{sql_str(u.source)}, {geom_sql}) "
+            f"on conflict (level, code, valid_during) do update set "
+            f"name = excluded.name, parent_id = excluded.parent_id, region_id = excluded.region_id, "
+            f"source = excluded.source, geom = excluded.geom;"
+        )
+    flush()
+
+    for from_id, to_id, effective_on, change_type, fraction, source in lineage_rows:
+        append_stmt(
+            f"insert into public.admin_lineage (from_unit_id, to_unit_id, effective_on, change_type, area_fraction, source) values "
+            f"({sql_str(from_id)}, {sql_str(to_id)}, {sql_str(effective_on)}::date, {sql_str(change_type)}, {fraction}, {sql_str(source)}) "
+            f"on conflict (from_unit_id, to_unit_id, effective_on) do update set "
+            f"change_type = excluded.change_type, area_fraction = excluded.area_fraction, source = excluded.source;"
+        )
+    flush()
+
+    print(f"Wrote {len(files)} SQL chunk files into {out_dir}")
+    return files
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="ETL Vietnam administrative boundaries into PostGIS/Supabase")
     parser.add_argument(
         "--dsn",
         default=os.environ.get("DATABASE_URL"),
         help="PostgreSQL connection string (or set DATABASE_URL env var)",
+    )
+    parser.add_argument(
+        "--out-sql-dir",
+        type=Path,
+        default=None,
+        help="Export chunked idempotent SQL files (usable with `supabase db query --remote --file`)",
     )
     parser.add_argument(
         "--cache-dir",
@@ -566,12 +768,16 @@ def main() -> int:
         f"{len(lineage_rows)} lineage mappings."
     )
 
+    if args.out_sql_dir:
+        write_sql_chunks(args.out_sql_dir, region_ids, region_geoms, all_units, lineage_rows)
+        return 0
+
     if args.dry_run:
         print("Dry-run succeeded. No database changes applied.")
         return 0
 
     if not args.dsn:
-        print("ERROR: Provide --dsn or set DATABASE_URL (or pass --dry-run).", file=sys.stderr)
+        print("ERROR: Provide --dsn, --out-sql-dir, or --dry-run.", file=sys.stderr)
         return 2
 
     upsert_database(args.dsn, region_ids, region_geoms, all_units, lineage_rows)
