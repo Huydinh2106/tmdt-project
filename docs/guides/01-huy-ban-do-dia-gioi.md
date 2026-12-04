@@ -5,9 +5,9 @@
 - **Phạm vi yêu cầu:** `MAP-01`–`MAP-06`, `ADM-01`–`ADM-04`
 - **Tài liệu gốc cần đọc kèm:** `AGENTS.md`, `docs/product-specification.md`, `docs/TEAM_MODULE_GUIDE.md`
 
-## 1. Khởi tạo môi trường (Supabase Cloud dùng chung)
+## 1. Khởi tạo môi trường (Backend 100% Supabase Cloud)
 
-Cả nhóm dùng chung dự án **Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)**.
+Toàn bộ backend dự án dùng **100% Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — **không chạy Docker / Supabase local**.
 
 ```powershell
 git fetch origin
@@ -61,10 +61,8 @@ npx --yes oxfmt frontend/src/lib/supabase/database.types.ts
 ## 4. Đầu việc còn lại cần hoàn thiện
 
 1. **Nghiệm thu tra cứu địa giới phiên đã đăng nhập (`AC-04`):**
-   - Đăng nhập bằng tài khoản thật, tìm theo tên có dấu, không dấu, mã ở 2 ngày tham chiếu khác nhau (`Hiện hành` và `2024`); kiểm tra giữ highlight ranh giới khi đổi zoom qua mốc 8 (Tỉnh ↔ Xã); kiểm tra thông báo và nút đổi ngày/phiên bản khi chọn ngày ngoài phạm vi dữ liệu.
-2. **Chạy lại kiểm thử DB local trước khi merge PR:**
-   - Bật Docker Desktop và chạy `npx --yes supabase@3.4.0 db push` cùng `npx --yes supabase@3.4.0 test db` để xác nhận toàn bộ 24 kiểm thử trong `supabase/tests/rls.test.sql`.
-3. **Điều phối ghép PR & môi trường nghiệm thu (`AC-11`):**
+   - Đăng nhập bằng tài khoản thật (kết nối Supabase Cloud), tìm theo tên có dấu, không dấu, mã ở 2 ngày tham chiếu khác nhau (`Hiện hành` và `2024`); kiểm tra giữ highlight ranh giới khi đổi zoom qua mốc 8 (Tỉnh ↔ Xã); kiểm tra thông báo và nút đổi ngày/phiên bản khi chọn ngày ngoài phạm vi dữ liệu.
+2. **Điều phối ghép PR & môi trường nghiệm thu (`AC-11`):**
    - Duyệt thứ tự ghép PR của Người 2–5, phối hợp Người 2 khớp `admin_unit_id`, chạy lại `db push --remote` và `gen types --remote` cập nhật `frontend/src/lib/supabase/database.types.ts` nếu có migration mới, kiểm thử tích hợp cuối (`AC-01`–`AC-11`) và phối hợp Thư chốt cấu hình triển khai nghiệm thu.
 
 ## 5. Kiểm tra bắt buộc trước khi mở PR
@@ -75,9 +73,9 @@ npm run lint
 npm run typecheck
 npm run build
 
-# Từ thư mục gốc dự án
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
+# Đối chiếu migration với Supabase Cloud (chỉ đọc; CI GitHub Actions tự chạy `supabase test db` trên PR)
+npx --yes supabase@3.4.0 migration list --remote
+npx --yes supabase@3.4.0 db push --dry-run --remote
 ```
 
 - [x] Kiểm tra đủ trạng thái loading, error (có retry), empty và thiếu cấu hình (`AC-01`, `AC-02`).

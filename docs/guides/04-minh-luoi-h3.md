@@ -7,7 +7,7 @@
 
 ## 1. Khởi tạo môi trường (Supabase Cloud dùng chung)
 
-Cả nhóm dùng chung backend **Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — không cần bật Docker khi chỉ code frontend.
+Cả nhóm dùng **100% backend Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — không chạy Docker hay Supabase local.
 
 ```powershell
 git fetch origin
@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-> **Quy tắc Cloud chung:** KHÔNG sửa schema/RLS/RPC trực tiếp trên Supabase Dashboard và KHÔNG tự chạy `db push --remote` hay `db reset --remote`. Khi cần thêm RPC mới (`npx --yes supabase@3.4.0 migration new h3_dataset_metadata`), kiểm thử local (nếu có Docker) rồi gửi PR để Huy duyệt và đẩy lên Cloud chung.
+> **Quy tắc Cloud chung:** KHÔNG sửa schema/RLS/RPC trực tiếp trên Supabase Dashboard và KHÔNG tự chạy `db push --remote` hay `db reset --remote`. Khi cần thêm RPC mới (`npx --yes supabase@3.4.0 migration new h3_dataset_metadata`), bổ sung test vào `supabase/tests/` (CI GitHub Actions tự chạy `supabase test db` trên PR) rồi gửi PR để Huy duyệt và đẩy lên Cloud chung.
 
 ## 2. Ranh giới tệp (Anti-Conflict)
 
@@ -82,9 +82,9 @@ npm run lint
 npm run typecheck
 npm run build
 
-# Nếu thêm migration SQL (từ thư mục gốc)
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
+# Nếu thêm migration SQL (đối chiếu với Supabase Cloud; CI tự chạy `supabase test db` trên PR)
+npx --yes supabase@3.4.0 migration list --remote
+npx --yes supabase@3.4.0 db push --dry-run --remote
 ```
 
 - [ ] Nghiệm thu `AC-07`: bật H3 dưới zoom 8 (thấy nhắc phóng to) → zoom >= 8 → đổi kỳ → bấm 1 ô; xác nhận ô, chú giải và chi tiết thống nhất kỳ, nguồn và chỉ số.

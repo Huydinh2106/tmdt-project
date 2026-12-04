@@ -7,7 +7,7 @@
 
 ## 1. Khởi tạo môi trường (Supabase Cloud dùng chung)
 
-Cả nhóm dùng chung backend **Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)**.
+Cả nhóm dùng **100% backend Supabase Cloud `tmdt-project` (`ttimfsuhvwvojklwrtbm`)** — không chạy Docker hay Supabase local.
 
 ```powershell
 git fetch origin
@@ -66,7 +66,7 @@ npm run dev
 
 | Mã | Đã có sẵn | Cần hoàn thiện |
 | --- | --- | --- |
-| `AUTH-01`–`04` + Google | Đăng nhập Email OTP 6 số, cookie SSR, đăng xuất, reset state khi đổi phiên. | Kiểm thử đủ luồng OTP trên Mailpit local và cấu hình mẫu thư/SMTP môi trường triển khai. Bổ sung **đăng nhập Google OAuth** (`signInWithOAuth({ provider: "google" })`, route callback đổi `code` lấy SSR session, xử lý lỗi tiếng Việt). |
+| `AUTH-01`–`04` + Google | Đăng nhập Email OTP 6 số, cookie SSR, đăng xuất, reset state khi đổi phiên. | Kiểm thử đủ luồng Email OTP trực tiếp trên Supabase Cloud (mẫu thư + Custom SMTP) và môi trường triển khai. Hoàn thiện **đăng nhập Google OAuth** (`signInWithOAuth({ provider: "google" })`, route callback đổi `code` lấy SSR session, xử lý lỗi tiếng Việt). |
 | `LAYER-01` & `LAYER-02` | Khung `CustomLayersPanel` liệt kê lớp riêng. | Xây biểu mẫu nhập tệp GeoJSON (`FeatureCollection` hỗ trợ `Point`, `LineString`, `Polygon` và `Multi*`), đặt tên + mô tả. Chốt và hiện rõ giới hạn kích thước tệp, số đối tượng, tọa độ WGS84 (`[-180..180]`, `[-90..90]`); nêu rõ lý do/chỉ số đối tượng lỗi; chống tạo lớp trùng khi bấm gửi lại; giữ danh mục nhất quán nếu lỗi giữa chừng. |
 | `LAYER-03` & `LAYER-04` | Bật/tắt lớp và xem thuộc tính dạng văn bản. | Bổ sung **đổi tên lớp** và **xóa lớp có xác nhận** (nếu xóa lỗi thì giữ lớp và báo lỗi thử lại). Đảm bảo dữ liệu bền vững sau tải lại và đăng nhập lại. |
 | `LAYER-05` | RLS đã bật trên DB & `gis-uploads`. | Nếu tạo RPC nhập nguyên tử, dùng `SECURITY INVOKER` và thêm test chứng minh tài khoản khác không thể đọc/sửa/xóa lớp hay tệp gốc. |
@@ -79,9 +79,9 @@ npm run lint
 npm run typecheck
 npm run build
 
-# Từ thư mục gốc dự án
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
+# Nếu thêm migration SQL (đối chiếu với Supabase Cloud; CI tự chạy `supabase test db` trên PR)
+npx --yes supabase@3.4.0 migration list --remote
+npx --yes supabase@3.4.0 db push --dry-run --remote
 ```
 
 - [ ] Nghiệm thu `AC-03`: kiểm thử OTP (mã sai, mã đúng, tải lại giữ phiên, đăng xuất) và đăng nhập Google.

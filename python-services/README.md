@@ -17,14 +17,13 @@ Trên macOS và Linux, dùng `.venv/bin/python -m pip install .`.
 
 ## Chạy ETL địa giới hành chính
 
+Backend dự án dùng **100% Supabase Cloud** (`tmdt-project` · `ttimfsuhvwvojklwrtbm`), không cần chạy Supabase local:
+
 ```powershell
 # 1) Kiểm định tải & chuẩn hóa dữ liệu (chưa ghi DB)
 .\.venv\Scripts\python -m etl.admin_boundaries --dry-run
 
-# 2) Nạp vào Supabase local
-.\.venv\Scripts\python -m etl.admin_boundaries --dsn "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
-
-# 3) Nạp vào Supabase Cloud dùng chung (chỉ chạy sau khi nhóm duyệt, đặt DATABASE_URL trong biến môi trường)
+# 2) Nạp vào Supabase Cloud dùng chung (chỉ chạy sau khi nhóm duyệt, đặt DATABASE_URL trong biến môi trường hoặc truyền --dsn)
 .\.venv\Scripts\python -m etl.admin_boundaries
 ```
 
