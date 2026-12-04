@@ -1,32 +1,19 @@
 import type { StyleSpecification } from "wemap-gl-js/esm";
 
 export const regionalColors = {
-  dark: {
-    water: "#0d202b",
-    land: "#1b2c32",
-    vietnam: "#1f353b",
-    coast: "#4b6268",
-    border: "#3b5055",
-    road: "#36474b",
-    express: "#57615a",
-    river: "#355562",
-    grid: "#476173",
-  },
-  light: {
-    water: "#c8e2eb",
-    land: "#edeadd",
-    vietnam: "#e4ead9",
-    coast: "#8ea4a0",
-    border: "#a5aaa2",
-    road: "#b5b7a7",
-    express: "#9f967e",
-    river: "#93bac8",
-    grid: "#8fb2bc",
-  },
+  water: "#c8e2eb",
+  land: "#edeadd",
+  vietnam: "#e4ead9",
+  coast: "#8ea4a0",
+  border: "#a5aaa2",
+  road: "#b5b7a7",
+  express: "#9f967e",
+  river: "#93bac8",
+  grid: "#8fb2bc",
 };
 
-export function regionalStyle(dark: boolean): StyleSpecification {
-  const colors = regionalColors[dark ? "dark" : "light"];
+export function regionalStyle(): StyleSpecification {
+  const colors = regionalColors;
   return {
     version: 8,
     sources: {
@@ -106,9 +93,7 @@ export function regionalStyle(dark: boolean): StyleSpecification {
 
 export const vietnamLabels: { at: [number, number]; text: string; type?: string }[] = [
   { at: [105.85, 21.03], text: "Hà Nội", type: "city" },
-  { at: [106.68, 20.85], text: "Hải Phòng", type: "city" },
   { at: [105.69, 18.67], text: "Vinh" },
-  { at: [107.59, 16.46], text: "Huế" },
   { at: [108.21, 16.05], text: "Đà Nẵng", type: "city" },
   { at: [109.19, 12.24], text: "Nha Trang" },
   { at: [106.70, 10.78], text: "TP. Hồ Chí Minh", type: "city" },

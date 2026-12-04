@@ -1,8 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, GitBranch, MapPinned, Store, Users } from "lucide-react";
+import { ArrowRight, Calendar, Check, Copy, GitBranch, MapPinned, Store, Users } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
+  adminFocusMaxZoom,
   adminLevelLabel,
   type FeatureDetailProps,
 } from "@/features/map/types/workspace-contracts";
@@ -27,7 +29,12 @@ export function AdminUnitDetail({
   const fromFeature = selectedAdminUnitFromFeature(selection.feature);
   const unitId = fromFeature?.id ?? null;
   const setReferenceDate = useMapStore((state) => state.setReferenceDate);
+  const setSelection = useMapStore((state) => state.setSelection);
+  const setLayerSetting = useMapStore((state) => state.setLayerSetting);
   const focusBounds = useMapStore((state) => state.focusBounds);
+  const [jumpingId, setJumpingId] = useState<string | null>(null);
+  const [jumpError, setJumpError] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState(false);
 
   const detail = useQuery({
     queryKey: ["admin-unit-detail", userId, unitId],
@@ -35,11 +42,74 @@ export function AdminUnitDetail({
     enabled: Boolean(userId && unitId),
   });
 
+  useEffect(() => {
+    const loaded = detail.data;
+    if (!loaded?.geometry) return;
+    if (selectedAdminUnit?.id === loaded.id && selectedAdminUnit.geometry !== loaded.geometry) {
+      onSelectAdminUnit(loaded);
+    }
+  }, [detail.data, onSelectAdminUnit, selectedAdminUnit]);
+
   const info = detail.data ?? fromFeature;
   const isPinned = Boolean(info && selectedAdminUnit?.id === info.id);
 
+  async function jumpToUnitVersion(targetId: string, preferredDate?: string) {
+    setJumpError(null);
+    setJumpingId(targetId);
+    try {
+      const controller = new AbortController();
+      const target = await getAdminUnitDetail(targetId, controller.signal);
+      if (!target) {
+        setJumpError("Không tìm thấy phiên bản địa bàn đã chọn.");
+        return;
+      }
+      const nextDate = preferredDate ?? target.validFrom;
+      if (nextDate) setReferenceDate(nextDate);
+      setLayerSetting("dia-gioi", { visible: true });
+      onSelectAdminUnit(target);
+      if (target.bounds) {
+        focusBounds(target.bounds, { maxZoom: adminFocusMaxZoom(target.level) });
+      }
+      const center: [number, number] = target.bounds
+        ? [(target.bounds[0] + target.bounds[2]) / 2, (target.bounds[1] + target.bounds[3]) / 2]
+        : selection.at;
+      setSelection({
+        layerId: "dia-gioi",
+        at: center,
+        feature: {
+          type: "Feature",
+          id: target.id,
+          geometry: target.geometry ?? { type: "Point", coordinates: center },
+          properties: {
+            id: target.id,
+            name: target.name,
+            code: target.code,
+            level: target.level,
+            parentId: target.parentId,
+            parentName: target.parentName,
+            region: target.regionName,
+            validFrom: target.validFrom,
+            validTo: target.validTo,
+            source: target.source,
+          },
+        },
+      });
+    } catch {
+      setJumpError("Không thể tải phiên bản địa bàn đã chọn.");
+    } finally {
+      setJumpingId(null);
+    }
+  }
+
+  function copyVersionId(id: string) {
+    void navigator.clipboard?.writeText(id).then(() => {
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1600);
+    });
+  }
+
   if (!info) {
-    return <p className="gis-small-note">Không đọc được mã phiên bản địa bàn từ đối tượng này.</p>;
+    return <p className="gis-small-note">Không đọc được thông tin địa bàn từ đối tượng này.</p>;
   }
 
   return (
@@ -50,11 +120,11 @@ export function AdminUnitDetail({
           className={isPinned ? "gis-neutral-button" : "gis-primary-button"}
           onClick={() => {
             onSelectAdminUnit(info);
-            if (info.bounds) focusBounds(info.bounds);
+            if (info.bounds) focusBounds(info.bounds, { maxZoom: adminFocusMaxZoom(info.level) });
           }}
         >
-          <MapPinned size={14} aria-hidden="true" />
-          {isPinned ? "Đang chọn làm phạm vi" : "Chọn địa bàn này"}
+          <MapPinned size={13} aria-hidden="true" />
+          {isPinned ? "Đang là phạm vi" : "Chọn làm phạm vi"}
         </button>
         <button
           type="button"
@@ -64,7 +134,7 @@ export function AdminUnitDetail({
             onNavigateTab("demographics");
           }}
         >
-          <Users size={14} aria-hidden="true" /> Dân số
+          <Users size={13} aria-hidden="true" /> Dân số
         </button>
         <button
           type="button"
@@ -74,9 +144,15 @@ export function AdminUnitDetail({
             onNavigateTab("poi");
           }}
         >
-          <Store size={14} aria-hidden="true" /> POI
+          <Store size={13} aria-hidden="true" /> POI
         </button>
       </div>
+
+      {jumpError && (
+        <p role="alert" className="gis-small-note">
+          {jumpError}
+        </p>
+      )}
 
       <dl className="gis-attributes">
         <div>
@@ -92,14 +168,14 @@ export function AdminUnitDetail({
           <dd>
             {info.validFrom
               ? info.validTo
-                ? `${info.validFrom} đến ${info.validTo}`
+                ? `${info.validFrom} → ${info.validTo}`
                 : `Từ ${info.validFrom} (hiện hành)`
               : "—"}
           </dd>
         </div>
         {info.parentName && (
           <div>
-            <dt>Đơn vị cha</dt>
+            <dt>Trực thuộc</dt>
             <dd>{info.parentName}</dd>
           </div>
         )}
@@ -113,12 +189,6 @@ export function AdminUnitDetail({
           <dt>Nguồn dữ liệu</dt>
           <dd>{info.source ?? "—"}</dd>
         </div>
-        <div>
-          <dt>ID phiên bản</dt>
-          <dd>
-            <code>{info.id}</code>
-          </dd>
-        </div>
       </dl>
 
       {detail.data && (detail.data.predecessors.length > 0 || detail.data.successors.length > 0) && (
@@ -126,53 +196,109 @@ export function AdminUnitDetail({
           <h4>
             <GitBranch size={14} aria-hidden="true" /> Lịch sử biến động địa giới
           </h4>
-          {detail.data.predecessors.length > 0 && (
-            <ul className="gis-lineage-list">
-              {detail.data.predecessors.map((item) => (
-                <li key={`${item.unitId}-${item.effectiveOn}`}>
-                  <span>
-                    {changeTypeLabels[item.changeType] ?? item.changeType} từ <strong>{item.name}</strong> ({item.code})
+
+          <ol className="gis-timeline">
+            {detail.data.predecessors.map((item) => (
+              <li key={`pre-${item.unitId}-${item.effectiveOn}`} className="gis-timeline-item">
+                <span className="gis-timeline-dot" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="gis-timeline-card"
+                  disabled={jumpingId === item.unitId}
+                  onClick={() => void jumpToUnitVersion(item.unitId, "2024-06-01")}
+                >
+                  <div className="gis-timeline-top">
+                    <span className="gis-badge">{changeTypeLabels[item.changeType] ?? item.changeType}</span>
+                    <time>{item.effectiveOn}</time>
+                  </div>
+                  <strong>
+                    Từ {item.name} <small>(Mã {item.code})</small>
+                  </strong>
+                  <span className="gis-timeline-foot">
+                    {item.areaFraction !== null ? `Tỷ lệ diện tích ~${Math.round(item.areaFraction * 100)}%` : "Xem phiên bản trước"}
+                    <ArrowRight size={12} aria-hidden="true" />
                   </span>
-                  <small>Hiệu lực {item.effectiveOn}</small>
-                </li>
-              ))}
-            </ul>
-          )}
-          {detail.data.successors.length > 0 && (
-            <ul className="gis-lineage-list">
-              {detail.data.successors.map((item) => (
-                <li key={`${item.unitId}-${item.effectiveOn}`}>
-                  <span>
-                    Chuyển thành <strong>{item.name}</strong> ({item.code}) · {changeTypeLabels[item.changeType] ?? item.changeType}
+                </button>
+              </li>
+            ))}
+
+            {detail.data.successors.map((item) => (
+              <li key={`suc-${item.unitId}-${item.effectiveOn}`} className="gis-timeline-item">
+                <span className="gis-timeline-dot" data-kind="successor" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="gis-timeline-card"
+                  disabled={jumpingId === item.unitId}
+                  onClick={() => void jumpToUnitVersion(item.unitId, item.effectiveOn)}
+                >
+                  <div className="gis-timeline-top">
+                    <span className="gis-badge">{changeTypeLabels[item.changeType] ?? item.changeType}</span>
+                    <time>{item.effectiveOn}</time>
+                  </div>
+                  <strong>
+                    Chuyển thành {item.name} <small>(Mã {item.code})</small>
+                  </strong>
+                  <span className="gis-timeline-foot">
+                    Mở phiên bản mới
+                    <ArrowRight size={12} aria-hidden="true" />
                   </span>
-                  <small>Hiệu lực {item.effectiveOn}</small>
-                </li>
-              ))}
-            </ul>
-          )}
+                </button>
+              </li>
+            ))}
+          </ol>
         </section>
       )}
 
       {detail.data && detail.data.versions.length > 1 && (
         <section className="gis-lineage-section">
           <h4>
-            <Calendar size={14} aria-hidden="true" /> Các phiên bản theo thời kỳ
+            <Calendar size={14} aria-hidden="true" /> Các phiên bản dùng mã {info.code}
           </h4>
           <ul className="gis-version-list">
-            {detail.data.versions.map((version) => (
-              <li key={version.id}>
-                <button
-                  type="button"
-                  className="gis-text-button"
-                  onClick={() => setReferenceDate(version.validFrom)}
-                >
-                  {version.validFrom} → {version.validTo ?? "Hiện hành"} ({version.name})
-                </button>
-              </li>
-            ))}
+            {detail.data.versions.map((version) => {
+              const current = version.id === info.id;
+              return (
+                <li key={version.id}>
+                  <button
+                    type="button"
+                    className="gis-version-card"
+                    data-current={current}
+                    disabled={jumpingId === version.id || current}
+                    onClick={() => void jumpToUnitVersion(version.id, version.validFrom)}
+                  >
+                    <div>
+                      <strong>{version.name}</strong>
+                      <small>
+                        {version.validFrom} → {version.validTo ?? "Hiện hành"}
+                      </small>
+                    </div>
+                    {current && <span className="gis-badge">Đang xem</span>}
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
+
+      <details className="gis-tech-meta">
+        <summary>Thông tin kỹ thuật</summary>
+        <div className="gis-tech-row">
+          <span>Mã phiên bản</span>
+          <div>
+            <code>{info.id}</code>
+            <button
+              type="button"
+              className="gis-copy-btn"
+              title="Sao chép mã phiên bản"
+              aria-label="Sao chép mã phiên bản"
+              onClick={() => copyVersionId(info.id)}
+            >
+              {copiedId ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+            </button>
+          </div>
+        </div>
+      </details>
     </div>
   );
 }

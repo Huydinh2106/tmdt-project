@@ -1,42 +1,102 @@
 "use client";
 
 import type { Feature } from "geojson";
-import { Compass, Crosshair, MapPin, Maximize, Minimize, Minus, Plus, RefreshCw, TriangleAlert } from "lucide-react";
+import {
+  Crosshair,
+  Info,
+  Loader2,
+  MapPinned,
+  Maximize,
+  Minimize,
+  Minus,
+  Plus,
+  RefreshCw,
+  TriangleAlert,
+  WifiOff,
+  ZoomIn,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { layerColors } from "@/features/layers/catalog";
 import { useMapStore } from "@/stores/map-store";
 import { wemapProvider } from "../providers/wemap-provider";
-import type { MapChoroplethScale, MapController, MapOverlay, MapSelection } from "../types/map-provider";
+import type { MapController, MapOverlay, MapPadding, MapSelection } from "../types/map-provider";
 import type { MapFocusCommand } from "../types/workspace-contracts";
+
+function computeFitPadding(container: HTMLElement | null, expanded: boolean): MapPadding {
+  if (!container || expanded) return 48;
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  if (!width || !height) return 48;
+
+  let top = 80;
+  let bottom = 36;
+  let left = 36;
+  let right = 36;
+
+  if (width >= 991) {
+    const { leftPanelOpen, rightPanelOpen } = useMapStore.getState();
+    const measuredLeft = document.getElementById("gis-sidebar")?.getBoundingClientRect().width ?? 0;
+    const measuredRight = document.getElementById("gis-inspector")?.getBoundingClientRect().width ?? 0;
+    const leftWidth = measuredLeft > 0 ? measuredLeft : Math.min(356, Math.max(316, width * 0.22));
+    const rightWidth = measuredRight > 0 ? measuredRight : Math.min(372, Math.max(332, width * 0.24));
+
+    top = 88;
+    bottom = 36;
+    left = leftPanelOpen ? Math.round(leftWidth) + 36 : 48;
+    right = rightPanelOpen ? Math.round(rightWidth) + 36 : 72;
+  } else {
+    top = 80;
+    bottom = 80;
+    left = 32;
+    right = 32;
+  }
+
+  const minVisibleWidth = Math.min(260, Math.round(width * 0.45));
+  if (left + right > width - minVisibleWidth) {
+    const maxHorizontal = Math.max(0, width - minVisibleWidth);
+    const scale = maxHorizontal / (left + right);
+    left = Math.floor(left * scale);
+    right = Math.floor(right * scale);
+  }
+
+  const minVisibleHeight = Math.min(220, Math.round(height * 0.45));
+  if (top + bottom > height - minVisibleHeight) {
+    const maxVertical = Math.max(0, height - minVisibleHeight);
+    const scale = maxVertical / (top + bottom);
+    top = Math.floor(top * scale);
+    bottom = Math.floor(bottom * scale);
+  }
+
+  return { top, bottom, left, right };
+}
 
 type CanvasProps = {
   mapEnabled: boolean;
-  dark: boolean;
   overlays: MapOverlay[];
   highlightFeature: Feature | null;
   selection: MapSelection | null;
   focusCommand: MapFocusCommand | null;
+  scopedProvince: { name: string; count: number } | null;
   onSelect: (selection: MapSelection | null) => void;
+  onResetView: () => void;
   expanded: boolean;
   onExpand: () => void;
   h3ZoomHint: boolean;
-  adminLevelHint: string | null;
-  activeChoropleth: MapChoroplethScale | null;
+  limited: boolean;
 };
 
 export function MapCanvas({
   mapEnabled,
-  dark,
   overlays,
   highlightFeature,
   selection,
   focusCommand,
+  scopedProvince,
   onSelect,
+  onResetView,
   expanded,
   onExpand,
   h3ZoomHint,
-  adminLevelHint,
-  activeChoropleth,
+  limited,
 }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<MapController | null>(null);
@@ -45,8 +105,8 @@ export function MapCanvas({
   const [attempt, setAttempt] = useState(0);
   const [localFallback, setLocalFallback] = useState(false);
   const useFallbackBasemap = !mapEnabled || localFallback;
-  const readDark = useEffectEvent(() => dark);
   const reportSelection = useEffectEvent((next: MapSelection | null) => onSelect(next));
+  const getFitPadding = useEffectEvent(() => computeFitPadding(host.current, expanded));
 
   useEffect(() => {
     const container = host.current;
@@ -58,7 +118,7 @@ export function MapCanvas({
     let stopSelection: (() => void) | undefined;
 
     wemapProvider
-      .mount(container, abort.signal, useFallbackBasemap, readDark())
+      .mount(container, abort.signal, useFallbackBasemap)
       .then((mounted) => {
         if (abort.signal.aborted) {
           mounted.destroy();
@@ -117,10 +177,6 @@ export function MapCanvas({
   }, [map, highlightFeature]);
 
   useEffect(() => {
-    map?.setDark(dark);
-  }, [map, dark]);
-
-  useEffect(() => {
     map?.showSelection(selection);
   }, [map, selection]);
 
@@ -128,7 +184,7 @@ export function MapCanvas({
     if (!map || !focusCommand) return;
     if (focusCommand.type === "bounds") {
       map.fitBounds(focusCommand.bounds, {
-        padding: focusCommand.padding,
+        padding: focusCommand.padding ?? getFitPadding(),
         maxZoom: focusCommand.maxZoom,
       });
     } else {
@@ -144,43 +200,58 @@ export function MapCanvas({
     setAttempt((value) => value + 1);
   }
 
-  const visibleOverlays = overlays.filter(({ opacity }) => opacity > 0);
-  const subtitle = !mapEnabled
-    ? "Chế độ mô phỏng · thiếu WEMAP_WEB_TOKEN"
-    : localFallback
-      ? "Nền dự phòng · mất kết nối WeMap"
-      : adminLevelHint
-        ? `Bản đồ nền WeMap · ${adminLevelHint}`
-        : "Bản đồ nền WeMap";
+  function zoomToH3Level() {
+    if (!map) return;
+    const current = map.getViewport();
+    map.flyTo(current.center, 8.5);
+  }
 
   return (
     <section className="gis-map" aria-label="Khung bản đồ Việt Nam" id="ban-do" tabIndex={-1}>
       <div ref={host} className="map-host absolute inset-0" />
-      <div className="gis-map-location gis-map-glass">
-        <span className="gis-location-icon">
-          <MapPin size={17} aria-hidden="true" />
-        </span>
-        <span>
-          <strong>Việt Nam</strong>
-          <small>{subtitle}</small>
-        </span>
-        {mapEnabled && localFallback && (
-          <button
-            type="button"
-            className="gis-inline-chip"
-            onClick={() => retry(false)}
-            title="Kết nối lại bản đồ nền WeMap"
-          >
-            <RefreshCw size={12} aria-hidden="true" /> Thử WeMap
-          </button>
-        )}
-      </div>
+
+      {(useFallbackBasemap || scopedProvince) && (
+        <div className="gis-map-top-left">
+          {scopedProvince && (
+            <div className="gis-map-context-pill gis-map-glass" role="status">
+              <MapPinned size={14} className="gis-map-pill-accent" aria-hidden="true" />
+              <div className="gis-map-context-text">
+                <strong>{scopedProvince.name}</strong>
+                <small>{scopedProvince.count} xã/phường</small>
+              </div>
+              <button
+                type="button"
+                className="gis-inline-chip"
+                onClick={() => {
+                  onResetView();
+                  map?.resetView();
+                }}
+                title="Quay lại xem tất cả tỉnh/thành phố cả nước"
+              >
+                Xem cả nước
+              </button>
+            </div>
+          )}
+          {useFallbackBasemap && (
+            <div className="gis-map-offline-pill gis-map-glass" role="status">
+              <WifiOff size={13} aria-hidden="true" />
+              <span>Bản đồ ngoại tuyến</span>
+              {mapEnabled && localFallback && (
+                <button
+                  type="button"
+                  className="gis-inline-chip"
+                  onClick={() => retry(false)}
+                  title="Kết nối lại bản đồ trực tuyến"
+                >
+                  <RefreshCw size={11} aria-hidden="true" /> Kết nối lại
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="gis-map-tools">
-        <div className="gis-compass gis-map-glass" aria-label="Bản đồ hướng bắc">
-          <span>B</span>
-          <Compass size={25} strokeWidth={1.35} aria-hidden="true" />
-        </div>
         <div className="gis-map-tool-group gis-map-glass">
           <button
             className="gis-icon"
@@ -190,7 +261,7 @@ export function MapCanvas({
             disabled={!map}
             onClick={() => map?.zoomIn()}
           >
-            <Plus size={19} aria-hidden="true" />
+            <Plus size={18} aria-hidden="true" />
           </button>
           <button
             className="gis-icon"
@@ -200,93 +271,75 @@ export function MapCanvas({
             disabled={!map}
             onClick={() => map?.zoomOut()}
           >
-            <Minus size={19} aria-hidden="true" />
+            <Minus size={18} aria-hidden="true" />
           </button>
         </div>
         <button
           className="gis-icon gis-map-glass"
           type="button"
-          title="Về phạm vi Việt Nam"
-          aria-label="Về phạm vi Việt Nam"
+          title="Về toàn cảnh Việt Nam"
+          aria-label="Về toàn cảnh Việt Nam"
           disabled={!map}
-          onClick={() => map?.resetView()}
+          onClick={() => {
+            onResetView();
+            map?.resetView();
+          }}
         >
-          <Crosshair size={18} aria-hidden="true" />
+          <Crosshair size={17} aria-hidden="true" />
         </button>
         <button
           className="gis-icon gis-map-glass"
           type="button"
-          aria-label={expanded ? "Thu gọn bản đồ" : "Mở bản đồ toàn màn hình"}
-          title={expanded ? "Thu gọn bản đồ" : "Mở bản đồ toàn màn hình"}
+          aria-label={expanded ? "Thu gọn bản đồ" : "Mở rộng toàn màn hình"}
+          title={expanded ? "Thu gọn bản đồ" : "Mở rộng toàn màn hình"}
           onClick={onExpand}
         >
-          {expanded ? <Minimize size={17} aria-hidden="true" /> : <Maximize size={17} aria-hidden="true" />}
+          {expanded ? <Minimize size={16} aria-hidden="true" /> : <Maximize size={16} aria-hidden="true" />}
         </button>
       </div>
 
-      {map && h3ZoomHint && (
-        <div role="status" className="gis-zoom-hint gis-map-glass">
-          Lưới H3 hiển thị từ mức <strong>zoom 8</strong> trở lên. Phóng to để tải các ô lục giác.
+      {map && (h3ZoomHint || limited) && (
+        <div className="gis-map-hints" aria-live="polite">
+          {h3ZoomHint && (
+            <div role="status" className="gis-map-hint-pill gis-map-glass">
+              <ZoomIn size={14} aria-hidden="true" />
+              <span>Lưới H3 hiển thị từ mức zoom 8.</span>
+              <button type="button" className="gis-inline-chip" onClick={zoomToH3Level}>
+                Phóng tới zoom 8
+              </button>
+            </div>
+          )}
+          {limited && (
+            <div role="status" className="gis-map-hint-pill gis-map-glass">
+              <Info size={14} aria-hidden="true" />
+              <span>Đang giới hạn số đối tượng hiển thị · Phóng to để xem đầy đủ.</span>
+            </div>
+          )}
         </div>
       )}
 
-      {map && visibleOverlays.length > 0 && (
-        <details className="gis-legend gis-map-glass" open>
-          <summary>Chú giải bản đồ</summary>
-          <ul>
-            {[...visibleOverlays].reverse().map(({ id, kind, color }) => (
-              <li key={id}>
-                <i data-kind={kind} style={{ color }} />
-                {kind === "poi"
-                  ? "Điểm quan tâm"
-                  : kind === "admin"
-                    ? "Địa giới hành chính"
-                    : kind === "demographics"
-                      ? "Nhân khẩu học"
-                      : kind === "h3"
-                        ? "Lưới thị trường H3"
-                        : "Lớp cá nhân"}
-              </li>
-            ))}
-          </ul>
-          {activeChoropleth && visibleOverlays.some(({ kind }) => kind === "h3") && (
-            <div className="gis-legend-score" style={{ color: layerColors.h3 }}>
-              <div
-                aria-hidden="true"
-                style={{
-                  background: `linear-gradient(90deg, ${activeChoropleth.stops.map(([, c]) => c).join(", ")})`,
-                }}
-              />
-              <p>
-                <span>{activeChoropleth.stops[0]?.[0] ?? 0}</span>
-                <span>
-                  {activeChoropleth.label ?? "Chỉ số H3"}
-                  {activeChoropleth.unit ? ` (${activeChoropleth.unit})` : ""}
-                </span>
-                <span>{activeChoropleth.stops[activeChoropleth.stops.length - 1]?.[0] ?? ""}</span>
-              </p>
-            </div>
-          )}
-        </details>
-      )}
-
       {!map && !failed && (
-        <p role="status" className="gis-map-message gis-map-glass">
-          Đang tải bản đồ Việt Nam…
+        <p role="status" className="gis-map-loading gis-map-glass">
+          <Loader2 size={15} className="gis-spin" aria-hidden="true" />
+          Đang tải bản đồ…
         </p>
       )}
 
       {(failed || overlayFailed) && (
         <div role="alert" className="gis-map-message gis-map-glass">
           <TriangleAlert size={20} aria-hidden="true" />
-          <p>{failed ? "Không thể tải bản đồ WeMap. Kiểm tra kết nối mạng, token hoặc WebGL." : "Một số lớp bản đồ không thể hiển thị."}</p>
+          <p>
+            {failed
+              ? "Không thể kết nối bản đồ nền. Vui lòng kiểm tra mạng hoặc thử chế độ ngoại tuyến."
+              : "Một số lớp bản đồ chưa thể hiển thị."}
+          </p>
           <div className="gis-message-actions">
-            <button className="gis-neutral-button" type="button" onClick={() => retry(localFallback)}>
+            <button className="gis-primary-button gis-compact-button" type="button" onClick={() => retry(localFallback)}>
               Thử lại
             </button>
             {mapEnabled && !useFallbackBasemap && (
-              <button className="gis-neutral-button" type="button" onClick={() => retry(true)}>
-                Dùng nền dự phòng
+              <button className="gis-neutral-button gis-compact-button" type="button" onClick={() => retry(true)}>
+                Bản đồ ngoại tuyến
               </button>
             )}
           </div>

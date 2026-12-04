@@ -3,33 +3,43 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from "recharts";
 import type { WorkspaceSummary } from "./repository";
 
-const colors = ["#a88af6", "#61dfbd", "#62afe7", "#edbe77", "#e88ca9", "#728594"];
+const colors = ["#a78bfa", "#34d399", "#60a5fa", "#f59e0b", "#f472b6", "#94a3b8"];
 const number = new Intl.NumberFormat("vi-VN");
 const tooltipStyle = {
   backgroundColor: "var(--gis-panel)",
+  backdropFilter: "blur(18px)",
+  WebkitBackdropFilter: "blur(18px)",
   color: "var(--gis-text)",
   border: "1px solid var(--gis-border)",
-  borderRadius: 7,
+  borderRadius: 14,
+  boxShadow: "var(--gis-shadow-sm)",
   fontSize: 12,
 };
 
 export function AnalyticsCharts({ summary }: { summary: WorkspaceSummary }) {
   const categories = summary.poiCategories.slice(0, 6);
+  const totalDisplayed = categories.reduce((sum, item) => sum + item.count, 0);
+  const shareDenominator = summary.pois > 0 ? summary.pois : totalDisplayed;
 
   return (
     <section className="gis-chart-card">
-      <h3>Cơ cấu điểm quan tâm (tối đa 6 nhóm)</h3>
+      <div className="gis-chart-header">
+        <h3>Phân bố điểm quan tâm</h3>
+        {categories.length > 0 && <span className="gis-chart-meta">Top {categories.length} nhóm</span>}
+      </div>
+
       {categories.length > 0 ? (
         <div className="gis-donut-layout">
           <div className="gis-donut">
             <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 105, height: 105 }}>
-              <PieChart accessibilityLayer aria-label="Biểu đồ cơ cấu điểm quan tâm toàn hệ thống">
+              <PieChart accessibilityLayer aria-label="Biểu đồ phân bố điểm quan tâm toàn hệ thống">
                 <Pie
                   data={categories}
                   dataKey="count"
                   nameKey="category"
-                  innerRadius="64%"
-                  outerRadius="94%"
+                  innerRadius="66%"
+                  outerRadius="95%"
+                  cornerRadius={5}
                   paddingAngle={categories.length > 1 ? 3 : 0}
                   stroke="none"
                   isAnimationActive={false}
@@ -46,18 +56,23 @@ export function AnalyticsCharts({ summary }: { summary: WorkspaceSummary }) {
               <small>POI</small>
             </div>
           </div>
+
           <ul className="gis-chart-legend">
-            {categories.map(({ category, count }, index) => (
-              <li key={category}>
-                <i style={{ background: colors[index % colors.length] }} />
-                <span title={category}>{category}</span>
-                <b>{number.format(count)}</b>
-              </li>
-            ))}
+            {categories.map(({ category, count }, index) => {
+              const pct = shareDenominator > 0 ? Math.round((count / shareDenominator) * 100) : 0;
+              return (
+                <li key={category}>
+                  <i style={{ background: colors[index % colors.length] }} />
+                  <span title={category}>{category}</span>
+                  <b>{number.format(count)}</b>
+                  <em>{pct}%</em>
+                </li>
+              );
+            })}
           </ul>
         </div>
       ) : (
-        <p className="gis-small-note">Chưa có bản ghi điểm quan tâm trong dữ liệu được phép đọc.</p>
+        <p className="gis-small-note">Chưa có dữ liệu điểm quan tâm.</p>
       )}
     </section>
   );

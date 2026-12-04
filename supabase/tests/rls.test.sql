@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(22);
+select plan(24);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000001', 'owner@example.test'),
@@ -11,27 +11,39 @@ insert into auth.users (id, email) values
 insert into public.admin_units (id, code, name, level, valid_during, source, geom) values
   (
     '10000000-0000-4000-8000-000000000001',
-    '01',
-    'Thành phố Hà Nội',
+    'TEST-01',
+    'Tỉnh Thử Nghiệm Đắk Lắk',
     'province',
-    daterange('2020-01-01', '2025-07-01', '[)'),
+    daterange('1990-01-01', '1995-07-01', '[)'),
     'Test source v1',
     st_multi(st_setsrid(st_makeenvelope(105.5, 20.8, 106.0, 21.3, 4326), 4326))
   ),
   (
     '10000000-0000-4000-8000-000000000002',
-    '01',
-    'Thành phố Hà Nội',
+    'TEST-01',
+    'Tỉnh Thử Nghiệm Đắk Lắk',
     'province',
-    daterange('2025-07-01', null, '[)'),
+    daterange('1995-07-01', '1999-01-01', '[)'),
     'Test source v2',
     st_multi(st_setsrid(st_makeenvelope(105.4, 20.7, 106.1, 21.4, 4326), 4326))
+  ),
+  (
+    '10000000-0000-4000-8000-000000000003',
+    'TEST-01-001',
+    'Phường Thử Nghiệm 1',
+    'commune',
+    daterange('1995-07-01', '1999-01-01', '[)'),
+    'Test source v2',
+    st_multi(st_setsrid(st_makeenvelope(105.5, 20.8, 105.8, 21.1, 4326), 4326))
   );
+update public.admin_units
+set parent_id = '10000000-0000-4000-8000-000000000002'
+where id = '10000000-0000-4000-8000-000000000003';
 insert into public.admin_lineage (from_unit_id, to_unit_id, effective_on, change_type, area_fraction, source) values
   (
     '10000000-0000-4000-8000-000000000001',
     '10000000-0000-4000-8000-000000000002',
-    '2025-07-01',
+    '1995-07-01',
     'boundary_adjustment',
     1,
     'Test lineage'
@@ -80,17 +92,17 @@ select throws_ok($q$select public.get_layer_geojson('owner-layer', 110, 10, 100,
   '22023', null, 'Geometry RPC rejects invalid bounds');
 select ok(public.get_workspace_summary() ? 'poiCategories', 'Authenticated sessions can read workspace aggregates');
 select is(
-  public.search_admin_units('ha noi', date '2024-06-01', 'province', 10)->'items'->0->>'id',
+  public.search_admin_units('thu nghiem dak lak', date '1992-06-01', 'province', 10)->'items'->0->>'id',
   '10000000-0000-4000-8000-000000000001',
   'Admin search matches Vietnamese diacritic-insensitive names by reference date'
 );
 select is(
-  public.search_admin_units('ha noi', date '2026-01-01', 'province', 10)->'items'->0->>'id',
+  public.search_admin_units('thu nghiem dak lak', date '1996-01-01', 'province', 10)->'items'->0->>'id',
   '10000000-0000-4000-8000-000000000002',
   'Admin search resolves newer version on later reference date'
 );
 select is(
-  (public.search_admin_units('', date '2019-01-01', null, 10)->'coverage'->>'hasUnitsOnDate')::boolean,
+  (public.search_admin_units('', date '1980-01-01', null, 10)->'coverage'->>'hasUnitsOnDate')::boolean,
   false,
   'Admin search reports out-of-coverage reference dates'
 );
@@ -100,9 +112,20 @@ select is(
   'Admin detail includes lineage predecessors'
 );
 select is(
-  public.get_layer_geojson('dia-gioi', 105, 20, 107, 22, 6, date '2024-06-01', 'province', '{}'::jsonb)->'features'->0->'properties'->>'source',
+  public.get_layer_geojson('dia-gioi', 105, 20, 107, 22, 6, date '1992-06-01', 'province', '{}'::jsonb)->'features'->0->'properties'->>'source',
   'Test source v1',
   'Geometry RPC supports historical as_of_date and returns enriched admin metadata'
+);
+select is(
+  public.get_layer_geojson('dia-gioi', 101, 7, 118, 24, 6, date '1996-01-01', null, '{"parentId":"10000000-0000-4000-8000-000000000002"}'::jsonb)->'features'->0->>'id',
+  '10000000-0000-4000-8000-000000000003',
+  'Geometry RPC scopes admin layer to child communes when parentId filter is provided'
+);
+select throws_ok(
+  $q$select public.get_layer_geojson('dia-gioi', 105, 20, 107, 22, 9, date '1996-01-01', null, '{"parentId":"not-a-uuid"}'::jsonb)$q$,
+  '22023',
+  null,
+  'Geometry RPC rejects malformed parentId filter'
 );
 reset role;
 

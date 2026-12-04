@@ -1,6 +1,6 @@
-# Xử lý GIS bằng Python
+# Xử lý GIS và ETL bằng Python
 
-Tạo môi trường cho công việc phân tích hoặc nạp dữ liệu từ thư mục này.
+Tạo môi trường ảo từ thư mục `python-services/`:
 
 ```powershell
 python -m venv .venv
@@ -9,10 +9,23 @@ python -m venv .venv
 
 Trên macOS và Linux, dùng `.venv/bin/python -m pip install .`.
 
-| Module khi triển khai | Trách nhiệm |
+| Module | Trách nhiệm |
 | --- | --- |
-| `analytics/` | AHP, Huff, E2SFCA. Mỗi mô hình cần định nghĩa đầu vào, đơn vị, giả định và bộ kiểm thử riêng. |
-| `etl/` | Kiểm tra nguồn và giấy phép, chuẩn hóa trường dữ liệu, kiểm định hình học và nạp vào Supabase. |
-| `spatial/` | Chuyển CRS bằng PyProj, xử lý GeoPandas/Shapely, tính H3 và chuyển kết quả thành geometry. |
+| `etl/admin_boundaries.py` | Tải, chuẩn hóa EPSG:4326, kiểm định hình học và nạp địa giới hành chính Việt Nam (8 vùng, 63 tỉnh trước 07/2025, 34 tỉnh + 3.321 xã từ 07/2025 và quan hệ biến động `admin_lineage`) vào PostGIS/Supabase. |
+| `analytics/` | Dự phòng mở rộng AHP, Huff, E2SFCA ở giai đoạn sau v1. |
+| `spatial/` | Dự phòng các phép biến đổi CRS, xử lý GeoPandas/Shapely và H3 offline. |
 
-Lưu CRS nguồn và quy tắc chuyển đổi. Kiểm định với điểm đối chiếu trước khi nhập dữ liệu VN-2000. Dùng CRS phù hợp khi đo diện tích hoặc khoảng cách, đưa kết quả về EPSG:4326 để nạp. Đưa các chức năng tính toán vào batch trước. Khi khối lượng thực tế cần xử lý nền hoặc phục vụ trực tuyến, xác định hợp đồng của worker cùng module sử dụng kết quả.
+## Chạy ETL địa giới hành chính
+
+```powershell
+# 1) Kiểm định tải & chuẩn hóa dữ liệu (chưa ghi DB)
+.\.venv\Scripts\python -m etl.admin_boundaries --dry-run
+
+# 2) Nạp vào Supabase local
+.\.venv\Scripts\python -m etl.admin_boundaries --dsn "postgresql://postgres:postgres@127.0.0.1:54322/postgres"
+
+# 3) Nạp vào Supabase Cloud dùng chung (chỉ chạy sau khi nhóm duyệt, đặt DATABASE_URL trong biến môi trường)
+.\.venv\Scripts\python -m etl.admin_boundaries
+```
+
+Các tệp nguồn tải về được lưu tạm trong `python-services/.cache/` (đã nằm trong `.gitignore`). Script dùng UUID xác định theo `(level, code, valid_during)` nên chạy lại là idempotent và giữ nguyên `admin_units.id` cho các bảng phụ thuộc (`demographics_timeseries`, `pois`). Xem chi tiết nguồn và giấy phép tại [DATA_SOURCES.md](../docs/DATA_SOURCES.md).

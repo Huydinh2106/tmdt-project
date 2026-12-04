@@ -20,7 +20,8 @@ export function DemographicsPanel({
   configured,
   selectedAdminUnit,
   onNavigateTab,
-}: FeaturePanelProps) {
+  embedded = false,
+}: FeaturePanelProps & { embedded?: boolean }) {
   const filter = useFilterStore((state) => state.demographics);
   const setFilter = useFilterStore((state) => state.setDemographicsFilter);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
@@ -45,9 +46,11 @@ export function DemographicsPanel({
 
   return (
     <div className="gis-module-content">
-      <div className="gis-chart-scope">
-        <Users size={14} aria-hidden="true" /> Dân số, số hộ và thu nhập theo phiên bản địa bàn
-      </div>
+      {!embedded && (
+        <div className="gis-chart-scope">
+          <Users size={14} aria-hidden="true" /> Dân số, số hộ và thu nhập theo phiên bản địa bàn
+        </div>
+      )}
 
       {!configured ? (
         <div className="gis-empty">
@@ -65,33 +68,46 @@ export function DemographicsPanel({
       ) : !selectedAdminUnit ? (
         <div className="gis-empty">
           <MapPinned size={20} aria-hidden="true" />
-          <p>Chọn một tỉnh hoặc xã từ bản đồ hoặc tab Địa giới để xem dân số, số hộ và thu nhập theo kỳ.</p>
+          <p>Chọn một tỉnh hoặc xã từ bản đồ hoặc tab Địa bàn để xem dân số, số hộ và thu nhập theo kỳ.</p>
           <button
             type="button"
             className="gis-neutral-button gis-inline-cta"
             onClick={() => onNavigateTab("admin")}
           >
-            Mở tra cứu địa giới
+            Mở tra cứu địa bàn
           </button>
         </div>
       ) : (
         <>
-          <section className="gis-selected-card">
-            <div className="gis-selected-header">
-              <div>
-                <span className="gis-badge">{adminLevelLabel(selectedAdminUnit.level)}</span>
-                <strong>{selectedAdminUnit.name}</strong>
-                <small>Mã {selectedAdminUnit.code}</small>
+          {!embedded ? (
+            <section className="gis-selected-card">
+              <div className="gis-selected-header">
+                <div>
+                  <span className="gis-badge">{adminLevelLabel(selectedAdminUnit.level)}</span>
+                  <strong>{selectedAdminUnit.name}</strong>
+                  <small>Mã {selectedAdminUnit.code}</small>
+                </div>
+                <button
+                  type="button"
+                  className="gis-neutral-button gis-compact-button"
+                  onClick={() => setLayerSetting("dan-so", { visible: true })}
+                >
+                  <Eye size={14} aria-hidden="true" /> Bật lớp
+                </button>
               </div>
+            </section>
+          ) : (
+            <div className="gis-scope-row">
+              <span className="gis-small-note">Theo phiên bản địa bàn đang chọn</span>
               <button
                 type="button"
                 className="gis-neutral-button gis-compact-button"
                 onClick={() => setLayerSetting("dan-so", { visible: true })}
               >
-                <Eye size={14} aria-hidden="true" /> Bật lớp
+                <Eye size={13} aria-hidden="true" /> Bật lớp
               </button>
             </div>
-          </section>
+          )}
 
           {seriesQuery.isPending ? (
             <p role="status" className="gis-small-note">
