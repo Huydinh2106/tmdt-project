@@ -2,11 +2,24 @@ import { ArrowLeft, Layers3 } from "lucide-react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Brand } from "@/components/layout/brand";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
+import { signInWithGoogle } from "@/features/auth/actions";
+import { GoogleSignInButton } from "@/features/auth/google-sign-in-button";
 import { LoginForm } from "@/features/auth/login-form";
 import { getSupabaseServer } from "@/lib/supabase/server";
 
-export default async function LoginPage() {
+const loginErrors: Record<string, string> = {
+  google: "Không thể đăng nhập bằng Google. Hãy thử lại.",
+  google_cancelled: "Bạn đã hủy đăng nhập bằng Google.",
+  google_expired: "Phiên đăng nhập Google đã hết hạn. Hãy bấm đăng nhập lại.",
+  google_disabled: "Đăng nhập bằng Google chưa được bật. Hãy dùng mã qua email.",
+  unavailable: "Không thể kết nối với dịch vụ đăng nhập lúc này. Hãy thử lại.",
+};
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+  const { error: errorParam } = await searchParams;
+  const errorCode = Array.isArray(errorParam) ? errorParam[0] : errorParam;
+  const loginError = errorCode ? loginErrors[errorCode] ?? loginErrors.google : null;
   const supabase = await getSupabaseServer();
   const auth = await supabase?.auth.getClaims();
   if (auth?.data?.claims.sub) redirect("/");
@@ -36,17 +49,16 @@ export default async function LoginPage() {
           )}
 
           {supabase && (
-            <div className="mt-6 flex items-center gap-3 text-xs text-muted-foreground">
-              <span className="h-px flex-1 bg-border" aria-hidden="true" /> Hoặc <span className="h-px flex-1 bg-border" aria-hidden="true" />
-            </div>
+            <>
+              <div className="mt-6 flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border" aria-hidden="true" /> Hoặc <span className="h-px flex-1 bg-border" aria-hidden="true" />
+              </div>
+              {loginError && <p role="alert" className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{loginError}</p>}
+              <form action={signInWithGoogle} className="mt-4">
+                <GoogleSignInButton />
+              </form>
+            </>
           )}
-          <Button variant="outline" disabled className="mt-4 h-12 w-full justify-between rounded-xl px-3 text-muted-foreground disabled:opacity-100">
-            <span className="flex items-center gap-2.5">
-              <span className="grid size-6 place-items-center rounded-md border border-border bg-background text-sm font-bold text-primary" aria-hidden="true">G</span>
-              Đăng nhập bằng Google
-            </span>
-            <span className="rounded-full bg-muted px-2 py-1 text-xs">Sắp có</span>
-          </Button>
         </section>
       </div>
     </main>
