@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../";
 
 @theme inline {
   --font-sans: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
