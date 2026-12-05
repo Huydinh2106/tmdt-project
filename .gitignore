@@ -11,6 +11,8 @@ supabase/.branches/
 python-services/.cache/
 python-services/build/
 output/
+mcp-server/dist/
+frontend/.ai-sandbox/
 *.egg-info/
 __pycache__/
 .pytest_cache/

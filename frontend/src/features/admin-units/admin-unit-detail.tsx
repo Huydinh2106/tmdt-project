@@ -43,6 +43,7 @@ export function AdminUnitDetail({
   const setReferenceDate = useMapStore((state) => state.setReferenceDate);
   const setSelection = useMapStore((state) => state.setSelection);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
+  const setProvinceDrilldownActive = useMapStore((state) => state.setProvinceDrilldownActive);
   const focusBounds = useMapStore((state) => state.focusBounds);
   const [jumpingId, setJumpingId] = useState<string | null>(null);
   const [jumpError, setJumpError] = useState<string | null>(null);
@@ -139,6 +140,7 @@ export function AdminUnitDetail({
           className={isPinned ? "gis-neutral-button" : "gis-primary-button"}
           onClick={() => {
             onSelectAdminUnit(info);
+            setProvinceDrilldownActive(true);
             if (info.bounds) focusBounds(info.bounds, { maxZoom: adminFocusMaxZoom(info.level) });
           }}
         >

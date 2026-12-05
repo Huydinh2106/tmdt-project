@@ -8,11 +8,8 @@ import {
   AlertIcon,
   CalendarIcon,
   CloseIcon,
-  DemographicsIcon,
   FocusIcon,
-  HistoryIcon,
   LoginIcon,
-  PoiMarkerIcon,
   ResetIcon,
   SearchIcon,
 } from "@/components/icons";
@@ -47,9 +44,7 @@ export function AdminUnitPanel({
   configured,
   selectedAdminUnit,
   referenceDate,
-  onSelectFeature,
   onSelectAdminUnit,
-  onNavigateTab,
 }: FeaturePanelProps) {
   const [queryInput, setQueryInput] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -61,6 +56,7 @@ export function AdminUnitPanel({
   const setAdminLevelFilter = useMapStore((state) => state.setAdminLevelFilter);
   const setReferenceDate = useMapStore((state) => state.setReferenceDate);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
+  const setProvinceDrilldownActive = useMapStore((state) => state.setProvinceDrilldownActive);
   const focusBounds = useMapStore((state) => state.focusBounds);
 
   const canQuery = Boolean(userId && configured);
@@ -96,6 +92,7 @@ export function AdminUnitPanel({
     setSelectError(null);
     setSelectingId(item.id);
     setLayerSetting("dia-gioi", { visible: true });
+    setProvinceDrilldownActive(true);
     onSelectAdminUnit({ ...item, geometry: null });
     if (item.bounds) {
       focusBounds(item.bounds, { maxZoom: adminFocusMaxZoom(item.level) });
@@ -103,7 +100,7 @@ export function AdminUnitPanel({
 
     try {
       const detail = await getAdminUnitDetail(item.id, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || useMapStore.getState().selectedAdminUnit?.id !== item.id) return;
       if (detail) {
         onSelectAdminUnit(detail);
         if (detail.bounds && !sameBounds(item.bounds, detail.bounds)) {
@@ -122,44 +119,36 @@ export function AdminUnitPanel({
     }
   }
 
-  function openSelectedDetail() {
-    if (!selectedAdminUnit) return;
-    const center: [number, number] = selectedAdminUnit.bounds
-      ? [
-          (selectedAdminUnit.bounds[0] + selectedAdminUnit.bounds[2]) / 2,
-          (selectedAdminUnit.bounds[1] + selectedAdminUnit.bounds[3]) / 2,
-        ]
-      : [106.7, 10.78];
-
-    setLayerSetting("dia-gioi", { visible: true });
-    onSelectFeature({
-      layerId: "dia-gioi",
-      at: center,
-      feature: {
-        type: "Feature",
-        id: selectedAdminUnit.id,
-        geometry: selectedAdminUnit.geometry ?? { type: "Point", coordinates: center },
-        properties: {
-          id: selectedAdminUnit.id,
-          name: selectedAdminUnit.name,
-          code: selectedAdminUnit.code,
-          level: selectedAdminUnit.level,
-          parentId: selectedAdminUnit.parentId,
-          parentName: selectedAdminUnit.parentName,
-          region: selectedAdminUnit.regionName,
-          validFrom: selectedAdminUnit.validFrom,
-          validTo: selectedAdminUnit.validTo,
-          source: selectedAdminUnit.source,
-        },
-      },
-    });
-  }
-
   const selectedValidOnDate = selectedAdminUnit
     ? isUnitValidOnDate(selectedAdminUnit.validFrom, selectedAdminUnit.validTo, referenceDate)
     : true;
   const today = todayIsoDate();
   const hasFilters = Boolean(queryInput.trim() || adminLevelFilter !== "auto" || referenceDate !== today);
+
+  if (!configured) {
+    return (
+      <div className="gis-module-content">
+        <div className="gis-empty">
+          <AdminBoundaryIcon size={20} />
+          <p>Dịch vụ dữ liệu hiện chưa kết nối. Bản đồ nền vẫn hoạt động bình thường.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!userId) {
+    return (
+      <div className="gis-module-content">
+        <div className="gis-empty">
+          <AdminBoundaryIcon size={20} />
+          <p>Đăng nhập để tra cứu tỉnh, phường/xã theo mốc thời gian và xem lịch sử địa giới.</p>
+          <Link href="/login" className="gis-neutral-button gis-inline-cta">
+            <LoginIcon size={14} /> Đăng nhập
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="gis-module-content">
@@ -179,7 +168,7 @@ export function AdminUnitPanel({
                 type="search"
                 name="admin-query"
                 autoComplete="off"
-                placeholder="Tìm tỉnh, phường/xã, mã (VD: Hà Nội, 79)…"
+                placeholder="Tìm tỉnh, xã hoặc mã…"
                 value={queryInput}
                 onChange={(event) => setQueryInput(event.target.value)}
               />
@@ -209,14 +198,14 @@ export function AdminUnitPanel({
             aria-pressed={referenceDate >= "2025-07-01"}
             onClick={() => setReferenceDate(today)}
           >
-            Hiện hành (từ 07/2025)
+            Hiện hành
           </button>
           <button
             type="button"
             aria-pressed={referenceDate < "2025-07-01"}
             onClick={() => setReferenceDate(HISTORICAL_PRESET_DATE)}
           >
-            Trước sáp nhập (2024)
+            Trước 07/2025
           </button>
         </div>
 
@@ -253,15 +242,26 @@ export function AdminUnitPanel({
       </form>
 
       {selectedAdminUnit && (
-        <section className="gis-selected-card" aria-label="Địa bàn đang chọn">
-          <div className="gis-selected-header">
-            <div>
-              <span className="gis-badge">{adminLevelLabel(selectedAdminUnit.level)}</span>
-              <strong>{selectedAdminUnit.name}</strong>
-              <small>
-                Mã {selectedAdminUnit.code} · {formatPeriod(selectedAdminUnit.validFrom, selectedAdminUnit.validTo)}
-              </small>
-            </div>
+        <div className="gis-active-scope-bar" aria-label="Địa bàn đang chọn">
+          <div className="gis-active-scope-main">
+            <span className="gis-badge">{adminLevelLabel(selectedAdminUnit.level)}</span>
+            <strong title={selectedAdminUnit.name}>{selectedAdminUnit.name}</strong>
+          </div>
+          <div className="gis-active-scope-actions">
+            {selectedAdminUnit.bounds && (
+              <button
+                type="button"
+                className="gis-icon"
+                title="Phóng tới địa bàn"
+                aria-label="Phóng tới địa bàn"
+                onClick={() => {
+                  setProvinceDrilldownActive(true);
+                  focusBounds(selectedAdminUnit.bounds!, { maxZoom: adminFocusMaxZoom(selectedAdminUnit.level) });
+                }}
+              >
+                <FocusIcon size={14} />
+              </button>
+            )}
             <button
               type="button"
               className="gis-icon"
@@ -269,51 +269,28 @@ export function AdminUnitPanel({
               aria-label="Bỏ chọn địa bàn"
               onClick={() => onSelectAdminUnit(null)}
             >
-              <CloseIcon size={16} />
+              <CloseIcon size={14} />
             </button>
           </div>
+        </div>
+      )}
 
-          {!selectedValidOnDate && (
-            <div className="gis-layer-alert" role="status">
-              <span>
-                <AlertIcon size={14} style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
-                Không có hiệu lực vào ngày <strong>{referenceDate}</strong>.
-              </span>
-              {selectedAdminUnit.validFrom && (
-                <button
-                  type="button"
-                  className="gis-text-button"
-                  onClick={() => setReferenceDate(selectedAdminUnit.validFrom!)}
-                >
-                  Chuyển ngày
-                </button>
-              )}
-            </div>
+      {selectedAdminUnit && !selectedValidOnDate && (
+        <div className="gis-layer-alert" role="status">
+          <span>
+            <AlertIcon size={14} style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+            Địa bàn đang chọn không có hiệu lực ngày <strong>{referenceDate}</strong>.
+          </span>
+          {selectedAdminUnit.validFrom && (
+            <button
+              type="button"
+              className="gis-text-button"
+              onClick={() => setReferenceDate(selectedAdminUnit.validFrom!)}
+            >
+              Chuyển ngày
+            </button>
           )}
-
-          <div className="gis-quick-actions">
-            {selectedAdminUnit.bounds && (
-              <button
-                type="button"
-                className="gis-neutral-button"
-                onClick={() =>
-                  focusBounds(selectedAdminUnit.bounds!, { maxZoom: adminFocusMaxZoom(selectedAdminUnit.level) })
-                }
-              >
-                <FocusIcon size={14} /> Phóng tới
-              </button>
-            )}
-            <button type="button" className="gis-neutral-button" onClick={openSelectedDetail}>
-              <HistoryIcon size={14} /> Lịch sử
-            </button>
-            <button type="button" className="gis-neutral-button" onClick={() => onNavigateTab("demographics")}>
-              <DemographicsIcon size={14} /> Dân số
-            </button>
-            <button type="button" className="gis-neutral-button" onClick={() => onNavigateTab("poi")}>
-              <PoiMarkerIcon size={14} /> POI
-            </button>
-          </div>
-        </section>
+        </div>
       )}
 
       {selectError && (
@@ -322,20 +299,7 @@ export function AdminUnitPanel({
         </p>
       )}
 
-      {!configured ? (
-        <div className="gis-empty">
-          <AdminBoundaryIcon size={20} />
-          <p>Dịch vụ dữ liệu hiện chưa kết nối. Bản đồ nền vẫn hoạt động bình thường.</p>
-        </div>
-      ) : !userId ? (
-        <div className="gis-empty">
-          <AdminBoundaryIcon size={20} />
-          <p>Đăng nhập để tra cứu tỉnh, phường/xã theo mốc thời gian và xem lịch sử địa giới.</p>
-          <Link href="/login" className="gis-primary-button gis-inline-cta">
-            <LoginIcon size={14} /> Đăng nhập
-          </Link>
-        </div>
-      ) : search.isPending ? (
+      {search.isPending ? (
         <div role="status" aria-label="Đang tra cứu địa giới" className="gis-skeleton-stack">
           <div className="gis-skeleton gis-skeleton-row" />
           <div className="gis-skeleton gis-skeleton-row" />
@@ -393,7 +357,7 @@ export function AdminUnitPanel({
               setReferenceDate(referenceDate >= "2025-07-01" ? HISTORICAL_PRESET_DATE : today)
             }
           >
-            Tìm ở kỳ {referenceDate >= "2025-07-01" ? "trước sáp nhập (2024)" : "hiện hành"}
+            Tìm ở kỳ {referenceDate >= "2025-07-01" ? "trước 07/2025" : "hiện hành"}
           </button>
         </div>
       ) : (

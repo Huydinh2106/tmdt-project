@@ -4,6 +4,7 @@ import { keepPreviousData, useQueries, useQuery, type UseQueryResult } from "@ta
 import type { FeatureCollection } from "geojson";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
+import { choroplethForH3Metric } from "@/features/h3/types";
 import { defaultCatalog, layerColors, type LayerDefinition } from "@/features/layers/catalog";
 import type { LayerStatus } from "@/features/layers/layer-panel";
 import { getLayerGeoJson, listLayers, type LayerQueryOptions } from "@/features/layers/repository";
@@ -101,6 +102,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   const referenceDate = useMapStore((state) => state.referenceDate);
   const adminLevelFilter = useMapStore((state) => state.adminLevelFilter);
   const selectedAdminUnit = useMapStore((state) => state.selectedAdminUnit);
+  const provinceDrilldownActive = useMapStore((state) => state.provinceDrilldownActive);
 
   const poiFilter = useFilterStore((state) => state.poi);
   const demographicsFilter = useFilterStore((state) => state.demographics);
@@ -137,7 +139,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   );
 
   const scopedProvinceId =
-    adminLevelFilter !== "province" && adminLevelFilter !== "district"
+    provinceDrilldownActive && adminLevelFilter !== "province" && adminLevelFilter !== "district"
       ? selectedAdminUnit?.level === "province"
         ? selectedAdminUnit.id
         : selectedAdminUnit?.level === "commune"
@@ -300,6 +302,8 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     userId,
   ]);
 
+  const defaultH3Choropleth = useMemo(() => choroplethForH3Metric(h3Filter.metric), [h3Filter.metric]);
+
   const overlays = useMemo(() => {
     const next: MapOverlay[] = [];
     for (const layer of [...layers].reverse()) {
@@ -316,11 +320,22 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         data: entry ?? EMPTY_COLLECTION,
         color: layerColors[kind],
         opacity: setting.opacity,
-        choropleth: choropleths[slug],
+        choropleth: kind === "h3" ? (choropleths[slug] ?? defaultH3Choropleth) : choropleths[slug],
       });
     }
     return next;
-  }, [authenticated, choropleths, layerMetrics.results, layers, rawViewport, settings]);
+  }, [authenticated, choropleths, defaultH3Choropleth, layerMetrics.results, layers, rawViewport, settings]);
+
+  const visibleLegendLayers = useMemo(
+    () =>
+      layers
+        .filter(({ slug }) => {
+          const setting = settings[slug] ?? defaultLayerSetting(slug);
+          return setting.visible && setting.opacity > 0;
+        })
+        .map(({ slug, name, kind }) => ({ slug, name, kind, color: layerColors[kind] })),
+    [layers, settings],
+  );
 
   const h3Visible = activeLayers.some(({ kind }) => kind === "h3");
   const h3ZoomHint = authenticated && h3Visible && Boolean(rawViewport && rawViewport.zoom < H3_MIN_ZOOM);
@@ -346,6 +361,14 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       ? adminCollection.features.some((feature) => feature.properties?.level === "commune")
       : null;
 
+  const demographicsVisible = activeLayers.some(({ kind }) => kind === "demographics");
+  const demographicsLayer = layers.find(({ kind }) => kind === "demographics");
+  const demographicsCollection = demographicsLayer ? layerMetrics.results.get(demographicsLayer.slug) : undefined;
+  const demographicsShowingCommunes =
+    demographicsCollection && demographicsCollection.features.length > 0
+      ? demographicsCollection.features.some((feature) => feature.properties?.level === "commune")
+      : null;
+
   const scopedProvinceName =
     selectedAdminUnit?.level === "province"
       ? selectedAdminUnit.name
@@ -363,20 +386,36 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       ? { name: scopedProvinceName, count: adminCollection.features.length }
       : null;
 
+  const provinceScopeId = authenticated && adminLevelFilter === "auto" ? scopedProvinceId : null;
+  const provinceScopeActive = Boolean(
+    provinceScopeId &&
+      ((adminVisible && adminShowingCommunes === true) ||
+        (demographicsVisible && demographicsShowingCommunes === true)),
+  );
+
   const h3Layer = layers.find(({ kind }) => kind === "h3");
-  const activeChoropleth = h3Layer ? choropleths[h3Layer.slug] ?? null : null;
+  const activeChoropleth = h3Visible
+    ? h3Layer
+      ? (choropleths[h3Layer.slug] ?? defaultH3Choropleth)
+      : defaultH3Choropleth
+    : null;
+  const anyLayerFetching = authenticated && queries.fetching.some(Boolean);
 
   return {
     authenticated,
     layers,
     overlays,
+    visibleLegendLayers,
     statuses: layerMetrics.statuses,
     settledLayers: layerMetrics.settledLayers,
     limited: layerMetrics.limited,
+    anyLayerFetching,
     h3ZoomHint,
     adminLevelHint,
     adminShowingCommunes,
     scopedProvince,
+    provinceScopeId,
+    provinceScopeActive,
     activeChoropleth,
     catalogPending: authenticated && catalog.isPending,
     catalogError: authenticated && catalog.isError,

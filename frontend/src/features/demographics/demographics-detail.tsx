@@ -1,6 +1,7 @@
 "use client";
 
 import { DemographicsIcon } from "@/components/icons";
+import { selectedAdminUnitFromFeature } from "@/features/admin-units/repository";
 import type { FeatureDetailProps } from "@/features/map/types/workspace-contracts";
 
 const number = new Intl.NumberFormat("vi-VN");
@@ -12,13 +13,26 @@ function formatMetric(value: unknown, unit: string): string {
   return "Chưa có số liệu";
 }
 
-export function DemographicsDetail({ selection, onNavigateTab }: FeatureDetailProps) {
+export function DemographicsDetail({
+  selection,
+  selectedAdminUnit,
+  onSelectAdminUnit,
+  onNavigateTab,
+}: FeatureDetailProps) {
   const props = selection.feature.properties ?? {};
+
+  function openTimeSeries() {
+    const parsedUnit = selectedAdminUnitFromFeature(selection.feature);
+    if (parsedUnit && selectedAdminUnit?.id !== parsedUnit.id) {
+      onSelectAdminUnit(parsedUnit);
+    }
+    onNavigateTab("demographics");
+  }
 
   return (
     <div className="gis-detail-domain">
       <div className="gis-quick-actions">
-        <button type="button" className="gis-primary-button" onClick={() => onNavigateTab("demographics")}>
+        <button type="button" className="gis-primary-button" onClick={openTimeSeries}>
           <DemographicsIcon size={14} /> Mở chuỗi thời gian dân số
         </button>
       </div>

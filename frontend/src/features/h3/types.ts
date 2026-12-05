@@ -1,3 +1,5 @@
+import type { MapChoroplethScale } from "@/features/map/types/map-provider";
+
 export type H3DatasetOption = {
   periodStart: string;
   resolution: number;
@@ -11,16 +13,29 @@ export type H3MetricDefinition = {
   stops: [number, string][];
 };
 
+export const H3_NO_DATA_COLOR = "#cbd5e1";
+
 export const defaultH3Metrics: H3MetricDefinition[] = [
   {
     key: "poiCount",
     label: "Số POI theo ô",
     unit: "POI",
     stops: [
-      [0, "#204d4c"],
-      [5, "#28766c"],
-      [20, "#35a38a"],
-      [50, "#77f2c7"],
+      [0, "#d8f3eb"],
+      [5, "#66cbb1"],
+      [20, "#15967a"],
+      [50, "#075746"],
     ],
   },
 ];
+
+export function choroplethForH3Metric(metricKey: string): MapChoroplethScale {
+  const activeMetric = defaultH3Metrics.find(({ key }) => key === metricKey) ?? defaultH3Metrics[0];
+  return {
+    property: "metricValue",
+    stops: activeMetric.stops,
+    fallbackColor: H3_NO_DATA_COLOR,
+    label: activeMetric.label,
+    unit: activeMetric.unit,
+  };
+}

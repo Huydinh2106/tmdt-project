@@ -11,42 +11,63 @@ export default function LoadingDashboard() {
       }}
     >
       {/* Floating Split Liquid Glass Header Islands */}
-      <header className="absolute left-3 right-3 top-3 z-20 flex h-[2.95rem] items-center justify-between gap-3">
-        <div className="flex h-full items-center gap-2 rounded-full border border-white/90 bg-white/90 px-2 pr-4 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl">
-          <div className="h-8 w-8 animate-pulse rounded-full bg-[#cdeee3]" />
+      <header className="absolute left-3 right-3 top-3 z-20 grid h-[2.65rem] grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <div className="flex h-full w-fit items-center gap-2 justify-self-start rounded-full border border-white/90 bg-white/90 px-2 pr-4 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl lg:invisible">
+          <div className="h-7 w-7 animate-pulse rounded-full bg-[#cdeee3]" />
           <div className="hidden h-4 w-24 animate-pulse rounded-full bg-[#e6eef4] sm:block" />
         </div>
 
-        <div className="hidden h-full flex-1 items-center justify-center gap-2 md:flex">
+        <div className="hidden h-full items-center justify-center md:flex">
           <div className="h-full w-80 animate-pulse rounded-full border border-white/90 bg-white/90 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl" />
-          <div className="h-full w-32 animate-pulse rounded-full border border-white/90 bg-white/90 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl" />
         </div>
 
-        <div className="flex h-full items-center gap-2">
-          <div className="h-full w-28 animate-pulse rounded-full border border-white/90 bg-[#cdeee3] shadow-[0_0_0_1px_rgba(15,44,68,0.08)]" />
+        <div className="hidden h-full items-center justify-end justify-self-end md:flex lg:invisible">
+          <div className="h-full w-24 animate-pulse rounded-full border border-white/90 bg-white/90 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl" />
         </div>
       </header>
 
-      {/* Left Floating Tab Pill + Control Card */}
-      <aside className="absolute left-3 top-[4.4rem] z-10 hidden w-[20.5rem] flex-col gap-2.5 lg:flex">
-        <div className="grid grid-cols-5 gap-1.5 rounded-full border border-white/90 bg-white/90 p-1.5 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl">
-          <div className="h-8 animate-pulse rounded-full bg-[#cdeee3]" />
-          <div className="h-8 animate-pulse rounded-full bg-[#eef4f8]" />
-          <div className="h-8 animate-pulse rounded-full bg-[#eef4f8]" />
-          <div className="h-8 animate-pulse rounded-full bg-[#eef4f8]" />
-          <div className="h-8 animate-pulse rounded-full bg-[#eef4f8]" />
-        </div>
-        <div className="flex flex-col gap-3 rounded-[1.55rem] border border-white/90 bg-white/90 p-4 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl">
-          <div className="flex items-center justify-between">
-            <div className="h-4 w-28 animate-pulse rounded-full bg-[#e6eef4]" />
-            <div className="h-7 w-7 animate-pulse rounded-full bg-[#eef4f8]" />
+      {/* Unified Seamless Left Sidebar Dock (Brand + Rail + Panel) */}
+      <aside
+        aria-hidden="true"
+        className="absolute bottom-2.5 left-2.5 top-2.5 z-10 hidden w-[24rem] flex-col overflow-hidden rounded-[1.35rem] border border-white/90 bg-white/90 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl lg:flex"
+      >
+        <div className="flex h-[3.1rem] items-center justify-between border-b border-[#dbe6ee] px-4">
+          <div className="flex items-center gap-2.5">
+            <div className="h-7 w-7 animate-pulse rounded-lg bg-[#cdeee3]" />
+            <div className="space-y-1">
+              <div className="h-3.5 w-16 animate-pulse rounded-full bg-[#dce7f0]" />
+              <div className="h-2.5 w-24 animate-pulse rounded-full bg-[#ebf2f7]" />
+            </div>
           </div>
-          <div className="h-9 w-full animate-pulse rounded-full bg-[#eef4f8]" />
-          <div className="space-y-2.5">
-            <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
-            <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
-            <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
-            <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+          <div className="h-7 w-7 animate-pulse rounded-full bg-[#eef4f8]" />
+        </div>
+
+        <div className="flex min-h-0 flex-1">
+          <div className="flex w-[4.85rem] flex-none flex-col justify-between border-r border-[#dbe6ee] bg-[#f4f9fd]/50 p-1.5">
+            <div className="flex flex-col gap-1.5">
+              <div className="h-14 animate-pulse rounded-2xl bg-[#cdeee3]" />
+              <div className="h-14 animate-pulse rounded-2xl bg-[#eef4f8]" />
+              <div className="h-14 animate-pulse rounded-2xl bg-[#eef4f8]" />
+              <div className="h-14 animate-pulse rounded-2xl bg-[#eef4f8]" />
+              <div className="h-14 animate-pulse rounded-2xl bg-[#eef4f8]" />
+            </div>
+            <div className="border-t border-[#dbe6ee] pt-2">
+              <div className="h-14 animate-pulse rounded-2xl bg-[#cdeee3]" />
+            </div>
+          </div>
+
+          <div className="flex min-w-0 flex-1 flex-col gap-3 p-4">
+            <div className="flex items-center justify-between">
+              <div className="h-4 w-28 animate-pulse rounded-full bg-[#e6eef4]" />
+              <div className="h-7 w-7 animate-pulse rounded-full bg-[#eef4f8]" />
+            </div>
+            <div className="h-9 w-full animate-pulse rounded-full bg-[#eef4f8]" />
+            <div className="space-y-2.5">
+              <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+              <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+              <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+              <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+            </div>
           </div>
         </div>
       </aside>
@@ -58,24 +79,41 @@ export default function LoadingDashboard() {
         <div className="h-10 w-10 animate-pulse rounded-full border border-white/90 bg-white/90 shadow-[0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl" />
       </div>
 
-      {/* Right Stacked Floating Glass Insight Cards */}
-      <aside className="absolute bottom-3 right-3 top-[4.4rem] z-10 hidden w-[22rem] flex-col gap-2.5 lg:flex">
-        <div className="flex flex-col gap-3 rounded-[1.55rem] border border-white/90 bg-white/90 p-4 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl">
-          <div className="h-4 w-32 animate-pulse rounded-full bg-[#e6eef4]" />
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="h-16 animate-pulse rounded-2xl bg-white" />
-            <div className="h-16 animate-pulse rounded-2xl bg-white" />
+      {/* Unified Seamless Right Inspector Dock */}
+      <aside
+        aria-hidden="true"
+        className="absolute bottom-2.5 right-2.5 top-2.5 z-10 hidden w-[21rem] flex-col overflow-hidden rounded-[1.35rem] border border-white/90 bg-white/90 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl lg:flex"
+      >
+        <div className="flex h-[3.1rem] items-center justify-between border-b border-[#dbe6ee] px-3.5">
+          <div className="flex items-center gap-2">
+            <div className="h-3.5 w-16 animate-pulse rounded-full bg-[#e6eef4]" />
+            <div className="h-7 w-28 animate-pulse rounded-full bg-[#eef4f8]" />
           </div>
+          <div className="h-7 w-7 animate-pulse rounded-full bg-[#eef4f8]" />
         </div>
-        <div className="flex flex-col gap-2.5 rounded-[1.55rem] border border-white/90 bg-white/90 p-4 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl">
-          <div className="h-4 w-36 animate-pulse rounded-full bg-[#e6eef4]" />
-          <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
-          <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
-          <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+
+        <div className="border-b border-[#dbe6ee] px-3 py-2">
+          <div className="h-8 w-full animate-pulse rounded-full bg-[#eef4f8]" />
         </div>
-        <div className="h-24 rounded-[1.55rem] border border-white/90 bg-white/90 p-4 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_18px_40px_-16px_rgba(13,39,62,0.18),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-xl">
-          <div className="h-4 w-36 animate-pulse rounded-full bg-[#cdeee3]" />
-          <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-[#eef4f8]" />
+
+        <div className="flex min-h-0 flex-1 flex-col divide-y divide-[#dbe6ee]">
+          <div className="flex flex-col gap-3 p-4">
+            <div className="h-4 w-32 animate-pulse rounded-full bg-[#e6eef4]" />
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="h-16 animate-pulse rounded-2xl bg-white" />
+              <div className="h-16 animate-pulse rounded-2xl bg-white" />
+            </div>
+          </div>
+          <div className="flex flex-col gap-2.5 p-4">
+            <div className="h-4 w-36 animate-pulse rounded-full bg-[#e6eef4]" />
+            <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+            <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+            <div className="h-12 w-full animate-pulse rounded-2xl bg-white" />
+          </div>
+          <div className="p-4">
+            <div className="h-4 w-36 animate-pulse rounded-full bg-[#cdeee3]" />
+            <div className="mt-3 h-3 w-full animate-pulse rounded-full bg-[#eef4f8]" />
+          </div>
         </div>
       </aside>
     </main>

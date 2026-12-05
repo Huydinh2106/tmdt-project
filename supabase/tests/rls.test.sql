@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(24);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000001', 'owner@example.test'),
@@ -71,6 +71,12 @@ select throws_ok($q$select public.search_admin_units('ha noi')$q$,
   '42501', null, 'Anonymous sessions cannot search admin units');
 select throws_ok($q$select public.get_admin_unit_detail('10000000-0000-4000-8000-000000000002')$q$,
   '42501', null, 'Anonymous sessions cannot read admin unit detail');
+select throws_ok('select public.get_poi_summary()',
+  '42501', null, 'Anonymous sessions cannot call POI summary RPC');
+select throws_ok('select public.analyze_buffer_zone(105.8, 21.0, 1000)',
+  '42501', null, 'Anonymous sessions cannot call buffer analysis RPC');
+select throws_ok('select public.rank_market_units()',
+  '42501', null, 'Anonymous sessions cannot call market ranking RPC');
 reset role;
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
@@ -126,6 +132,20 @@ select throws_ok(
   '22023',
   null,
   'Geometry RPC rejects malformed parentId filter'
+);
+select ok(
+  public.get_poi_summary('10000000-0000-4000-8000-000000000002'::uuid) ? 'byCategory',
+  'Authenticated sessions can call POI summary RPC'
+);
+select is(
+  (public.analyze_buffer_zone(105.7, 21.0, 2000)->>'radiusMeters')::numeric,
+  2000::numeric,
+  'Authenticated sessions can analyze a geographic buffer zone'
+);
+select is(
+  public.rank_market_units(date '1996-01-01', 'province', null, null, null, null, 'population_desc', 5)->'items'->0->>'id',
+  '10000000-0000-4000-8000-000000000002',
+  'Authenticated sessions can rank market admin units by reference date'
 );
 reset role;
 
