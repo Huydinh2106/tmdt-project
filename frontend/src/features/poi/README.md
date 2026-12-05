@@ -1,16 +1,26 @@
 # Module Điểm quan tâm · POI (Người 3 · `POI-01`–`POI-04`)
 
-## Phạm vi sở hữu (không xung đột với nhóm khác)
-- Chỉ làm việc trong `frontend/src/features/poi/` và tạo migration mới riêng khi cần RPC tìm kiếm/đếm nhóm POI có phân trang.
-- **Không cần sửa** `map-workspace.tsx`, `map-canvas.tsx`, `detail-drawer.tsx`, `wemap-provider.ts` hay `map-workspace.css`.
+Tiến độ, quyết định và lệnh thường dùng: [docs/guides/03-the-poi-fnb-tien-do.md](../../../../docs/guides/03-the-poi-fnb-tien-do.md).
 
-## Đầu vào đã được Dashboard truyền sẵn
-- `selectedAdminUnit`: khi có địa bàn đang chọn và `poi.scope !== "viewport"`, phạm vi tra cứu là địa bàn đó; khi chưa chọn địa bàn, phạm vi là `viewport` bản đồ.
-- `useFilterStore().poi` & `setPoiFilter({ query, category, scope })`: đồng bộ trực tiếp xuống `get_layer_geojson` của lớp `poi` (đã hỗ trợ `query` tiếng Việt không dấu, `category`, và `adminUnitId` kể cả fallback `ST_Intersects` khi `admin_unit_id` bị null).
-- `useMapStore().focusPoint([lng, lat], 14)` + `onSelectFeature({ layerId: "poi", feature, at })`: di chuyển bản đồ tới điểm và mở `PoiDetail`.
+## Phạm vi sở hữu
+- Chỉ sửa trong `frontend/src/features/poi/`, migration mới, test pgTAP mới và ETL `python-services/etl/pois_fnb_wemap.py`.
+- Giữ nguyên giao diện chung (`map-workspace.tsx`, `map-canvas.tsx`, `detail-drawer.tsx`, `map-workspace.css`, `globals.css`) và giao diện của các module khác.
+- Style riêng của POI đặt trong `poi.module.css`. Các class dùng chung `gis-*` chỉ được dùng lại, không được sửa.
 
-## Các việc cần hoàn thiện (theo `docs/product-specification.md`)
-1. `POI-01`: Tìm theo tên tiếng Việt có/không dấu, lọc theo nhóm, xóa bộ lọc, hiển thị rõ nhãn phạm vi đang áp dụng.
-2. `POI-02`: Bấm 1 dòng kết quả đưa bản đồ tới vị trí điểm và mở chi tiết (tên, nhóm, tọa độ, nguồn, địa bàn).
-3. `POI-03`: RPC đếm tổng số POI theo nhóm trên **toàn bộ tập kết quả** của phạm vi & bộ lọc (độc lập giới hạn 250 điểm trên bản đồ) + danh sách chia trang.
-4. `POI-04`: Trạng thái rỗng gắn với phạm vi hiện tại và giữ điều kiện nhập khi lỗi để thử lại.
+## File
+| File | Vai trò |
+| --- | --- |
+| `poi-panel.tsx` | Tab POI bên trái: ô tìm theo tên, nhóm kèm số lượng, chế độ phạm vi, bật/tắt lớp. Tab con **Danh sách** phân trang 20 dòng, có nút "Xem thêm"; bấm một dòng để đưa bản đồ tới điểm và mở chi tiết. Tab con **Thống kê** có KPI số địa điểm và mật độ/km², cơ cấu theo nhóm (bấm để lọc) và top 10 phường/xã. |
+| `poi-detail.tsx` | Phần chi tiết trong `DetailDrawer`: nhóm, địa chỉ, địa bàn, ngày cập nhật, số địa điểm trong bán kính 500 m và số cùng nhóm |
+| `repository.ts` | Gọi RPC `search_pois`, `get_poi_stats`, `get_poi_detail` và kiểm tra kiểu dữ liệu trả về |
+| `types.ts` | Kiểu dữ liệu của module |
+| `poi.module.css` | Thanh biểu đồ và bố cục nhỏ riêng của POI |
+
+## Phạm vi dữ liệu
+- Có địa bàn đang chọn và `scope` khác `viewport`: dùng `p_admin_unit_id`. Phạm vi gồm cả đơn vị con, và các điểm chưa gắn phường được bắt bằng `ST_Intersects`.
+- Ngược lại: dùng khung nhìn bản đồ.
+  - **Danh sách:** giữ nguyên khu vực đã tìm khi người dùng kéo bản đồ hoặc bấm vào một kết quả. Nút **Tìm trong khung nhìn này** sẽ lấy lại khung nhìn hiện tại. Khi đổi bộ lọc, danh sách cũng tự lấy khung nhìn hiện tại.
+  - **Thống kê:** luôn theo khung nhìn hiện tại, giống lớp bản đồ.
+- Bản đồ chỉ vẽ tối đa 250 điểm mỗi lần. Khi phạm vi có nhiều hơn 250 điểm, tab POI báo rõ điều này; danh sách và thống kê vẫn đếm đủ.
+- Khi không có kết quả, tab POI hiện nút bỏ từ khóa, chọn lại tất cả nhóm và đổi phạm vi.
+- Giao diện chỉ đọc dữ liệu từ CSDL và không bao giờ gọi API tìm kiếm của WeMap.

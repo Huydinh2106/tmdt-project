@@ -326,35 +326,41 @@ export type Database = {
       pois: {
         Row: {
           admin_unit_id: string | null
+          attributes: Json
           category: string
           created_at: string
           external_id: string
           geom: unknown
           id: string
           name: string
+          sector: string | null
           source: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           admin_unit_id?: string | null
+          attributes?: Json
           category: string
           created_at?: string
           external_id: string
           geom: unknown
           id?: string
           name: string
+          sector?: string | null
           source: string
           updated_at?: string
         }
         Update: {
           admin_unit_id?: string | null
+          attributes?: Json
           category?: string
           created_at?: string
           external_id?: string
           geom?: unknown
           id?: string
           name?: string
+          sector?: string | null
           source?: string
           updated_at?: string
         }
@@ -450,6 +456,24 @@ export type Database = {
         }
         Returns: Json
       }
+      get_poi_detail: {
+        Args: { p_id: string; p_radius_m?: number }
+        Returns: Json
+      }
+      get_poi_stats: {
+        Args: {
+          p_admin_unit_id?: string
+          p_category?: string
+          p_east?: number
+          p_north?: number
+          p_query?: string
+          p_sector?: string
+          p_south?: number
+          p_ward_limit?: number
+          p_west?: number
+        }
+        Returns: Json
+      }
       get_poi_summary: {
         Args: {
           p_admin_unit_id?: string
@@ -468,6 +492,14 @@ export type Database = {
         Returns: Json
       }
       normalize_vi_search: { Args: { input: string }; Returns: string }
+      poi_check_viewport: {
+        Args: { p_east: number; p_north: number; p_south: number; p_west: number }
+        Returns: unknown
+      }
+      poi_resolve_scope: {
+        Args: { p_admin_unit_id: string }
+        Returns: Record<string, unknown>
+      }
       rank_market_units: {
         Args: {
           p_as_of_date?: string
@@ -487,6 +519,21 @@ export type Database = {
           level_filter?: string
           max_results?: number
           search_query?: string
+        }
+        Returns: Json
+      }
+      search_pois: {
+        Args: {
+          p_admin_unit_id?: string
+          p_category?: string
+          p_east?: number
+          p_limit?: number
+          p_north?: number
+          p_offset?: number
+          p_query?: string
+          p_sector?: string
+          p_south?: number
+          p_west?: number
         }
         Returns: Json
       }

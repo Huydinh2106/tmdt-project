@@ -1,17 +1,148 @@
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
+import type {
+  PoiCategoryCount,
+  PoiDetailData,
+  PoiItem,
+  PoiScopeArgs,
+  PoiSearchPage,
+  PoiStats,
+  PoiWardCount,
+} from "./types";
 
-export async function listPoiCategories(signal: AbortSignal): Promise<string[]> {
+export const POI_PAGE_SIZE = 20;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function asNumber(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
+  return null;
+}
+
+function asCoordinates(lng: unknown, lat: unknown): [number, number] | null {
+  const x = asNumber(lng);
+  const y = asNumber(lat);
+  return x === null || y === null ? null : [x, y];
+}
+
+function scopeParams(scope: PoiScopeArgs) {
+  return {
+    p_query: scope.query.trim() || undefined,
+    p_category: scope.category || undefined,
+    p_admin_unit_id: scope.adminUnitId ?? undefined,
+    p_west: scope.adminUnitId ? undefined : scope.bounds?.west,
+    p_south: scope.adminUnitId ? undefined : scope.bounds?.south,
+    p_east: scope.adminUnitId ? undefined : scope.bounds?.east,
+    p_north: scope.adminUnitId ? undefined : scope.bounds?.north,
+  };
+}
+
+function parseItem(raw: unknown): PoiItem | null {
+  if (!isRecord(raw)) return null;
+  const id = asString(raw.id);
+  const name = asString(raw.name);
+  const category = asString(raw.category);
+  const coordinates = asCoordinates(raw.lng, raw.lat);
+  if (!id || !name || !category || !coordinates) return null;
+  return {
+    id,
+    name,
+    category,
+    sector: asString(raw.sector),
+    address: asString(raw.address),
+    adminUnitId: asString(raw.adminUnitId),
+    adminUnitName: asString(raw.adminUnitName),
+    coordinates,
+  };
+}
+
+function parseCategory(raw: unknown): PoiCategoryCount | null {
+  if (!isRecord(raw)) return null;
+  const category = asString(raw.category);
+  const count = asNumber(raw.count);
+  return category && count !== null ? { category, count } : null;
+}
+
+function parseWard(raw: unknown): PoiWardCount | null {
+  if (!isRecord(raw)) return null;
+  const adminUnitId = asString(raw.adminUnitId);
+  const name = asString(raw.name);
+  const count = asNumber(raw.count);
+  if (!adminUnitId || !name || count === null) return null;
+  return { adminUnitId, name, count, areaKm2: asNumber(raw.areaKm2), densityPerKm2: asNumber(raw.densityPerKm2) };
+}
+
+function parseList<T>(value: unknown, parse: (raw: unknown) => T | null): T[] {
+  if (!Array.isArray(value)) return [];
+  return value.map(parse).filter((item): item is T => item !== null);
+}
+
+export async function searchPois(scope: PoiScopeArgs, offset: number, signal: AbortSignal): Promise<PoiSearchPage> {
   const { data, error } = await getSupabaseBrowser()
-    .from("pois")
-    .select("category")
-    .order("category")
-    .limit(1000)
+    .rpc("search_pois", { ...scopeParams(scope), p_limit: POI_PAGE_SIZE, p_offset: offset })
     .abortSignal(signal);
-
   if (error) throw error;
-  const unique = new Set<string>();
-  for (const row of data) {
-    if (row.category) unique.add(row.category);
-  }
-  return Array.from(unique).sort((a, b) => a.localeCompare(b, "vi"));
+  if (!isRecord(data)) throw new Error("Phản hồi tìm kiếm không hợp lệ");
+  return {
+    total: asNumber(data.total) ?? 0,
+    limit: asNumber(data.limit) ?? POI_PAGE_SIZE,
+    offset: asNumber(data.offset) ?? offset,
+    items: parseList(data.items, parseItem),
+  };
+}
+
+export async function getPoiStats(scope: PoiScopeArgs, signal: AbortSignal): Promise<PoiStats> {
+  const { data, error } = await getSupabaseBrowser()
+    .rpc("get_poi_stats", { ...scopeParams(scope), p_ward_limit: 10 })
+    .abortSignal(signal);
+  if (error) throw error;
+  if (!isRecord(data)) throw new Error("Phản hồi thống kê không hợp lệ");
+  return {
+    total: asNumber(data.total) ?? 0,
+    scopeName: asString(data.scopeName),
+    scopeAreaKm2: asNumber(data.scopeAreaKm2),
+    densityPerKm2: asNumber(data.densityPerKm2),
+    byCategory: parseList(data.byCategory, parseCategory),
+    byWard: parseList(data.byWard, parseWard),
+  };
+}
+
+/** Category counts over every venue, independent of the current scope (used for the category picker). */
+export async function listPoiCategories(signal: AbortSignal): Promise<PoiCategoryCount[]> {
+  const stats = await getPoiStats({ query: "", category: "", adminUnitId: null, bounds: null }, signal);
+  return stats.byCategory;
+}
+
+export async function getPoiDetail(id: string, signal: AbortSignal): Promise<PoiDetailData | null> {
+  const { data, error } = await getSupabaseBrowser().rpc("get_poi_detail", { p_id: id }).abortSignal(signal);
+  if (error) throw error;
+  if (data === null) return null;
+  if (!isRecord(data)) throw new Error("Phản hồi chi tiết không hợp lệ");
+  const name = asString(data.name);
+  const category = asString(data.category);
+  const coordinates = asCoordinates(data.lng, data.lat);
+  if (!name || !category || !coordinates) throw new Error("Phản hồi chi tiết không hợp lệ");
+  const attributes = isRecord(data.attributes) ? data.attributes : {};
+  return {
+    id,
+    name,
+    category,
+    address: asString(attributes.address),
+    housenumber: asString(attributes.housenumber),
+    street: asString(attributes.street),
+    label: asString(attributes.label),
+    adminUnitName: asString(data.adminUnitName),
+    parentName: asString(data.parentName),
+    coordinates,
+    updatedAt: asString(data.updatedAt),
+    radiusM: asNumber(data.radiusM) ?? 500,
+    nearbyTotal: asNumber(data.nearbyTotal) ?? 0,
+    nearbySameCategory: asNumber(data.nearbySameCategory) ?? 0,
+  };
 }
