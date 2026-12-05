@@ -1,10 +1,10 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
+import { SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { CodeField, EmailField, FormAlert, FormNotice, inlineLinkClass, NameField, PasswordField, passwordHint, submitClass } from "./form-fields";
+import { CodeField, EmailField, FormAlert, FormNotice, NameField, PasswordField, passwordHint, ResendButton, submitClass } from "./form-fields";
 import { registerWithPassword, type RegisterState } from "./password-actions";
 
 export function RegisterForm({ defaultEmail = "" }: { defaultEmail?: string }) {
@@ -28,7 +28,7 @@ export function RegisterForm({ defaultEmail = "" }: { defaultEmail?: string }) {
           <FormAlert message={state.error} />
           <FormNotice message={state.message} />
           <Button type="submit" disabled={pending} className={submitClass}>
-            {pending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+            {pending && <SpinnerIcon size={16} className="animate-spin" />}
             {pending ? "Đang xác minh…" : "Xác minh email"}
           </Button>
         </form>
@@ -39,7 +39,7 @@ export function RegisterForm({ defaultEmail = "" }: { defaultEmail?: string }) {
           </form>
           <form action={action}>
             <input type="hidden" name="intent" value="resend" />
-            <button type="submit" disabled={pending} className={`py-1 ${inlineLinkClass}`}>Gửi lại mã</button>
+            <ResendButton sentAt={state.sentAt} pending={pending} label="Gửi lại mã" />
           </form>
         </div>
       </div>
@@ -57,7 +57,7 @@ export function RegisterForm({ defaultEmail = "" }: { defaultEmail?: string }) {
       <PasswordField name="confirmPassword" label="Nhập lại mật khẩu" autoComplete="new-password" strict readOnly={pending} error={state.fields?.confirmPassword} />
       <FormAlert message={state.error} />
       <Button type="submit" disabled={pending} className={submitClass}>
-        {pending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+        {pending && <SpinnerIcon size={16} className="animate-spin" />}
         {pending ? "Đang tạo tài khoản…" : "Tạo tài khoản"}
       </Button>
     </form>

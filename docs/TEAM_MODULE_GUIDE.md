@@ -14,8 +14,8 @@ Tài liệu này mô tả ranh giới thư mục, hợp đồng dữ liệu và 
 
 ## 2. Nguyên tắc tránh conflict bắt buộc
 
-1. **Dùng chung Supabase Cloud (`tmdt-project` · `ttimfsuhvwvojklwrtbm`) để đồng bộ backend:**
-   - Mọi thành viên điền cùng `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (của dự án Cloud chung) và `WEMAP_WEB_TOKEN` vào `frontend/.env.local`, sau đó chỉ cần chạy `cd frontend && npm ci && npm run dev` (không bắt buộc bật Docker nếu không sửa SQL).
+1. **Backend dùng 100% Supabase Cloud (`tmdt-project` · `ttimfsuhvwvojklwrtbm`) — không dùng Docker / Supabase local:**
+   - Mọi thành viên điền cùng `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (của dự án Cloud chung) và `WEMAP_WEB_TOKEN` vào `frontend/.env.local`, sau đó chỉ cần chạy `cd frontend && npm ci && npm run dev`.
    - **KHÔNG** sửa schema/RLS/RPC bằng tay trên Supabase Dashboard và **KHÔNG** tự chạy `db push --remote` hay `db reset --remote` khi chưa duyệt diff.
    - Giữ `service_role` key và mật khẩu DB ở phía vận hành/server, tuyệt đối không đưa vào `.env.local` frontend hay commit lên Git.
 2. **Không sửa file vỏ dùng chung** khi phát triển tính năng riêng:
@@ -31,7 +31,7 @@ Tài liệu này mô tả ranh giới thư mục, hợp đồng dữ liệu và 
    ```powershell
    npx --yes supabase@3.4.0 migration new <ten_tinh_nang>_<mo_ta>
    ```
-   Kiểm thử trước (nếu có Docker local: `db push` + `test db`), commit vào PR. Sau khi duyệt diff, Huy (Người 1) chạy `db push --dry-run --remote` → `db push --remote` lên Supabase Cloud và chạy lại `gen types --remote` cập nhật `frontend/src/lib/supabase/database.types.ts`.
+   Bổ sung test case vào `supabase/tests/` (CI GitHub Actions `.github/workflows/verify.yml` sẽ tự động chạy `supabase test db` trên PR) và commit vào PR. Sau khi duyệt diff, Huy (Người 1) chạy `db push --dry-run --remote` → `db push --remote` lên Supabase Cloud và chạy lại `gen types --remote` cập nhật `frontend/src/lib/supabase/database.types.ts`.
 
 ## 3. Hợp đồng tích hợp đã cắm sẵn
 
@@ -62,9 +62,9 @@ npm run typecheck
 npm run build
 ```
 
-Nếu có thay đổi SQL/migration:
+Nếu có thay đổi SQL/migration (đối chiếu với Supabase Cloud; `supabase test db` chạy tự động trên GitHub Actions CI khi mở PR):
 
 ```powershell
-npx --yes supabase@3.4.0 db push
-npx --yes supabase@3.4.0 test db
+npx --yes supabase@3.4.0 migration list --remote
+npx --yes supabase@3.4.0 db push --dry-run --remote
 ```

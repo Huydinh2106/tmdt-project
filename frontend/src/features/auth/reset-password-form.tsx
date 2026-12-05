@@ -1,8 +1,8 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { useActionState } from "react";
+import { SpinnerIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FormAlert, PasswordField, passwordHint, submitClass } from "./form-fields";
 import { updatePassword, type NewPasswordState } from "./password-actions";
@@ -20,7 +20,7 @@ export function ResetPasswordForm({ email }: { email: string | null }) {
         <Link href="/forgot-password?error=link_expired" className="font-semibold underline underline-offset-2">Gửi link mới</Link>
       )} />
       <Button type="submit" disabled={pending} className={submitClass}>
-        {pending && <LoaderCircle className="animate-spin" aria-hidden="true" />}
+        {pending && <SpinnerIcon size={16} className="animate-spin" />}
         {pending ? "Đang lưu…" : "Lưu mật khẩu mới"}
       </Button>
     </form>

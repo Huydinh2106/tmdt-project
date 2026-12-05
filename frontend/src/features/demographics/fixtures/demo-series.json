@@ -1,0 +1,109 @@
+{
+  "name": "demographics-demo-fixture-v1",
+  "simulation": true,
+  "notice": "DỮ LIỆU MÔ PHỎNG — chỉ dùng kiểm thử UI; không phải thống kê thực tế và không nhập Supabase.",
+  "units": [
+    {
+      "id": "d7cf456d-2293-5c80-9108-a50fbddfc30e",
+      "name": "Thành phố Hà Nội (phiên bản trước 2025-07-01)",
+      "code": "01",
+      "level": "province",
+      "validDuring": "[2020-01-01,2025-07-01)"
+    },
+    {
+      "id": "bfbb83d3-4861-5483-b844-2f49b301b48b",
+      "name": "Thành phố Hà Nội (phiên bản từ 2025-07-01)",
+      "code": "01",
+      "level": "province",
+      "validDuring": "[2025-07-01,)"
+    },
+    {
+      "id": "02ddc253-28e4-54bd-92cf-fa1e5fc36f0e",
+      "name": "Xã Yên Lãng",
+      "code": "08980",
+      "level": "commune",
+      "validDuring": "[2025-07-01,)"
+    }
+  ],
+  "lineage": [
+    {
+      "fromUnitId": "d7cf456d-2293-5c80-9108-a50fbddfc30e",
+      "toUnitId": "bfbb83d3-4861-5483-b844-2f49b301b48b",
+      "effectiveOn": "2025-07-01",
+      "changeType": "boundary_adjustment",
+      "source": "Fixture mô phỏng theo quan hệ admin_lineage đã có"
+    }
+  ],
+  "records": [
+    {
+      "id": "e4b35706-7672-5c56-95c9-b83bf57a0001",
+      "adminUnitId": "d7cf456d-2293-5c80-9108-a50fbddfc30e",
+      "periodStart": "2020-01-01",
+      "periodEnd": "2021-01-01",
+      "source": "Fixture mô phỏng — chuỗi tỉnh Hà Nội cũ",
+      "population": 8246600,
+      "households": 2300000,
+      "incomePerCapitaMonthlyVnd": 5200000
+    },
+    {
+      "id": "e4b35706-7672-5c56-95c9-b83bf57a0002",
+      "adminUnitId": "d7cf456d-2293-5c80-9108-a50fbddfc30e",
+      "periodStart": "2021-01-01",
+      "periodEnd": "2022-01-01",
+      "source": "Fixture mô phỏng — chuỗi tỉnh Hà Nội cũ",
+      "population": 8325600,
+      "households": 2340000,
+      "incomePerCapitaMonthlyVnd": 5600000
+    },
+    {
+      "id": "e4b35706-7672-5c56-95c9-b83bf57a0003",
+      "adminUnitId": "d7cf456d-2293-5c80-9108-a50fbddfc30e",
+      "periodStart": "2022-01-01",
+      "periodEnd": "2023-01-01",
+      "source": "Fixture mô phỏng — chuỗi tỉnh Hà Nội cũ",
+      "population": 8400000,
+      "households": 2390000,
+      "incomePerCapitaMonthlyVnd": null
+    },
+    {
+      "id": "e4b35706-7672-5c56-95c9-b83bf57a0004",
+      "adminUnitId": "d7cf456d-2293-5c80-9108-a50fbddfc30e",
+      "periodStart": "2023-01-01",
+      "periodEnd": "2024-01-01",
+      "source": "Fixture mô phỏng — chuỗi tỉnh Hà Nội cũ",
+      "population": 8480000,
+      "households": 2440000,
+      "incomePerCapitaMonthlyVnd": 6300000
+    },
+    {
+      "id": "e4b35706-7672-5c56-95c9-b83bf57a0005",
+      "adminUnitId": "bfbb83d3-4861-5483-b844-2f49b301b48b",
+      "periodStart": "2025-07-01",
+      "periodEnd": "2026-07-01",
+      "source": "Fixture mô phỏng — phiên bản tỉnh mới",
+      "population": 0,
+      "households": null,
+      "incomePerCapitaMonthlyVnd": 0
+    },
+    {
+      "id": "e4b35706-7672-5c56-95c9-b83bf57a0006",
+      "adminUnitId": "02ddc253-28e4-54bd-92cf-fa1e5fc36f0e",
+      "periodStart": "2025-07-01",
+      "periodEnd": "2026-07-01",
+      "source": "Fixture mô phỏng — xã Yên Lãng",
+      "population": 58210,
+      "households": 0,
+      "incomePerCapitaMonthlyVnd": null
+    },
+    {
+      "id": "e4b35706-7672-5c56-95c9-b83bf57a0007",
+      "adminUnitId": "d7cf456d-2293-5c80-9108-a50fbddfc30e",
+      "periodStart": "2023-01-01",
+      "periodEnd": "2024-01-01",
+      "source": "Fixture mô phỏng — nguồn đối chiếu",
+      "population": null,
+      "households": null,
+      "incomePerCapitaMonthlyVnd": 0
+    }
+  ]
+}

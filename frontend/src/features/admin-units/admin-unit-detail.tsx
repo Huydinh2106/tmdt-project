@@ -1,11 +1,22 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Calendar, Check, Copy, GitBranch, MapPinned, Store, Users } from "lucide-react";
 import { useEffect, useState } from "react";
+import {
+  AdminBoundaryIcon,
+  AlertIcon,
+  ArrowRightIcon,
+  CalendarIcon,
+  CheckIcon,
+  CopyIcon,
+  DemographicsIcon,
+  LineageIcon,
+  PoiMarkerIcon,
+} from "@/components/icons";
 import {
   adminFocusMaxZoom,
   adminLevelLabel,
+  isUnitValidOnDate,
   type FeatureDetailProps,
 } from "@/features/map/types/workspace-contracts";
 import { useMapStore } from "@/stores/map-store";
@@ -23,6 +34,7 @@ export function AdminUnitDetail({
   selection,
   userId,
   selectedAdminUnit,
+  referenceDate,
   onSelectAdminUnit,
   onNavigateTab,
 }: FeatureDetailProps) {
@@ -31,6 +43,7 @@ export function AdminUnitDetail({
   const setReferenceDate = useMapStore((state) => state.setReferenceDate);
   const setSelection = useMapStore((state) => state.setSelection);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
+  const setProvinceDrilldownActive = useMapStore((state) => state.setProvinceDrilldownActive);
   const focusBounds = useMapStore((state) => state.focusBounds);
   const [jumpingId, setJumpingId] = useState<string | null>(null);
   const [jumpError, setJumpError] = useState<string | null>(null);
@@ -52,6 +65,13 @@ export function AdminUnitDetail({
 
   const info = detail.data ?? fromFeature;
   const isPinned = Boolean(info && selectedAdminUnit?.id === info.id);
+  const validOnReferenceDate = info ? isUnitValidOnDate(info.validFrom, info.validTo, referenceDate) : true;
+  const versionOnReferenceDate =
+    !validOnReferenceDate && info && detail.data
+      ? detail.data.versions.find(
+          (version) => version.id !== info.id && isUnitValidOnDate(version.validFrom, version.validTo, referenceDate),
+        ) ?? null
+      : null;
 
   async function jumpToUnitVersion(targetId: string, preferredDate?: string) {
     setJumpError(null);
@@ -120,10 +140,11 @@ export function AdminUnitDetail({
           className={isPinned ? "gis-neutral-button" : "gis-primary-button"}
           onClick={() => {
             onSelectAdminUnit(info);
+            setProvinceDrilldownActive(true);
             if (info.bounds) focusBounds(info.bounds, { maxZoom: adminFocusMaxZoom(info.level) });
           }}
         >
-          <MapPinned size={13} aria-hidden="true" />
+          <AdminBoundaryIcon size={14} />
           {isPinned ? "Đang là phạm vi" : "Chọn làm phạm vi"}
         </button>
         <button
@@ -134,7 +155,7 @@ export function AdminUnitDetail({
             onNavigateTab("demographics");
           }}
         >
-          <Users size={13} aria-hidden="true" /> Dân số
+          <DemographicsIcon size={14} /> Dân số
         </button>
         <button
           type="button"
@@ -144,9 +165,36 @@ export function AdminUnitDetail({
             onNavigateTab("poi");
           }}
         >
-          <Store size={13} aria-hidden="true" /> POI
+          <PoiMarkerIcon size={14} /> POI
         </button>
       </div>
+
+      {!validOnReferenceDate && (
+        <div className="gis-layer-alert" role="status">
+          <span>
+            <AlertIcon size={14} style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
+            Không có hiệu lực vào ngày <strong>{referenceDate}</strong>.
+          </span>
+          {versionOnReferenceDate ? (
+            <button
+              type="button"
+              className="gis-text-button"
+              disabled={jumpingId === versionOnReferenceDate.id}
+              onClick={() => void jumpToUnitVersion(versionOnReferenceDate.id, referenceDate)}
+            >
+              Xem bản {referenceDate.slice(0, 4)}
+            </button>
+          ) : info.validFrom ? (
+            <button
+              type="button"
+              className="gis-text-button"
+              onClick={() => setReferenceDate(info.validFrom!)}
+            >
+              Chuyển ngày
+            </button>
+          ) : null}
+        </div>
+      )}
 
       {jumpError && (
         <p role="alert" className="gis-small-note">
@@ -194,7 +242,7 @@ export function AdminUnitDetail({
       {detail.data && (detail.data.predecessors.length > 0 || detail.data.successors.length > 0) && (
         <section className="gis-lineage-section">
           <h4>
-            <GitBranch size={14} aria-hidden="true" /> Lịch sử biến động địa giới
+            <LineageIcon size={14} /> Lịch sử biến động địa giới
           </h4>
 
           <ol className="gis-timeline">
@@ -216,7 +264,7 @@ export function AdminUnitDetail({
                   </strong>
                   <span className="gis-timeline-foot">
                     {item.areaFraction !== null ? `Tỷ lệ diện tích ~${Math.round(item.areaFraction * 100)}%` : "Xem phiên bản trước"}
-                    <ArrowRight size={12} aria-hidden="true" />
+                    <ArrowRightIcon size={14} />
                   </span>
                 </button>
               </li>
@@ -240,7 +288,7 @@ export function AdminUnitDetail({
                   </strong>
                   <span className="gis-timeline-foot">
                     Mở phiên bản mới
-                    <ArrowRight size={12} aria-hidden="true" />
+                    <ArrowRightIcon size={14} />
                   </span>
                 </button>
               </li>
@@ -252,7 +300,7 @@ export function AdminUnitDetail({
       {detail.data && detail.data.versions.length > 1 && (
         <section className="gis-lineage-section">
           <h4>
-            <Calendar size={14} aria-hidden="true" /> Các phiên bản dùng mã {info.code}
+            <CalendarIcon size={14} /> Các phiên bản dùng mã {info.code}
           </h4>
           <ul className="gis-version-list">
             {detail.data.versions.map((version) => {
@@ -294,7 +342,7 @@ export function AdminUnitDetail({
               aria-label="Sao chép mã phiên bản"
               onClick={() => copyVersionId(info.id)}
             >
-              {copiedId ? <Check size={12} aria-hidden="true" /> : <Copy size={12} aria-hidden="true" />}
+              {copiedId ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
             </button>
           </div>
         </div>

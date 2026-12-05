@@ -44,20 +44,39 @@ export type MapSelection = {
   at: [number, number];
 };
 
+export type MapZoomEvent = {
+  zoom: number;
+  previousZoom: number;
+  userInitiated: boolean;
+};
+
+export type MapBasemapMode = "vector" | "hybrid" | "satellite";
+
+export type MapBufferOverlay = {
+  lng: number;
+  lat: number;
+  radiusMeters: number;
+  label?: string;
+};
+
 export interface MapController {
   getViewport(): MapViewport;
   onViewportChange(listener: () => void): () => void;
+  onZoom(listener: (event: MapZoomEvent) => void): () => void;
   onSelect(listener: (selection: MapSelection | null) => void): () => void;
+  onBasemapError(listener: (failed: boolean) => void): () => void;
+  setBasemapMode(mode: MapBasemapMode): void;
   setOverlays(overlays: MapOverlay[]): void;
   setHighlight(feature: Feature | null): void;
+  setBufferZone(zone: MapBufferOverlay | null): void;
   showSelection(selection: MapSelection | null): void;
   focus(selection: MapSelection): void;
-  flyTo(center: [number, number], zoom?: number): void;
-  fitBounds(bounds: LngLatBoundsTuple, options?: { padding?: MapPadding; maxZoom?: number }): void;
+  flyTo(center: [number, number], zoom?: number): number;
+  fitBounds(bounds: LngLatBoundsTuple, options?: { padding?: MapPadding; maxZoom?: number }): number | null;
   resize(): void;
   zoomIn(): void;
   zoomOut(): void;
-  resetView(): void;
+  resetView(options?: { padding?: MapPadding; duration?: number }): void;
   destroy(): void;
 }
 

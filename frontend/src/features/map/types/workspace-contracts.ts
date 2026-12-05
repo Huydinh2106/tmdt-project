@@ -11,9 +11,10 @@ export type WorkspaceTab =
   | "demographics"
   | "poi"
   | "h3"
-  | "custom-layers";
+  | "custom-layers"
+  | "ai";
 
-export type LeftWorkspaceTab = "layers" | "admin" | "poi" | "h3" | "custom-layers";
+export type LeftWorkspaceTab = "admin" | "poi" | "h3" | "custom-layers" | "ai";
 
 export type SelectedAdminUnit = {
   id: string;
@@ -69,6 +70,13 @@ export function todayIsoDate(): string {
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
+}
+
+export function isUnitValidOnDate(validFrom: string | null, validTo: string | null, date: string): boolean {
+  if (!validFrom) return true;
+  if (date < validFrom) return false;
+  if (validTo && date >= validTo) return false;
+  return true;
 }
 
 export function adminLevelLabel(level: string): string {

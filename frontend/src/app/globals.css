@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source "../";
 
 @theme inline {
   --font-sans: "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
@@ -13,6 +14,46 @@
 
 body { @apply bg-background font-sans text-foreground antialiased; }
 ::selection { @apply bg-primary/20; }
+
+/* Ultra-thin scrollbars across the entire app */
+::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background-color: rgba(15, 46, 72, 0.18);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(15, 46, 72, 0.34);
+}
+
+::-webkit-scrollbar-thumb:active {
+  background-color: rgba(15, 46, 72, 0.46);
+}
+
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(15, 46, 72, 0.22) transparent;
+  }
+}
 
 .map-grid {
   background-color: #eaf3ef;

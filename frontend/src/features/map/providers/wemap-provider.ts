@@ -9,9 +9,11 @@ import type {
   Marker,
   Popup,
 } from "wemap-gl-js/esm";
+import { defaultH3Metrics, H3_NO_DATA_COLOR } from "@/features/h3/types";
 import { featureName } from "@/features/layers/geojson";
 import type {
   LngLatBoundsTuple,
+  MapBasemapMode,
   MapChoroplethScale,
   MapController,
   MapOverlay,
@@ -33,15 +35,65 @@ const HIGHLIGHT_FILL_ID = "webgis-selected-highlight-fill";
 const HIGHLIGHT_CASING_ID = "webgis-selected-highlight-casing";
 const HIGHLIGHT_LINE_ID = "webgis-selected-highlight-line";
 
+const BUFFER_SOURCE_ID = "webgis-ai-buffer";
+const BUFFER_FILL_ID = "webgis-ai-buffer-fill";
+const BUFFER_LINE_ID = "webgis-ai-buffer-line";
+const BUFFER_CENTER_ID = "webgis-ai-buffer-center";
+
+const ESRI_SATELLITE_SOURCE_ID = "webgis-esri-satellite";
+const ESRI_SATELLITE_LAYER_ID = "webgis-esri-satellite-layer";
+const ESRI_SATELLITE_TILES = [
+  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+];
+const ESRI_SATELLITE_ATTRIBUTION =
+  '<a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">&copy; Esri, Maxar, Earthstar Geographics</a>';
+
+function createBufferFeatures(lng: number, lat: number, radiusMeters: number): FeatureCollection {
+  const steps = 64;
+  const earthRadius = 6_371_008.8;
+  const angularDistance = radiusMeters / earthRadius;
+  const latRad = (lat * Math.PI) / 180;
+  const lngRad = (lng * Math.PI) / 180;
+  const ring: [number, number][] = [];
+
+  for (let i = 0; i <= steps; i += 1) {
+    const bearing = (2 * Math.PI * i) / steps;
+    const destLatRad = Math.asin(
+      Math.sin(latRad) * Math.cos(angularDistance) +
+        Math.cos(latRad) * Math.sin(angularDistance) * Math.cos(bearing),
+    );
+    const destLngRad =
+      lngRad +
+      Math.atan2(
+        Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latRad),
+        Math.cos(angularDistance) - Math.sin(latRad) * Math.sin(destLatRad),
+      );
+    ring.push([(destLngRad * 180) / Math.PI, (destLatRad * 180) / Math.PI]);
+  }
+
+  return {
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        geometry: { type: "Polygon", coordinates: [ring] },
+        properties: { radiusMeters },
+      },
+      {
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [lng, lat] },
+        properties: { radiusMeters },
+      },
+    ],
+  };
+}
+
 const EMPTY_COLLECTION: FeatureCollection = { type: "FeatureCollection", features: [] };
 const NO_TRANSITION = { duration: 0, delay: 0 };
+const PROGRAMMATIC_CAMERA_EVENT = { _webgisProgrammatic: true };
 
-const DEFAULT_H3_STOPS: [number, string][] = [
-  [0, "#204d4c"],
-  [25, "#28766c"],
-  [60, "#35a38a"],
-  [100, "#77f2c7"],
-];
+const DEFAULT_H3_STOPS: [number, string][] = defaultH3Metrics[0].stops;
+const hoverNumberFormat = new Intl.NumberFormat("vi-VN");
 
 // Harmonious categorical palette so adjacent provinces & communes stand out clearly.
 const ADMIN_PALETTE = [
@@ -116,7 +168,7 @@ function buildFillColor(overlay: MapOverlay): string | ExpressionSpecification {
       flatStops.push(value, color);
     }
     const prop = overlay.choropleth.property;
-    const fallback = overlay.choropleth.fallbackColor ?? "#2c3d46";
+    const fallback = overlay.choropleth.fallbackColor ?? H3_NO_DATA_COLOR;
     return [
       "case",
       ["all", ["has", prop], ["!=", ["get", prop], null]],
@@ -138,7 +190,7 @@ function buildFillColor(overlay: MapOverlay): string | ExpressionSpecification {
       ["interpolate", ["linear"], ["number", ["get", "metricValue"], 0], ...flatStops],
       ["all", ["has", "score"], ["!=", ["get", "score"], null]],
       ["interpolate", ["linear"], ["number", ["get", "score"], 0], ...flatStops],
-      "#2c3d46",
+      H3_NO_DATA_COLOR,
     ] as unknown as ExpressionSpecification;
   }
 
@@ -210,8 +262,133 @@ function makeController(
     }
   }
 
+  type SymbolPaintSnapshot = {
+    textColor: unknown;
+    textHaloColor: unknown;
+    textHaloWidth: unknown;
+    textHaloBlur: unknown;
+    hasText: boolean;
+  };
+
+  const hiddenBasemapSet = new Set(hiddenBasemapLayers);
+  const basemapNonSymbolLayers: { id: string; visibility: "visible" | "none" }[] = [];
+  const basemapSymbolLayers: {
+    id: string;
+    visibility: "visible" | "none";
+    paint: SymbolPaintSnapshot;
+  }[] = [];
+
+  for (const layer of map.getStyle()?.layers ?? []) {
+    if (!fallbackBasemap && hiddenBasemapSet.has(layer.id)) continue;
+    const rawVisibility = map.getLayoutProperty(layer.id, "visibility");
+    const originalVisibility: "visible" | "none" = rawVisibility === "none" ? "none" : "visible";
+    if (layer.type === "symbol") {
+      const textField = map.getLayoutProperty(layer.id, "text-field");
+      basemapSymbolLayers.push({
+        id: layer.id,
+        visibility: originalVisibility,
+        paint: {
+          textColor: map.getPaintProperty(layer.id, "text-color"),
+          textHaloColor: map.getPaintProperty(layer.id, "text-halo-color"),
+          textHaloWidth: map.getPaintProperty(layer.id, "text-halo-width"),
+          textHaloBlur: map.getPaintProperty(layer.id, "text-halo-blur"),
+          hasText: textField !== undefined && textField !== null && textField !== "",
+        },
+      });
+    } else {
+      basemapNonSymbolLayers.push({ id: layer.id, visibility: originalVisibility });
+    }
+  }
+
   let currentOrder: string[] = [];
   let hoveredKey: string | null = null;
+  let currentBasemapMode: MapBasemapMode = "vector";
+  let basemapFailed = false;
+  const basemapErrorListeners = new Set<(failed: boolean) => void>();
+
+  function emitBasemapError(nextFailed: boolean) {
+    if (basemapFailed === nextFailed) return;
+    basemapFailed = nextFailed;
+    for (const listener of basemapErrorListeners) {
+      listener(nextFailed);
+    }
+  }
+
+  function safeSetPaint(layerIdToStyle: string, prop: string, value: unknown) {
+    try {
+      map.setPaintProperty(layerIdToStyle, prop as never, value as never);
+    } catch {
+      // Ignore layers that do not accept a specific text paint override.
+    }
+  }
+
+  function getSatelliteBeforeId(): string | undefined {
+    const styleLayers = map.getStyle()?.layers ?? [];
+    const firstWebgisLayer = styleLayers.find(
+      ({ id }) => id.startsWith("webgis-overlay-") || id === HOVER_FILL_ID,
+    );
+    return firstWebgisLayer?.id ?? labelLayer;
+  }
+
+  function ensureEsriSatelliteLayer() {
+    if (!map.getSource(ESRI_SATELLITE_SOURCE_ID)) {
+      map.addSource(ESRI_SATELLITE_SOURCE_ID, {
+        type: "raster",
+        tiles: ESRI_SATELLITE_TILES,
+        tileSize: 256,
+        minzoom: 0,
+        maxzoom: 18,
+        attribution: ESRI_SATELLITE_ATTRIBUTION,
+      });
+    }
+    if (!map.getLayer(ESRI_SATELLITE_LAYER_ID)) {
+      map.addLayer(
+        {
+          id: ESRI_SATELLITE_LAYER_ID,
+          type: "raster",
+          source: ESRI_SATELLITE_SOURCE_ID,
+          layout: { visibility: "none" },
+          paint: {
+            "raster-opacity": 1,
+            "raster-fade-duration": 180,
+          },
+        },
+        getSatelliteBeforeId(),
+      );
+    }
+  }
+
+  function handleMapError(event: unknown) {
+    if (currentBasemapMode === "vector") return;
+    const sourceIdFromEvent =
+      typeof event === "object" && event !== null && "sourceId" in event
+        ? (event as { sourceId?: unknown }).sourceId
+        : undefined;
+    if (sourceIdFromEvent === ESRI_SATELLITE_SOURCE_ID) {
+      emitBasemapError(true);
+    }
+  }
+
+  function handleSourceData(event: unknown) {
+    if (!basemapFailed) return;
+    if (typeof event !== "object" || event === null) return;
+    const sourceEvent = event as {
+      sourceId?: unknown;
+      sourceDataType?: unknown;
+      isSourceLoaded?: unknown;
+      tile?: unknown;
+    };
+    if (
+      sourceEvent.sourceId === ESRI_SATELLITE_SOURCE_ID &&
+      sourceEvent.sourceDataType !== "error" &&
+      (sourceEvent.isSourceLoaded === true || sourceEvent.tile !== undefined)
+    ) {
+      emitBasemapError(false);
+    }
+  }
+
+  map.on("error", handleMapError);
+  map.on("sourcedata", handleSourceData);
 
   // Hover highlight layers (subtle live feedback as cursor crosses provinces/communes).
   map.addSource(HOVER_SOURCE_ID, { type: "geojson", data: EMPTY_COLLECTION });
@@ -297,6 +474,54 @@ function makeController(
     labelLayer,
   );
 
+  // AI buffer analysis circle layers (dashed teal boundary + subtle fill + center dot).
+  map.addSource(BUFFER_SOURCE_ID, { type: "geojson", data: EMPTY_COLLECTION });
+  map.addLayer(
+    {
+      id: BUFFER_FILL_ID,
+      source: BUFFER_SOURCE_ID,
+      type: "fill",
+      filter: ["==", "$type", "Polygon"],
+      paint: {
+        "fill-color": "#08876a",
+        "fill-opacity": 0.13,
+        "fill-opacity-transition": NO_TRANSITION,
+      },
+    },
+    labelLayer,
+  );
+  map.addLayer(
+    {
+      id: BUFFER_LINE_ID,
+      source: BUFFER_SOURCE_ID,
+      type: "line",
+      filter: ["==", "$type", "Polygon"],
+      paint: {
+        "line-color": "#066d56",
+        "line-width": 2.4,
+        "line-dasharray": [3, 2],
+        "line-opacity": 0.95,
+        "line-opacity-transition": NO_TRANSITION,
+      },
+    },
+    labelLayer,
+  );
+  map.addLayer(
+    {
+      id: BUFFER_CENTER_ID,
+      source: BUFFER_SOURCE_ID,
+      type: "circle",
+      filter: ["==", "$type", "Point"],
+      paint: {
+        "circle-radius": 5.5,
+        "circle-color": "#08876a",
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+      },
+    },
+    labelLayer,
+  );
+
   function removeOverlay(id: string) {
     for (const shape of SHAPE_NAMES) {
       const layer = layerId(id, shape);
@@ -355,33 +580,130 @@ function makeController(
     return hit.toJSON();
   }
 
+  function overlayFillOpacity(overlay: MapOverlay, isSatellite: boolean): number | ExpressionSpecification {
+    const { kind, opacity, choropleth } = overlay;
+    if (kind === "admin") {
+      if (isSatellite && !choropleth) {
+        // Keep polygon hit-testing active without washing satellite imagery in a tinted fill.
+        return opacity > 0 ? 0.001 : 0;
+      }
+      return adminFillOpacity(opacity);
+    }
+    if (kind === "h3") return 0.72 * opacity;
+    if (choropleth) return 0.28 * opacity;
+    return (isSatellite ? 0.04 : 0.28) * opacity;
+  }
+
+  function updateInteractivePaint(isSatellite: boolean) {
+    map.setPaintProperty(HOVER_FILL_ID, "fill-opacity", isSatellite ? 0 : 0.16);
+    map.setPaintProperty(HOVER_LINE_ID, "line-color", isSatellite ? "#38bdf8" : "#1e3a8a");
+    map.setPaintProperty(
+      HIGHLIGHT_FILL_ID,
+      "fill-opacity",
+      isSatellite
+        ? 0
+        : ([
+            "case",
+            ["==", ["get", "_outlineOnly"], true],
+            0,
+            0.22,
+          ] as unknown as ExpressionSpecification),
+    );
+    map.setPaintProperty(
+      HIGHLIGHT_CASING_ID,
+      "line-color",
+      isSatellite ? "rgba(15, 23, 42, 0.85)" : "#ffffff",
+    );
+    map.setPaintProperty(HIGHLIGHT_LINE_ID, "line-color", isSatellite ? "#34d399" : "#047857");
+    map.setPaintProperty(BUFFER_FILL_ID, "fill-opacity", isSatellite ? 0.04 : 0.13);
+    map.setPaintProperty(BUFFER_LINE_ID, "line-color", isSatellite ? "#34d399" : "#066d56");
+  }
+
   function updateOverlayPaint(overlay: MapOverlay) {
     const { id, kind, opacity, color } = overlay;
+    const isSatellite = currentBasemapMode !== "vector";
     if (kind === "admin") {
       map.setPaintProperty(layerId(id, "fill"), "fill-color", buildFillColor(overlay));
-      map.setPaintProperty(layerId(id, "fill"), "fill-opacity", adminFillOpacity(opacity));
-      map.setPaintProperty(layerId(id, "casing"), "line-color", "#ffffff");
-      map.setPaintProperty(layerId(id, "casing"), "line-opacity", 0.85 * opacity);
-      map.setPaintProperty(layerId(id, "edge"), "line-color", ADMIN_EDGE_COLOR);
+      map.setPaintProperty(layerId(id, "fill"), "fill-opacity", overlayFillOpacity(overlay, isSatellite));
+      map.setPaintProperty(
+        layerId(id, "casing"),
+        "line-color",
+        isSatellite ? "rgba(15, 23, 42, 0.72)" : "#ffffff",
+      );
+      map.setPaintProperty(layerId(id, "casing"), "line-opacity", (isSatellite ? 0.88 : 0.85) * opacity);
+      map.setPaintProperty(
+        layerId(id, "edge"),
+        "line-color",
+        isSatellite ? "#f8fafc" : ADMIN_EDGE_COLOR,
+      );
       map.setPaintProperty(layerId(id, "edge"), "line-opacity", 0.92 * opacity);
     } else {
       map.setPaintProperty(layerId(id, "fill"), "fill-color", buildFillColor(overlay));
-      map.setPaintProperty(
-        layerId(id, "fill"),
-        "fill-opacity",
-        (kind === "h3" ? 0.72 : 0.28) * opacity,
-      );
+      map.setPaintProperty(layerId(id, "fill"), "fill-opacity", overlayFillOpacity(overlay, isSatellite));
       map.setPaintProperty(layerId(id, "casing"), "line-opacity", 0);
       map.setPaintProperty(layerId(id, "edge"), "line-color", color);
       map.setPaintProperty(layerId(id, "edge"), "line-opacity", 0.78 * opacity);
     }
     map.setPaintProperty(layerId(id, "line"), "line-opacity", opacity);
     map.setPaintProperty(layerId(id, "point"), "circle-opacity", opacity);
+    map.setPaintProperty(layerId(id, "point"), "circle-stroke-width", isSatellite ? 1.6 : 1);
+    map.setPaintProperty(layerId(id, "point"), "circle-stroke-color", isSatellite ? "#ffffff" : "#1a2233");
     map.setPaintProperty(layerId(id, "point"), "circle-stroke-opacity", opacity);
   }
 
+  function applyBasemapMode(mode: MapBasemapMode) {
+    currentBasemapMode = mode;
+    const useSatellite = mode !== "vector";
+    if (!useSatellite) {
+      emitBasemapError(false);
+    } else {
+      ensureEsriSatelliteLayer();
+    }
+
+    if (map.getLayer(ESRI_SATELLITE_LAYER_ID)) {
+      map.setLayoutProperty(ESRI_SATELLITE_LAYER_ID, "visibility", useSatellite ? "visible" : "none");
+    }
+
+    for (const { id, visibility } of basemapNonSymbolLayers) {
+      if (!map.getLayer(id)) continue;
+      map.setLayoutProperty(id, "visibility", useSatellite ? "none" : visibility);
+    }
+
+    for (const { id, visibility, paint } of basemapSymbolLayers) {
+      if (!map.getLayer(id)) continue;
+      const nextVisibility = mode === "satellite" ? "none" : visibility;
+      map.setLayoutProperty(id, "visibility", nextVisibility);
+      if (!paint.hasText) continue;
+      if (mode === "hybrid") {
+        safeSetPaint(id, "text-color", "#ffffff");
+        safeSetPaint(id, "text-halo-color", "rgba(15, 23, 42, 0.9)");
+        safeSetPaint(id, "text-halo-width", 1.5);
+        safeSetPaint(id, "text-halo-blur", 0.4);
+      } else {
+        safeSetPaint(id, "text-color", paint.textColor);
+        safeSetPaint(id, "text-halo-color", paint.textHaloColor);
+        safeSetPaint(id, "text-halo-width", paint.textHaloWidth);
+        safeSetPaint(id, "text-halo-blur", paint.textHaloBlur);
+      }
+    }
+
+    updateInteractivePaint(useSatellite);
+    for (const overlay of overlays.values()) {
+      updateOverlayPaint(overlay);
+    }
+  }
+
   function raiseInteractiveLayers() {
-    for (const id of [HOVER_FILL_ID, HOVER_LINE_ID, HIGHLIGHT_FILL_ID, HIGHLIGHT_CASING_ID, HIGHLIGHT_LINE_ID]) {
+    for (const id of [
+      HOVER_FILL_ID,
+      HOVER_LINE_ID,
+      HIGHLIGHT_FILL_ID,
+      HIGHLIGHT_CASING_ID,
+      HIGHLIGHT_LINE_ID,
+      BUFFER_FILL_ID,
+      BUFFER_LINE_ID,
+      BUFFER_CENTER_ID,
+    ]) {
       if (map.getLayer(id)) map.moveLayer(id, labelLayer);
     }
   }
@@ -420,6 +742,40 @@ function makeController(
     return exactFill ?? exactHits[0] ?? firstBoxHit;
   }
 
+  function formatHoverSubtitle(ownerId: string, feature: Feature): string {
+    const props = feature.properties ?? {};
+    const overlay = overlays.get(ownerId);
+    const kind = overlay?.kind;
+
+    if (kind === "poi") {
+      const category = typeof props.category === "string" ? props.category : "";
+      const adminName = typeof props.adminUnitName === "string" ? props.adminUnitName : "";
+      return [category, adminName].filter(Boolean).join(" · ");
+    }
+
+    if (kind === "h3") {
+      const metricValue =
+        typeof props.metricValue === "number" && Number.isFinite(props.metricValue) ? props.metricValue : null;
+      const unit = overlay?.choropleth?.unit ?? defaultH3Metrics[0].unit;
+      const metricText =
+        metricValue !== null ? `${hoverNumberFormat.format(metricValue)} ${unit}` : "Chưa có dữ liệu";
+      const resolution = typeof props.resolution === "number" ? `Cấp ${props.resolution}` : "";
+      return [metricText, resolution].filter(Boolean).join(" · ");
+    }
+
+    if (kind === "demographics") {
+      const population =
+        typeof props.population === "number" && Number.isFinite(props.population) ? props.population : null;
+      const code = typeof props.code === "string" ? `Mã ${props.code}` : "";
+      const popText = population !== null ? `Dân số ${hoverNumberFormat.format(population)}` : "";
+      return [popText, code].filter(Boolean).join(" · ");
+    }
+
+    const code = typeof props.code === "string" ? props.code : "";
+    const parent = typeof props.parentName === "string" ? props.parentName : "";
+    return [code ? `Mã ${code}` : "", parent].filter(Boolean).join(" · ");
+  }
+
   function handleMouseMove(event: MapMouseEvent) {
     const hit = pickTopHit(event, 3);
     const ownerId = hit?.layer && layerOwners.get(hit.layer.id);
@@ -432,28 +788,29 @@ function makeController(
     const resolved = resolveHitFeature(ownerId, hit);
     const key = `${ownerId}:${String(resolved.id ?? featureName(resolved))}`;
 
-    const label = document.createElement("div");
-    label.className = "gis-hover-label";
-    const strong = document.createElement("strong");
-    strong.textContent = featureName(resolved);
-    label.appendChild(strong);
-    const code = typeof resolved.properties?.code === "string" ? resolved.properties.code : "";
-    const parent = typeof resolved.properties?.parentName === "string" ? resolved.properties.parentName : "";
-    if (code || parent) {
-      const sub = document.createElement("span");
-      sub.textContent = [code ? `Mã ${code}` : "", parent].filter(Boolean).join(" · ");
-      label.appendChild(sub);
-    }
-    hoverPopup.setLngLat(event.lngLat).setDOMContent(label).addTo(map);
-
     if (key !== hoveredKey) {
       hoveredKey = key;
+      const label = document.createElement("div");
+      label.className = "gis-hover-label";
+      const strong = document.createElement("strong");
+      strong.textContent = featureName(resolved);
+      label.appendChild(strong);
+      const subtitle = formatHoverSubtitle(ownerId, resolved);
+      if (subtitle) {
+        const sub = document.createElement("span");
+        sub.textContent = subtitle;
+        label.appendChild(sub);
+      }
+      hoverPopup.setLngLat(event.lngLat).setDOMContent(label).addTo(map);
+
       const source = map.getSource<GeoJSONSource>(HOVER_SOURCE_ID);
       if (source && resolved.geometry && resolved.geometry.type !== "Point") {
         source.setData({ type: "FeatureCollection", features: [resolved] });
       } else {
         source?.setData(EMPTY_COLLECTION);
       }
+    } else {
+      hoverPopup.setLngLat(event.lngLat);
     }
   }
 
@@ -481,6 +838,27 @@ function makeController(
         map.off("moveend", listener);
       };
     },
+    onZoom(listener) {
+      let lastZoom = map.getZoom();
+      function handleZoom(event: unknown) {
+        const nextZoom = map.getZoom();
+        const programmatic =
+          typeof event === "object" &&
+          event !== null &&
+          "_webgisProgrammatic" in event &&
+          (event as { _webgisProgrammatic?: boolean })._webgisProgrammatic === true;
+        const previousZoom = lastZoom;
+        lastZoom = nextZoom;
+        if (nextZoom === previousZoom) return;
+        listener({ zoom: nextZoom, previousZoom, userInitiated: !programmatic });
+      }
+      map.on("zoom", handleZoom);
+      map.on("zoomend", handleZoom);
+      return () => {
+        map.off("zoom", handleZoom);
+        map.off("zoomend", handleZoom);
+      };
+    },
     onSelect(listener) {
       function clicked(event: MapMouseEvent) {
         const hit = pickTopHit(event, 5);
@@ -496,6 +874,17 @@ function makeController(
       return () => {
         map.off("click", clicked);
       };
+    },
+    onBasemapError(listener) {
+      basemapErrorListeners.add(listener);
+      listener(basemapFailed);
+      return () => {
+        basemapErrorListeners.delete(listener);
+      };
+    },
+    setBasemapMode(mode) {
+      if (mode === currentBasemapMode) return;
+      applyBasemapMode(mode);
     },
     setOverlays(nextOverlays) {
       const nextOrder = nextOverlays.map(({ id }) => id);
@@ -520,6 +909,7 @@ function makeController(
           const sourceData = prepareSourceData(overlay);
           map.addSource(source, { type: "geojson", data: sourceData, tolerance: 0.35 });
 
+          const isSatellite = currentBasemapMode !== "vector";
           // Set exact initial opacity AND zero transition on addLayer to completely eliminate blue-flash flicker!
           map.addLayer(
             {
@@ -529,10 +919,7 @@ function makeController(
               filter: ["==", "$type", "Polygon"],
               paint: {
                 "fill-color": buildFillColor(overlay),
-                "fill-opacity":
-                  kind === "admin"
-                    ? adminFillOpacity(opacity)
-                    : (kind === "h3" ? 0.72 : 0.28) * opacity,
+                "fill-opacity": overlayFillOpacity(overlay, isSatellite),
                 "fill-opacity-transition": NO_TRANSITION,
               },
             },
@@ -545,9 +932,9 @@ function makeController(
               type: "line",
               filter: ["==", "$type", "Polygon"],
               paint: {
-                "line-color": "#ffffff",
+                "line-color": isSatellite ? "rgba(15, 23, 42, 0.72)" : "#ffffff",
                 "line-width": kind === "admin" ? adminCasingWidth() : 0,
-                "line-opacity": kind === "admin" ? 0.85 * opacity : 0,
+                "line-opacity": kind === "admin" ? (isSatellite ? 0.88 : 0.85) * opacity : 0,
                 "line-opacity-transition": NO_TRANSITION,
               },
             },
@@ -560,7 +947,7 @@ function makeController(
               type: "line",
               filter: ["==", "$type", "Polygon"],
               paint: {
-                "line-color": kind === "admin" ? ADMIN_EDGE_COLOR : color,
+                "line-color": kind === "admin" ? (isSatellite ? "#f8fafc" : ADMIN_EDGE_COLOR) : color,
                 "line-width": kind === "admin" ? adminEdgeWidth() : kind === "h3" ? 0.8 : 1.3,
                 "line-opacity": (kind === "admin" ? 0.92 : 0.78) * opacity,
                 "line-opacity-transition": NO_TRANSITION,
@@ -594,8 +981,8 @@ function makeController(
                 "circle-radius": ["interpolate", ["linear"], ["zoom"], 4, 3, 8, 4.5, 13, 7],
                 "circle-opacity": opacity,
                 "circle-opacity-transition": NO_TRANSITION,
-                "circle-stroke-width": 1,
-                "circle-stroke-color": "#1a2233",
+                "circle-stroke-width": currentBasemapMode !== "vector" ? 1.6 : 1,
+                "circle-stroke-color": currentBasemapMode !== "vector" ? "#ffffff" : "#1a2233",
                 "circle-stroke-opacity": opacity,
                 "circle-stroke-opacity-transition": NO_TRANSITION,
               },
@@ -621,6 +1008,14 @@ function makeController(
       source.setData(feature ? { type: "FeatureCollection", features: [feature] } : EMPTY_COLLECTION);
       raiseInteractiveLayers();
     },
+    setBufferZone(zone) {
+      const source = map.getSource<GeoJSONSource>(BUFFER_SOURCE_ID);
+      if (!source) return;
+      source.setData(
+        zone ? createBufferFeatures(zone.lng, zone.lat, zone.radiusMeters) : EMPTY_COLLECTION,
+      );
+      raiseInteractiveLayers();
+    },
     showSelection(selection) {
       popup.remove();
       pin.remove();
@@ -631,40 +1026,59 @@ function makeController(
       pin.setLngLat(selection.at).addTo(map);
     },
     focus(selection) {
-      map.easeTo({ center: selection.at, duration: 400 });
+      map.easeTo({ center: selection.at, duration: 400 }, PROGRAMMATIC_CAMERA_EVENT);
     },
     flyTo(center, zoom) {
+      const targetZoom = zoom ?? Math.max(map.getZoom(), 11);
       clearHover();
-      map.easeTo({
-        center,
-        zoom: zoom ?? Math.max(map.getZoom(), 11),
-        duration: 450,
-      });
+      map.easeTo(
+        {
+          center,
+          zoom: targetZoom,
+          duration: 450,
+        },
+        PROGRAMMATIC_CAMERA_EVENT,
+      );
+      return targetZoom;
     },
     fitBounds(bounds: LngLatBoundsTuple, options) {
       const [west, south, east, north] = bounds;
-      if (![west, south, east, north].every(Number.isFinite)) return;
+      if (![west, south, east, north].every(Number.isFinite)) return null;
       clearHover();
       if (west === east && south === north) {
-        map.easeTo({
-          center: [west, south],
-          zoom: options?.maxZoom ?? 12,
-          padding: typeof options?.padding === "object" ? options.padding : undefined,
-          duration: 450,
-        });
-        return;
+        const targetZoom = options?.maxZoom ?? 12;
+        map.easeTo(
+          {
+            center: [west, south],
+            zoom: targetZoom,
+            padding: typeof options?.padding === "object" ? options.padding : undefined,
+            duration: 450,
+          },
+          PROGRAMMATIC_CAMERA_EVENT,
+        );
+        return targetZoom;
       }
+      const fitOptions = {
+        padding: options?.padding ?? 48,
+        maxZoom: options?.maxZoom ?? 13,
+        duration: 500,
+      };
+      const targetCamera = map.cameraForBounds(
+        [
+          [west, south],
+          [east, north],
+        ],
+        fitOptions,
+      );
       map.fitBounds(
         [
           [west, south],
           [east, north],
         ],
-        {
-          padding: options?.padding ?? 48,
-          maxZoom: options?.maxZoom ?? 13,
-          duration: 500,
-        },
+        fitOptions,
+        PROGRAMMATIC_CAMERA_EVENT,
       );
+      return typeof targetCamera?.zoom === "number" ? targetCamera.zoom : null;
     },
     resize() {
       map.resize();
@@ -675,15 +1089,22 @@ function makeController(
     zoomOut: () => {
       map.zoomOut();
     },
-    resetView: () => {
+    resetView: (options) => {
       clearHover();
-      map.fitBounds(VIETNAM_BOUNDS, { padding: VIEW_PADDING, duration: 400 });
+      map.fitBounds(
+        VIETNAM_BOUNDS,
+        { padding: options?.padding ?? VIEW_PADDING, duration: options?.duration ?? 400 },
+        PROGRAMMATIC_CAMERA_EVENT,
+      );
     },
     destroy: () => {
       map.off("mousemove", handleMouseMove);
       map.off("mouseout", clearHover);
       map.off("dragstart", clearHover);
       map.off("zoomstart", clearHover);
+      map.off("error", handleMapError);
+      map.off("sourcedata", handleSourceData);
+      basemapErrorListeners.clear();
       hoverPopup.remove();
       popup.remove();
       pin.remove();

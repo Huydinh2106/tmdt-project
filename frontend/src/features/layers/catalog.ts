@@ -1,9 +1,9 @@
 export const layerColors = {
-  admin: "#62b5f4",
-  demographics: "#f3b961",
-  poi: "#ac90fa",
-  h3: "#57e1ba",
-  custom: "#f092b2",
+  admin: "#2563a8",
+  demographics: "#b56b22",
+  poi: "#b44c3a",
+  h3: "#0d7a64",
+  custom: "#7c4d6f",
 };
 
 export type LayerDefinition = {

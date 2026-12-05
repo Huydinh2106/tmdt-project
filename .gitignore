@@ -5,11 +5,22 @@
 !**/.env.example
 *.tsbuildinfo
 next-env.d.ts
+.gitnexus/
 supabase/.temp/
 supabase/.branches/
 .venv/
 python-services/.cache/
 python-services/build/
+output/
+mcp-server/dist/
+frontend/.ai-sandbox/
 *.egg-info/
 __pycache__/
 .pytest_cache/
+
+# Local reports, developer drafts, and collected data
+/docs/demographics-implementation/
+/docs/local/
+/docs/drafts/
+/drafts/
+/python-services/data/demographics-snapshot-v1/

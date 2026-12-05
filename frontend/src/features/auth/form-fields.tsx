@@ -1,9 +1,10 @@
 "use client";
 
-import { CircleAlert, Eye, EyeOff, LockKeyhole, Mail, UserRound, type LucideIcon } from "lucide-react";
-import { useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { IconLock } from "@tabler/icons-react";
+import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
+import { AlertIcon, EyeIcon, EyeOffIcon, ICON_STROKE, MailIcon, UserIcon, type AppIconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
-import { maxPasswordLength, minPasswordLength } from "./password-rules";
+import { maxPasswordLength, minPasswordLength, resendCooldownSeconds } from "./password-rules";
 
 const inputBase = "h-11 w-full rounded-lg border bg-background text-[15px] outline-none transition placeholder:text-muted-foreground/70 focus:ring-2 read-only:bg-muted/40";
 const inputTone = (invalid: boolean) => invalid
@@ -27,7 +28,7 @@ function Field({ label, error, hint, children }: {
       </label>
       {error ? (
         <p id={noteId} className="flex items-start gap-1.5 text-[13px] leading-snug text-red-600">
-          <CircleAlert size={14} className="mt-px shrink-0" aria-hidden="true" />
+          <AlertIcon size={14} className="mt-px shrink-0" />
           <span>{error}</span>
         </p>
       ) : hint ? (
@@ -38,7 +39,7 @@ function Field({ label, error, hint, children }: {
 }
 
 function IconInput({ icon: Icon, label, error, hint, ...props }: InputHTMLAttributes<HTMLInputElement> & {
-  icon: LucideIcon;
+  icon: AppIconComponent;
   label: string;
   error?: ReactNode;
   hint?: string;
@@ -47,7 +48,7 @@ function IconInput({ icon: Icon, label, error, hint, ...props }: InputHTMLAttrib
     <Field label={label} error={error} hint={hint}>
       {(describedBy, invalid) => (
         <span className="relative">
-          <Icon size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Icon size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input {...props} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn(inputBase, inputTone(invalid), "pl-10 pr-3 font-normal")} />
         </span>
       )}
@@ -59,14 +60,14 @@ type CommonProps = { defaultValue?: string; readOnly?: boolean; error?: ReactNod
 
 export function EmailField({ defaultValue, readOnly, error }: CommonProps) {
   return (
-    <IconInput icon={Mail} label="Email" key={`email-${defaultValue}`} name="email" type="email" autoComplete="email"
+    <IconInput icon={MailIcon} label="Email" key={`email-${defaultValue}`} name="email" type="email" autoComplete="email"
       defaultValue={defaultValue} maxLength={254} placeholder="ban@example.com" required readOnly={readOnly} error={error} />
   );
 }
 
 export function NameField({ defaultValue, readOnly, error }: CommonProps) {
   return (
-    <IconInput icon={UserRound} label="Họ và tên" key={`name-${defaultValue}`} name="fullName" type="text" autoComplete="name"
+    <IconInput icon={UserIcon} label="Họ và tên" key={`name-${defaultValue}`} name="fullName" type="text" autoComplete="name"
       defaultValue={defaultValue} minLength={2} maxLength={80} placeholder="Nguyễn Văn A" required readOnly={readOnly} error={error} />
   );
 }
@@ -88,7 +89,7 @@ export function PasswordField({ name = "password", label = "Mật khẩu", autoC
       <Field label={label} error={error} hint={hint}>
         {(describedBy, invalid) => (
           <span className="relative">
-            <LockKeyhole size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <IconLock size={17} stroke={ICON_STROKE} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
             <input
               name={name}
               type={visible ? "text" : "password"}
@@ -108,7 +109,7 @@ export function PasswordField({ name = "password", label = "Mật khẩu", autoC
               aria-pressed={visible}
               className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
             >
-              {visible ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
+              {visible ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
             </button>
           </span>
         )}
@@ -149,7 +150,7 @@ export function FormAlert({ message, action }: { message?: string | null; action
   if (!message) return null;
   return (
     <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-[13px] leading-snug text-red-700">
-      <CircleAlert size={15} className="mt-px shrink-0" aria-hidden="true" />
+      <AlertIcon size={15} className="mt-px shrink-0" />
       <span>{message}{action && <> {action}</>}</span>
     </p>
   );
@@ -162,3 +163,39 @@ export function FormNotice({ message }: { message?: string }) {
 
 export const submitClass = "h-11 w-full rounded-lg text-[15px] font-semibold";
 export const inlineLinkClass = "font-semibold text-primary underline-offset-2 hover:underline";
+
+function secondsLeft(sentAt: number | undefined) {
+  if (!sentAt) return 0;
+  return Math.max(0, Math.ceil((sentAt + resendCooldownSeconds * 1000 - Date.now()) / 1000));
+}
+
+/**
+ * Nút "Gửi lại" có đếm ngược: khóa cho tới khi hết thời gian chờ kể từ lần gửi gần nhất,
+ * để người dùng không bấm liên tục.
+ */
+export function ResendButton(props: { sentAt?: number; pending: boolean; label: string; className?: string }) {
+  // Đổi key theo lần gửi để bộ đếm khởi động lại từ đầu.
+  return <CountdownButton key={props.sentAt ?? 0} {...props} />;
+}
+
+function CountdownButton({ sentAt, pending, label, className }: { sentAt?: number; pending: boolean; label: string; className?: string }) {
+  const [left, setLeft] = useState(() => secondsLeft(sentAt));
+
+  useEffect(() => {
+    if (left === 0) return;
+    const timer = window.setTimeout(() => setLeft(secondsLeft(sentAt)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [left, sentAt]);
+
+  const waiting = left > 0;
+  return (
+    <button
+      type="submit"
+      disabled={pending || waiting}
+      aria-live="polite"
+      className={cn("py-1 font-semibold tabular-nums", waiting ? "cursor-not-allowed text-muted-foreground" : "text-primary underline-offset-2 hover:underline", className)}
+    >
+      {pending ? "Đang gửi…" : waiting ? `${label} sau ${left} giây` : label}
+    </button>
+  );
+}

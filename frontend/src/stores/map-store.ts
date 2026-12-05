@@ -2,6 +2,8 @@ import { create } from "zustand";
 import { defaultLayerOrder } from "@/features/layers/catalog";
 import type {
   LngLatBoundsTuple,
+  MapBasemapMode,
+  MapBufferOverlay,
   MapChoroplethScale,
   MapPadding,
   MapSelection,
@@ -25,6 +27,10 @@ type MapState = {
   viewport: MapViewport | null;
   selection: MapSelection | null;
   selectedAdminUnit: SelectedAdminUnit | null;
+  provinceDrilldownActive: boolean;
+  bufferZone: MapBufferOverlay | null;
+  aiPendingPrompt: string | null;
+  aiPanelWidth: number | null;
   referenceDate: string;
   adminLevelFilter: "auto" | AdminLevel;
   leftTab: LeftWorkspaceTab;
@@ -32,12 +38,17 @@ type MapState = {
   focusCommand: MapFocusCommand | null;
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
+  basemapMode: MapBasemapMode;
   setLayerSetting: (slug: string, change: Partial<LayerSetting>) => void;
   moveLayer: (slug: string, target: string, currentOrder: string[]) => void;
   setLayerChoropleth: (slug: string, scale: MapChoroplethScale | undefined) => void;
   setViewport: (viewport: MapViewport | null) => void;
   setSelection: (selection: MapSelection | null) => void;
   setSelectedAdminUnit: (unit: SelectedAdminUnit | null) => void;
+  setProvinceDrilldownActive: (active: boolean) => void;
+  setBufferZone: (zone: MapBufferOverlay | null) => void;
+  setAiPendingPrompt: (prompt: string | null) => void;
+  setAiPanelWidth: (width: number | null) => void;
   setReferenceDate: (date: string) => void;
   setAdminLevelFilter: (level: "auto" | AdminLevel) => void;
   setLeftTab: (tab: LeftWorkspaceTab) => void;
@@ -46,6 +57,7 @@ type MapState = {
   setRightPanelOpen: (open: boolean) => void;
   toggleLeftPanel: () => void;
   toggleRightPanel: () => void;
+  setBasemapMode: (mode: MapBasemapMode) => void;
   focusPoint: (at: [number, number], zoom?: number) => void;
   focusBounds: (bounds: LngLatBoundsTuple, options?: { padding?: MapPadding; maxZoom?: number }) => void;
   resetSessionState: () => void;
@@ -70,20 +82,33 @@ export const useMapStore = create<MapState>((set) => ({
   viewport: null,
   selection: null,
   selectedAdminUnit: null,
+  provinceDrilldownActive: false,
+  bufferZone: null,
+  aiPendingPrompt: null,
+  aiPanelWidth: null,
   referenceDate: todayIsoDate(),
   adminLevelFilter: "auto",
-  leftTab: "layers",
+  leftTab: "admin",
   activeTab: "overview",
   focusCommand: null,
   leftPanelOpen: true,
   rightPanelOpen: true,
+  basemapMode: "vector",
   setLayerSetting: (slug, change) =>
-    set((state) => ({
-      layerSettings: {
-        ...state.layerSettings,
-        [slug]: { ...(state.layerSettings[slug] ?? defaultLayerSetting(slug)), ...change },
-      },
-    })),
+    set((state) => {
+      const defaults = defaultLayerSetting(slug);
+      const prev = state.layerSettings[slug] ?? defaults;
+      const next = { ...prev, ...change };
+      if (change.visible === true && next.opacity <= 0) {
+        next.opacity = defaults.opacity;
+      }
+      return {
+        layerSettings: {
+          ...state.layerSettings,
+          [slug]: next,
+        },
+      };
+    }),
   moveLayer: (slug, target, currentOrder) => {
     if (slug === target) return;
     const nextOrder = currentOrder.filter((id) => id !== slug);
@@ -96,7 +121,19 @@ export const useMapStore = create<MapState>((set) => ({
     })),
   setViewport: (viewport) => set({ viewport }),
   setSelection: (selection) => set({ selection }),
-  setSelectedAdminUnit: (selectedAdminUnit) => set({ selectedAdminUnit }),
+  setSelectedAdminUnit: (selectedAdminUnit) =>
+    set((state) => ({
+      selectedAdminUnit,
+      provinceDrilldownActive: !selectedAdminUnit
+        ? false
+        : selectedAdminUnit.id !== state.selectedAdminUnit?.id
+          ? true
+          : state.provinceDrilldownActive,
+    })),
+  setProvinceDrilldownActive: (provinceDrilldownActive) => set({ provinceDrilldownActive }),
+  setBufferZone: (bufferZone) => set({ bufferZone }),
+  setAiPendingPrompt: (aiPendingPrompt) => set({ aiPendingPrompt }),
+  setAiPanelWidth: (aiPanelWidth) => set({ aiPanelWidth }),
   setReferenceDate: (referenceDate) => set({ referenceDate: referenceDate || todayIsoDate() }),
   setAdminLevelFilter: (adminLevelFilter) => set({ adminLevelFilter }),
   setLeftTab: (leftTab) => set({ leftTab }),
@@ -105,6 +142,7 @@ export const useMapStore = create<MapState>((set) => ({
   setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
   toggleLeftPanel: () => set((state) => ({ leftPanelOpen: !state.leftPanelOpen })),
   toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
+  setBasemapMode: (basemapMode) => set({ basemapMode }),
   focusPoint: (at, zoom) => {
     focusNonce += 1;
     set({ focusCommand: { type: "point", at, zoom, nonce: focusNonce } });
@@ -128,9 +166,13 @@ export const useMapStore = create<MapState>((set) => ({
       layerChoropleths: {},
       selection: null,
       selectedAdminUnit: null,
+      provinceDrilldownActive: false,
+      bufferZone: null,
+      aiPendingPrompt: null,
+      aiPanelWidth: null,
       referenceDate: todayIsoDate(),
       adminLevelFilter: "auto",
-      leftTab: "layers",
+      leftTab: "admin",
       activeTab: "overview",
       focusCommand: null,
     }),

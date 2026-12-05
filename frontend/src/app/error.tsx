@@ -1,6 +1,6 @@
 "use client";
 
-import { RefreshCw, TriangleAlert } from "lucide-react";
+import { AlertIcon, RefreshIcon } from "@/components/icons";
 
 export default function AppError({ reset }: { reset: () => void }) {
   return (
@@ -12,8 +12,8 @@ export default function AppError({ reset }: { reset: () => void }) {
       }}
     >
       <section className="grid w-full max-w-sm justify-items-center gap-4 rounded-[1.75rem] border border-white/90 bg-white/90 p-8 shadow-[inset_0_1.5px_0_rgba(255,255,255,0.98),0_20px_42px_-16px_rgba(13,39,62,0.2),0_0_0_1px_rgba(15,44,68,0.08)] backdrop-blur-2xl">
-        <span className="grid size-12 place-items-center rounded-full border border-[#f2cbc2] bg-[#fdf1ee] text-[#bc391c] shadow-[inset_0_1px_0_#ffffff]">
-          <TriangleAlert size={22} aria-hidden="true" />
+        <span className="grid size-11 place-items-center rounded-full border border-[#e7cfc9] bg-[#faf4f2] text-[#a33720]">
+          <AlertIcon size={20} />
         </span>
         <div className="space-y-1.5">
           <h1 className="text-lg font-bold tracking-tight">Không thể tải trang</h1>
@@ -26,7 +26,7 @@ export default function AppError({ reset }: { reset: () => void }) {
           onClick={reset}
           className="mt-1 inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-full border border-white/35 bg-gradient-to-br from-[#12ab88] via-[#08876a] to-[#066d56] px-6 text-sm font-bold text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_20px_-6px_rgba(8,135,106,0.42)] transition hover:brightness-105 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#08876a]"
         >
-          <RefreshCw size={15} aria-hidden="true" />
+          <RefreshIcon size={16} />
           Thử lại
         </button>
       </section>

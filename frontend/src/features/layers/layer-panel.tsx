@@ -1,27 +1,35 @@
 "use client";
 
-import {
-  ArrowDown,
-  ArrowUp,
-  Box,
-  ChevronRight,
-  FolderPlus,
-  GripVertical,
-  Hexagon,
-  Layers3,
-  Loader2,
-  MapPin,
-  PanelLeftClose,
-  Search,
-  SlidersHorizontal,
-  Users,
-} from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
+import {
+  AdminBoundaryIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  ChevronRightIcon,
+  CustomLayerIcon,
+  DemographicsIcon,
+  GripIcon,
+  H3GridIcon,
+  LayersIcon,
+  LoginIcon,
+  PanelLeftCloseIcon,
+  PoiMarkerIcon,
+  SearchIcon,
+  SlidersIcon,
+  SpinnerIcon,
+} from "@/components/icons";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import { layerColors, type LayerDefinition } from "./catalog";
 import { searchText } from "./geojson";
 
-export const layerIcons = { admin: Box, demographics: Users, poi: MapPin, h3: Hexagon, custom: Layers3 };
+export const layerIcons = {
+  admin: AdminBoundaryIcon,
+  demographics: DemographicsIcon,
+  poi: PoiMarkerIcon,
+  h3: H3GridIcon,
+  custom: CustomLayerIcon,
+};
 
 export type LayerStatus =
   | { state: "guest" | "unconfigured" | "hidden" | "pending" }
@@ -35,6 +43,7 @@ export function LayerPanel({
   pending,
   error,
   retry,
+  authenticated = true,
   onOpenCustomLayers,
   onCollapse,
   hideHeading = false,
@@ -44,6 +53,7 @@ export function LayerPanel({
   pending: boolean;
   error: boolean;
   retry: () => void;
+  authenticated?: boolean;
   onOpenCustomLayers: () => void;
   onCollapse?: () => void;
   hideHeading?: boolean;
@@ -56,7 +66,9 @@ export function LayerPanel({
   const setSetting = useMapStore((state) => state.setLayerSetting);
   const moveLayer = useMapStore((state) => state.moveLayer);
 
-  const visibleCount = layers.filter(({ slug }) => (settings[slug] ?? defaultLayerSetting(slug)).visible).length;
+  const visibleCount = authenticated
+    ? layers.filter(({ slug }) => (settings[slug] ?? defaultLayerSetting(slug)).visible).length
+    : 0;
   const order = layers.map(({ slug }) => slug);
   const filteredLayers = useMemo(() => {
     const normalized = searchText(query.trim());
@@ -73,20 +85,29 @@ export function LayerPanel({
     <section aria-labelledby={hideHeading ? undefined : "layers-heading"} className="gis-layer-section">
       {!hideHeading && (
         <div className="gis-section-heading">
-          <Layers3 size={16} aria-hidden="true" />
+          <LayersIcon size={16} />
           <h2 id="layers-heading">Lớp bản đồ</h2>
-          <span className="gis-counter" aria-label={`${visibleCount} trên ${layers.length} lớp đang bật`}>
-            {visibleCount}/{layers.length}
-          </span>
-          <button
-            type="button"
-            className="gis-icon gis-layer-add"
-            title="Quản lý lớp cá nhân"
-            aria-label="Quản lý lớp cá nhân"
-            onClick={onOpenCustomLayers}
+          <span
+            className="gis-counter"
+            aria-label={
+              authenticated
+                ? `${visibleCount} trên ${layers.length} lớp đang bật`
+                : `${layers.length} lớp dữ liệu`
+            }
           >
-            <FolderPlus size={15} aria-hidden="true" />
-          </button>
+            {authenticated ? `${visibleCount}/${layers.length}` : `${layers.length} lớp`}
+          </span>
+          {authenticated && (
+            <button
+              type="button"
+              className="gis-icon gis-layer-add"
+              title="Quản lý lớp cá nhân"
+              aria-label="Quản lý lớp cá nhân"
+              onClick={onOpenCustomLayers}
+            >
+              <CustomLayerIcon size={16} />
+            </button>
+          )}
           {onCollapse && (
             <button
               type="button"
@@ -95,28 +116,30 @@ export function LayerPanel({
               aria-label="Thu gọn danh mục lớp"
               onClick={onCollapse}
             >
-              <PanelLeftClose size={15} aria-hidden="true" />
+              <PanelLeftCloseIcon size={16} />
             </button>
           )}
         </div>
       )}
 
-      <label className="gis-layer-search" data-flush={hideHeading}>
-        <span className="sr-only">Tìm lớp bản đồ</span>
-        <span className="gis-field">
-          <Search size={14} aria-hidden="true" />
-          <input
-            type="search"
-            name="layer-search"
-            autoComplete="off"
-            placeholder="Lọc lớp dữ liệu…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </span>
-      </label>
+      {authenticated && (
+        <label className="gis-layer-search" data-flush={hideHeading}>
+          <span className="sr-only">Tìm lớp bản đồ</span>
+          <span className="gis-field">
+            <SearchIcon size={14} />
+            <input
+              type="search"
+              name="layer-search"
+              autoComplete="off"
+              placeholder="Lọc lớp dữ liệu…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </span>
+        </label>
+      )}
 
-      <div className="gis-layer-list">
+      <div className="gis-layer-list" data-guest={!authenticated}>
         {pending && (
           <div role="status" aria-label="Đang tải danh mục lớp" className="gis-skeleton-stack">
             <div className="gis-skeleton gis-skeleton-layer" />
@@ -143,6 +166,28 @@ export function LayerPanel({
             const Icon = layerIcons[kind];
             const setting = settings[slug] ?? defaultLayerSetting(slug);
             const status = statuses.get(slug);
+
+            if (!authenticated) {
+              return (
+                <li key={slug} className="gis-layer gis-layer-readonly" data-visible="false">
+                  <div className="gis-layer-row">
+                    <span className="gis-layer-icon">
+                      <Icon size={16} />
+                      <i
+                        className="gis-layer-swatch"
+                        style={{ backgroundColor: layerColors[kind] }}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <div className="gis-layer-name">
+                      <span className="gis-layer-title">{name}</span>
+                      <span className="gis-layer-desc-inline">{description || "Lớp dữ liệu địa lý"}</span>
+                    </div>
+                  </div>
+                </li>
+              );
+            }
+
             const expanded = settingsOpen === slug;
             const fullIndex = order.indexOf(slug);
             const earlier = order[fullIndex - 1];
@@ -192,11 +237,12 @@ export function LayerPanel({
                       setDragTarget(null);
                     }}
                   >
-                    <GripVertical size={14} aria-hidden="true" />
+                    <GripIcon size={14} />
                   </button>
 
-                  <span className="gis-layer-icon" style={{ color: layerColors[kind] }}>
-                    <Icon size={15} aria-hidden="true" />
+                  <span className="gis-layer-icon">
+                    <Icon size={16} />
+                    <i className="gis-layer-swatch" style={{ backgroundColor: layerColors[kind] }} aria-hidden="true" />
                   </span>
 
                   <button
@@ -209,14 +255,14 @@ export function LayerPanel({
                   >
                     <span className="gis-layer-title-line">
                       <span className="gis-layer-title">{name}</span>
-                      <ChevronRight size={12} className="gis-layer-caret" aria-hidden="true" />
+                      <ChevronRightIcon size={14} className="gis-layer-caret" />
                     </span>
 
                     {setting.visible && status && status.state !== "hidden" && (
                       <span className="gis-layer-meta">
                         {status.state === "pending" ? (
                           <span className="gis-layer-pill" data-tone="muted">
-                            <Loader2 size={10} className="gis-spin" aria-hidden="true" /> Đang tải
+                            <SpinnerIcon size={12} className="gis-spin" /> Đang tải
                           </span>
                         ) : status.state === "ready" ? (
                           <span className="gis-layer-pill" data-tone="ready">
@@ -272,17 +318,17 @@ export function LayerPanel({
                   <div className="gis-layer-controls-bar">
                     <label className="gis-opacity">
                       <span>
-                        <SlidersHorizontal size={12} aria-hidden="true" /> Độ mờ hiển thị
+                        <SlidersIcon size={14} /> Độ mờ hiển thị
                         <b>{Math.round(setting.opacity * 100)}%</b>
                       </span>
                       <input
                         type="range"
                         name={`opacity-${slug}`}
                         aria-label={`Độ mờ lớp ${name}`}
-                        min="0"
+                        min="10"
                         max="100"
                         step="5"
-                        value={Math.round(setting.opacity * 100)}
+                        value={Math.max(10, Math.round(setting.opacity * 100))}
                         onChange={(event) => setSetting(slug, { opacity: Number(event.target.value) / 100 })}
                       />
                     </label>
@@ -295,7 +341,7 @@ export function LayerPanel({
                         disabled={!earlier}
                         onClick={() => moveLayer(slug, earlier, order)}
                       >
-                        <ArrowUp size={14} aria-hidden="true" />
+                        <ArrowUpIcon size={14} />
                       </button>
                       <button
                         type="button"
@@ -305,7 +351,7 @@ export function LayerPanel({
                         disabled={!later}
                         onClick={() => moveLayer(slug, later, order)}
                       >
-                        <ArrowDown size={14} aria-hidden="true" />
+                        <ArrowDownIcon size={14} />
                       </button>
                     </div>
                   </div>
@@ -314,6 +360,15 @@ export function LayerPanel({
             );
           })}
         </ol>
+
+        {!authenticated && (
+          <div className="gis-layer-guest-foot">
+            <span>Đăng nhập để bật/tắt, chỉnh độ mờ và xếp thứ tự các lớp dữ liệu.</span>
+            <Link href="/login" className="gis-inline-chip">
+              <LoginIcon size={13} /> Đăng nhập
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   );
