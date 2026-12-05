@@ -2,22 +2,33 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
-import { EyeIcon, FilterIcon, PoiMarkerIcon, ResetIcon, SearchIcon } from "@/components/icons";
+import { useEffect, useState } from "react";
+import { EyeIcon, EyeOffIcon, LoginIcon, PoiMarkerIcon, ResetIcon, SearchIcon } from "@/components/icons";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
-import { useMapStore } from "@/stores/map-store";
+import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import { listPoiCategories } from "./repository";
 
 export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: FeaturePanelProps) {
   const poiFilter = useFilterStore((state) => state.poi);
   const setPoiFilter = useFilterStore((state) => state.setPoiFilter);
   const resetPoiFilter = useFilterStore((state) => state.resetPoiFilter);
+  const poiLayerVisible = useMapStore((state) => (state.layerSettings.poi ?? defaultLayerSetting("poi")).visible);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
 
-  const [queryDraft, setQueryDraft] = useState(poiFilter.query);
-  const [categoryDraft, setCategoryDraft] = useState(poiFilter.category);
+  const [queryDraft, setQueryDraft] = useState<string | null>(null);
+  const queryValue = queryDraft ?? poiFilter.query;
   const canQuery = Boolean(userId && configured);
+
+  useEffect(() => {
+    if (queryDraft === null) return;
+    const trimmed = queryDraft.trim();
+    const timer = window.setTimeout(() => {
+      setPoiFilter({ query: trimmed });
+      if (trimmed) setLayerSetting("poi", { visible: true });
+    }, 240);
+    return () => window.clearTimeout(timer);
+  }, [queryDraft, setLayerSetting, setPoiFilter]);
 
   const categoriesQuery = useQuery({
     queryKey: ["poi-categories", userId],
@@ -33,6 +44,7 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
       : viewport
         ? `Phạm vi: Khung nhìn bản đồ (zoom ${viewport.zoom.toFixed(1)})`
         : "Phạm vi: Khung nhìn bản đồ";
+  const hasFilters = Boolean(queryValue.trim() || poiFilter.category || poiFilter.scope !== "auto");
 
   return (
     <div className="gis-module-content">
@@ -43,14 +55,14 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
       {!configured ? (
         <div className="gis-empty">
           <PoiMarkerIcon size={20} />
-          <p>Supabase chưa được cấu hình.</p>
+          <p>Dịch vụ dữ liệu hiện chưa kết nối.</p>
         </div>
       ) : !userId ? (
         <div className="gis-empty">
           <PoiMarkerIcon size={20} />
           <p>Đăng nhập để tìm kiếm, lọc nhóm và xem thống kê điểm quan tâm (POI).</p>
-          <Link href="/login" className="gis-primary-button gis-inline-cta">
-            Đăng nhập
+          <Link href="/login" className="gis-neutral-button gis-inline-cta">
+            <LoginIcon size={14} /> Đăng nhập
           </Link>
         </div>
       ) : (
@@ -59,32 +71,61 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
             className="gis-filter-form"
             onSubmit={(event) => {
               event.preventDefault();
+              const trimmed = queryValue.trim();
+              setQueryDraft(null);
+              setPoiFilter({ query: trimmed });
               setLayerSetting("poi", { visible: true });
-              setPoiFilter({ query: queryDraft.trim(), category: categoryDraft });
             }}
           >
-            <label>
-              <span>Tìm điểm quan tâm theo tên</span>
-              <span className="gis-field">
-                <SearchIcon size={14} />
-                <input
-                  type="search"
-                  name="poi-query"
-                  autoComplete="off"
-                  placeholder="Ví dụ: siêu thị, nhà thuốc…"
-                  value={queryDraft}
-                  onChange={(event) => setQueryDraft(event.target.value)}
-                />
-              </span>
-            </label>
+            <div className="gis-search-row">
+              <label className="gis-search-grow">
+                <span className="sr-only">Tìm điểm quan tâm theo tên</span>
+                <span className="gis-field">
+                  <SearchIcon size={14} />
+                  <input
+                    type="search"
+                    name="poi-query"
+                    autoComplete="off"
+                    placeholder="Tìm siêu thị, nhà thuốc, cửa hàng…"
+                    value={queryValue}
+                    onChange={(event) => setQueryDraft(event.target.value)}
+                    onBlur={() => {
+                      if (queryDraft !== null) {
+                        const trimmed = queryDraft.trim();
+                        setPoiFilter({ query: trimmed });
+                        setQueryDraft(null);
+                      }
+                    }}
+                  />
+                </span>
+              </label>
+              {hasFilters && (
+                <button
+                  type="button"
+                  className="gis-icon gis-neutral-button"
+                  title="Xóa bộ lọc POI"
+                  aria-label="Xóa bộ lọc POI"
+                  onClick={() => {
+                    setQueryDraft(null);
+                    resetPoiFilter();
+                  }}
+                >
+                  <ResetIcon size={14} />
+                </button>
+              )}
+            </div>
 
             <label>
               <span>Nhóm POI</span>
               <span className="gis-field">
                 <select
                   name="poi-category"
-                  value={categoryDraft}
-                  onChange={(event) => setCategoryDraft(event.target.value)}
+                  value={poiFilter.category}
+                  onChange={(event) => {
+                    const nextCategory = event.target.value;
+                    setPoiFilter({ category: nextCategory });
+                    if (nextCategory) setLayerSetting("poi", { visible: true });
+                  }}
                 >
                   <option value="">Tất cả nhóm</option>
                   {(categoriesQuery.data ?? []).map((category) => (
@@ -115,41 +156,21 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport }: Fe
               </span>
             </label>
 
-            <div className="gis-filter-actions">
-              <button type="submit" className="gis-primary-button">
-                <FilterIcon size={16} /> Áp dụng bộ lọc POI
-              </button>
-              <button
-                type="button"
-                className="gis-icon gis-neutral-button"
-                title="Xóa bộ lọc POI"
-                aria-label="Xóa bộ lọc POI"
-                onClick={() => {
-                  setQueryDraft("");
-                  setCategoryDraft("");
-                  resetPoiFilter();
-                }}
-              >
-                <ResetIcon size={16} />
-              </button>
-            </div>
+            <button
+              type="button"
+              className={poiLayerVisible ? "gis-neutral-button gis-compact-button" : "gis-primary-button"}
+              aria-pressed={poiLayerVisible}
+              onClick={() => setLayerSetting("poi", { visible: !poiLayerVisible })}
+            >
+              {poiLayerVisible ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
+              {poiLayerVisible ? "Đang hiện lớp POI (Bấm để ẩn)" : "Hiện lớp POI trên bản đồ"}
+            </button>
           </form>
 
-          <button
-            type="button"
-            className="gis-neutral-button gis-compact-button"
-            onClick={() => setLayerSetting("poi", { visible: true })}
-          >
-            <EyeIcon size={14} /> Bật lớp POI trên bản đồ
-          </button>
-
-          <div className="gis-empty">
-            <PoiMarkerIcon size={20} />
-            <p>
-              Khung tích hợp sẵn cho Người 3: bổ sung RPC thống kê nhóm POI độc lập giới hạn 250 điểm và danh sách kết
-              quả chia trang tại <code>features/poi/</code>.
-            </p>
-          </div>
+          <p className="gis-small-note">
+            Bộ lọc tự động áp dụng lên lớp điểm quan tâm. Chọn trực tiếp điểm trên bản đồ hoặc mở tab{" "}
+            <strong>Trong khung</strong> ở bảng phải để xem chi tiết từng địa điểm.
+          </p>
         </>
       )}
     </div>

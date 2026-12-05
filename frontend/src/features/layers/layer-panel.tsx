@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   AdminBoundaryIcon,
@@ -11,6 +12,7 @@ import {
   GripIcon,
   H3GridIcon,
   LayersIcon,
+  LoginIcon,
   PanelLeftCloseIcon,
   PoiMarkerIcon,
   SearchIcon,
@@ -41,6 +43,7 @@ export function LayerPanel({
   pending,
   error,
   retry,
+  authenticated = true,
   onOpenCustomLayers,
   onCollapse,
   hideHeading = false,
@@ -50,6 +53,7 @@ export function LayerPanel({
   pending: boolean;
   error: boolean;
   retry: () => void;
+  authenticated?: boolean;
   onOpenCustomLayers: () => void;
   onCollapse?: () => void;
   hideHeading?: boolean;
@@ -62,7 +66,9 @@ export function LayerPanel({
   const setSetting = useMapStore((state) => state.setLayerSetting);
   const moveLayer = useMapStore((state) => state.moveLayer);
 
-  const visibleCount = layers.filter(({ slug }) => (settings[slug] ?? defaultLayerSetting(slug)).visible).length;
+  const visibleCount = authenticated
+    ? layers.filter(({ slug }) => (settings[slug] ?? defaultLayerSetting(slug)).visible).length
+    : 0;
   const order = layers.map(({ slug }) => slug);
   const filteredLayers = useMemo(() => {
     const normalized = searchText(query.trim());
@@ -81,18 +87,27 @@ export function LayerPanel({
         <div className="gis-section-heading">
           <LayersIcon size={16} />
           <h2 id="layers-heading">Lớp bản đồ</h2>
-          <span className="gis-counter" aria-label={`${visibleCount} trên ${layers.length} lớp đang bật`}>
-            {visibleCount}/{layers.length}
-          </span>
-          <button
-            type="button"
-            className="gis-icon gis-layer-add"
-            title="Quản lý lớp cá nhân"
-            aria-label="Quản lý lớp cá nhân"
-            onClick={onOpenCustomLayers}
+          <span
+            className="gis-counter"
+            aria-label={
+              authenticated
+                ? `${visibleCount} trên ${layers.length} lớp đang bật`
+                : `${layers.length} lớp dữ liệu`
+            }
           >
-            <CustomLayerIcon size={16} />
-          </button>
+            {authenticated ? `${visibleCount}/${layers.length}` : `${layers.length} lớp`}
+          </span>
+          {authenticated && (
+            <button
+              type="button"
+              className="gis-icon gis-layer-add"
+              title="Quản lý lớp cá nhân"
+              aria-label="Quản lý lớp cá nhân"
+              onClick={onOpenCustomLayers}
+            >
+              <CustomLayerIcon size={16} />
+            </button>
+          )}
           {onCollapse && (
             <button
               type="button"
@@ -107,22 +122,24 @@ export function LayerPanel({
         </div>
       )}
 
-      <label className="gis-layer-search" data-flush={hideHeading}>
-        <span className="sr-only">Tìm lớp bản đồ</span>
-        <span className="gis-field">
-          <SearchIcon size={14} />
-          <input
-            type="search"
-            name="layer-search"
-            autoComplete="off"
-            placeholder="Lọc lớp dữ liệu…"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </span>
-      </label>
+      {authenticated && (
+        <label className="gis-layer-search" data-flush={hideHeading}>
+          <span className="sr-only">Tìm lớp bản đồ</span>
+          <span className="gis-field">
+            <SearchIcon size={14} />
+            <input
+              type="search"
+              name="layer-search"
+              autoComplete="off"
+              placeholder="Lọc lớp dữ liệu…"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </span>
+        </label>
+      )}
 
-      <div className="gis-layer-list">
+      <div className="gis-layer-list" data-guest={!authenticated}>
         {pending && (
           <div role="status" aria-label="Đang tải danh mục lớp" className="gis-skeleton-stack">
             <div className="gis-skeleton gis-skeleton-layer" />
@@ -149,6 +166,28 @@ export function LayerPanel({
             const Icon = layerIcons[kind];
             const setting = settings[slug] ?? defaultLayerSetting(slug);
             const status = statuses.get(slug);
+
+            if (!authenticated) {
+              return (
+                <li key={slug} className="gis-layer gis-layer-readonly" data-visible="false">
+                  <div className="gis-layer-row">
+                    <span className="gis-layer-icon">
+                      <Icon size={16} />
+                      <i
+                        className="gis-layer-swatch"
+                        style={{ backgroundColor: layerColors[kind] }}
+                        aria-hidden="true"
+                      />
+                    </span>
+                    <div className="gis-layer-name">
+                      <span className="gis-layer-title">{name}</span>
+                      <span className="gis-layer-desc-inline">{description || "Lớp dữ liệu địa lý"}</span>
+                    </div>
+                  </div>
+                </li>
+              );
+            }
+
             const expanded = settingsOpen === slug;
             const fullIndex = order.indexOf(slug);
             const earlier = order[fullIndex - 1];
@@ -286,10 +325,10 @@ export function LayerPanel({
                         type="range"
                         name={`opacity-${slug}`}
                         aria-label={`Độ mờ lớp ${name}`}
-                        min="0"
+                        min="10"
                         max="100"
                         step="5"
-                        value={Math.round(setting.opacity * 100)}
+                        value={Math.max(10, Math.round(setting.opacity * 100))}
                         onChange={(event) => setSetting(slug, { opacity: Number(event.target.value) / 100 })}
                       />
                     </label>
@@ -321,6 +360,15 @@ export function LayerPanel({
             );
           })}
         </ol>
+
+        {!authenticated && (
+          <div className="gis-layer-guest-foot">
+            <span>Đăng nhập để bật/tắt, chỉnh độ mờ và xếp thứ tự các lớp dữ liệu.</span>
+            <Link href="/login" className="gis-inline-chip">
+              <LoginIcon size={13} /> Đăng nhập
+            </Link>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -23,18 +23,23 @@ type GlobalSearchProps = {
 };
 
 export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminUnit }: GlobalSearchProps) {
-  const [inputValue, setInputValue] = useState("");
+  const [draftValue, setDraftValue] = useState<string | null>(null);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const [pickingId, setPickingId] = useState<string | null>(null);
+  const [pickError, setPickError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pickAbortRef = useRef<AbortController | null>(null);
 
+  const selectedAdminUnit = useMapStore((state) => state.selectedAdminUnit);
+  const adminLevelFilter = useMapStore((state) => state.adminLevelFilter);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
   const focusBounds = useMapStore((state) => state.focusBounds);
+
+  const inputValue = draftValue ?? (selectedAdminUnit?.name ?? "");
 
   useEffect(() => {
     return () => {
@@ -45,16 +50,18 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
   const authenticated = Boolean(userId && configured);
 
   useEffect(() => {
+    if (!open) return;
     const timer = window.setTimeout(() => {
-      setDebouncedQuery(inputValue.trim());
+      setDebouncedQuery((draftValue ?? "").trim());
     }, 220);
     return () => window.clearTimeout(timer);
-  }, [inputValue]);
+  }, [draftValue, open]);
 
   useEffect(() => {
     function onPointerDown(event: MouseEvent) {
       if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
         setOpen(false);
+        setDraftValue(null);
       }
     }
     function onKeyDown(event: KeyboardEvent) {
@@ -80,10 +87,24 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
     };
   }, []);
 
+  useEffect(() => {
+    if (!open) return;
+    function onDocumentKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
+        setDraftValue(null);
+        inputRef.current?.blur();
+      }
+    }
+    document.addEventListener("keydown", onDocumentKeyDown);
+    return () => document.removeEventListener("keydown", onDocumentKeyDown);
+  }, [open]);
+
   const searchQuery = useQuery({
-    queryKey: ["omnibox-admin-search", userId, debouncedQuery, referenceDate],
+    queryKey: ["omnibox-admin-search", userId, debouncedQuery, referenceDate, adminLevelFilter],
     queryFn: ({ signal }) =>
-      searchAdminUnits({ query: debouncedQuery, asOfDate: referenceDate, level: "auto", limit: 8 }, signal),
+      searchAdminUnits({ query: debouncedQuery, asOfDate: referenceDate, level: adminLevelFilter, limit: 8 }, signal),
     enabled: authenticated && open,
     staleTime: 60_000,
   });
@@ -96,6 +117,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
     const controller = new AbortController();
     pickAbortRef.current = controller;
 
+    setPickError(null);
     setPickingId(item.id);
     setLayerSetting("dia-gioi", { visible: true });
     onSelectAdminUnit({ ...item, geometry: null });
@@ -103,11 +125,11 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
       focusBounds(item.bounds, { maxZoom: adminFocusMaxZoom(item.level) });
     }
     setOpen(false);
-    setInputValue(item.name);
+    setDraftValue(null);
 
     try {
       const detail = await getAdminUnitDetail(item.id, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || useMapStore.getState().selectedAdminUnit?.id !== item.id) return;
       if (detail) {
         onSelectAdminUnit(detail);
         if (detail.bounds && !sameBounds(item.bounds, detail.bounds)) {
@@ -115,7 +137,9 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
         }
       }
     } catch {
-      // Keep the lightweight selection already applied above.
+      if (!controller.signal.aborted) {
+        setPickError("Đã chọn địa bàn nhưng chưa tải được ranh giới chi tiết.");
+      }
     } finally {
       if (pickAbortRef.current === controller) {
         pickAbortRef.current = null;
@@ -138,17 +162,22 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           aria-label="Tìm nhanh tỉnh, phường/xã hoặc mã địa bàn"
           aria-expanded={open}
           aria-controls="gis-omnibox-results"
-          placeholder="Tìm tỉnh, phường/xã, mã địa bàn…"
+          placeholder="Tìm tỉnh, xã, mã…"
           value={inputValue}
-          onFocus={() => setOpen(true)}
+          onFocus={() => {
+            setOpen(true);
+            setDraftValue((prev) => prev ?? "");
+          }}
           onChange={(event) => {
-            setInputValue(event.target.value);
+            setDraftValue(event.target.value);
             setHighlightedIndex(0);
             if (!open) setOpen(true);
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
+              event.preventDefault();
               setOpen(false);
+              setDraftValue(null);
               inputRef.current?.blur();
               return;
             }
@@ -173,8 +202,9 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
             className="gis-omnibox-clear"
             aria-label="Xóa từ khóa tìm kiếm"
             onClick={() => {
-              setInputValue("");
+              setDraftValue("");
               setDebouncedQuery("");
+              setOpen(true);
               inputRef.current?.focus();
             }}
           >
@@ -186,6 +216,20 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           </kbd>
         )}
       </div>
+
+      {pickError && !open && (
+        <div className="gis-omnibox-toast" role="alert">
+          <span>{pickError}</span>
+          <button
+            type="button"
+            className="gis-omnibox-clear"
+            aria-label="Đóng thông báo lỗi"
+            onClick={() => setPickError(null)}
+          >
+            <CloseIcon size={12} />
+          </button>
+        </div>
+      )}
 
       {open && (
         <div id="gis-omnibox-results" className="gis-omnibox-popover" role="listbox" aria-label="Kết quả tìm nhanh">

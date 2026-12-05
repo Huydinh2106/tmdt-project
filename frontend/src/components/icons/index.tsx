@@ -2,6 +2,8 @@ import type { ComponentType } from "react";
 import {
   IconAdjustmentsHorizontal,
   IconAlertTriangle,
+  IconArrowBarLeft,
+  IconArrowBarRight,
   IconArrowDown,
   IconArrowLeft,
   IconArrowRight,
@@ -10,7 +12,9 @@ import {
   IconCategory,
   IconChartBar,
   IconCheck,
+  IconChevronDown,
   IconChevronRight,
+  IconCircleDashed,
   IconCopy,
   IconDatabase,
   IconEye,
@@ -34,11 +38,14 @@ import {
   IconMaximize,
   IconMinimize,
   IconMinus,
+  IconPlayerStop,
   IconPlus,
   IconRefresh,
   IconRotate2,
   IconSearch,
+  IconSend2,
   IconShieldCheck,
+  IconSparkles,
   IconStack2,
   IconUser,
   IconWifiOff,
@@ -56,6 +63,7 @@ export {
   GoogleMarkIcon,
   H3GridIcon,
   PoiMarkerIcon,
+  WebgisAiIcon,
   type IconComponentProps,
 } from "./gis-icons";
 
@@ -87,10 +95,13 @@ export const CalendarIcon = wrapTabler(IconCalendar);
 export const CategoryIcon = wrapTabler(IconCategory);
 export const ChartBarIcon = wrapTabler(IconChartBar);
 export const CheckIcon = wrapTabler(IconCheck);
+export const ChevronDownIcon = wrapTabler(IconChevronDown);
 export const ChevronRightIcon = wrapTabler(IconChevronRight);
+export const CircleDashedIcon = wrapTabler(IconCircleDashed);
 export const CloseIcon = wrapTabler(IconX);
 export const CopyIcon = wrapTabler(IconCopy);
 export const DatabaseIcon = wrapTabler(IconDatabase);
+export const ExpandWidthIcon = wrapTabler(IconArrowBarRight);
 export const EyeIcon = wrapTabler(IconEye);
 export const EyeOffIcon = wrapTabler(IconEyeOff);
 export const FilterIcon = wrapTabler(IconFilter);
@@ -117,9 +128,13 @@ export const PlusIcon = wrapTabler(IconPlus);
 export const RefreshIcon = wrapTabler(IconRefresh);
 export const ResetIcon = wrapTabler(IconRotate2);
 export const SearchIcon = wrapTabler(IconSearch);
+export const SendIcon = wrapTabler(IconSend2);
 export const ShieldCheckIcon = wrapTabler(IconShieldCheck);
+export const ShrinkWidthIcon = wrapTabler(IconArrowBarLeft);
 export const SlidersIcon = wrapTabler(IconAdjustmentsHorizontal);
+export const SparklesIcon = wrapTabler(IconSparkles);
 export const SpinnerIcon = wrapTabler(IconLoader2);
+export const StopIcon = wrapTabler(IconPlayerStop);
 export const UserIcon = wrapTabler(IconUser);
 export const WifiOffIcon = wrapTabler(IconWifiOff);
 export const ZoomInIcon = wrapTabler(IconZoomIn);

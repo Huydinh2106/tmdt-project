@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { CheckIcon, CloseIcon, CopyIcon, FocusIcon } from "@/components/icons";
+import { CheckIcon, CloseIcon, CopyIcon, FocusIcon, WebgisAiIcon } from "@/components/icons";
 import { AdminUnitDetail } from "@/features/admin-units/admin-unit-detail";
 import { CustomLayerDetail } from "@/features/custom-layers/custom-layer-detail";
 import { DemographicsDetail } from "@/features/demographics/demographics-detail";
@@ -27,6 +27,7 @@ export function DetailDrawer(props: FeatureDetailProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   const focusPoint = useMapStore((state) => state.focusPoint);
   const focusBounds = useMapStore((state) => state.focusBounds);
+  const setAiPendingPrompt = useMapStore((state) => state.setAiPendingPrompt);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -56,6 +57,24 @@ export function DetailDrawer(props: FeatureDetailProps) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1600);
     });
+  }
+
+  function askAiAboutSelection() {
+    const name = featureName(selection.feature);
+    const lat = selection.at[1].toFixed(5);
+    const lng = selection.at[0].toFixed(5);
+    let prompt: string;
+    if (layer?.kind === "admin" || layer?.kind === "demographics") {
+      prompt = `Tóm tắt thị trường, dân số, thu nhập và cơ cấu điểm quan tâm (POI) của ${name}`;
+    } else if (layer?.kind === "poi") {
+      prompt = `Phân tích bán kính 2 km quanh ${name} (tọa độ ${lng}, ${lat})`;
+    } else if (layer?.kind === "h3") {
+      prompt = `Phân tích bán kính 2 km quanh ô H3 ${name} (tọa độ ${lng}, ${lat})`;
+    } else {
+      prompt = `Phân tích bán kính 2 km quanh vị trí ${name} (tọa độ ${lng}, ${lat})`;
+    }
+    setAiPendingPrompt(prompt);
+    props.onNavigateTab("ai");
   }
 
   const layerColor = layer ? layerColors[layer.kind] : "var(--gis-accent)";
@@ -101,9 +120,20 @@ export function DetailDrawer(props: FeatureDetailProps) {
             </button>
           </div>
 
-          <button type="button" className="gis-neutral-button gis-focus-feature" onClick={focusSelection}>
-            <FocusIcon size={14} /> Phóng tới vị trí
-          </button>
+          <div className="gis-detail-hero-actions">
+            <button type="button" className="gis-neutral-button gis-focus-feature" onClick={focusSelection}>
+              <FocusIcon size={14} /> Phóng tới vị trí
+            </button>
+            {props.userId && (
+              <button
+                type="button"
+                className="gis-neutral-button gis-ask-ai-feature"
+                onClick={askAiAboutSelection}
+              >
+                <WebgisAiIcon size={16} /> Phân tích bằng WebGIS AI
+              </button>
+            )}
+          </div>
         </div>
 
         {layer?.kind === "admin" ? (

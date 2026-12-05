@@ -1,4 +1,4 @@
-import type { SVGProps } from "react";
+import { useId, type SVGProps } from "react";
 
 export type IconComponentProps = Omit<SVGProps<SVGSVGElement>, "stroke" | "strokeWidth"> & {
   size?: number | string;
@@ -130,6 +130,101 @@ export function CustomLayerIcon({ size = 16, stroke = DEFAULT_STROKE, ...props }
       <path d="M3 13L11 17L14.2 15.4" />
       <path d="M18 14.5V20.5" />
       <path d="M15 17.5H21" />
+    </svg>
+  );
+}
+
+/**
+ * Signature brand emblem for WebGIS AI:
+ * Faceted hexagonal map-pin mark fusing deep navy & emerald spatial facets,
+ * a luminous four-pointed AI compass star, and an upper-right orbital radar dot.
+ */
+export function WebgisAiIcon({
+  size = 18,
+  tone = "brand",
+  ...props
+}: Omit<IconComponentProps, "stroke"> & { tone?: "brand" | "mono" }) {
+  const uid = useId();
+  const leftDeep = `${uid}-ld`;
+  const leftTop = `${uid}-lt`;
+  const rightDeep = `${uid}-rd`;
+  const rightTop = `${uid}-rt`;
+
+  if (tone === "mono") {
+    return (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        viewBox="0 0 64 64"
+        width={size}
+        height={size}
+        fill="none"
+        aria-hidden="true"
+        {...props}
+      >
+        <path
+          d="M32 4.5L11.5 16.5V40.5L15.8 43L32 59.5L48.2 43L52.5 40.5V16.5Z"
+          stroke="currentColor"
+          strokeWidth="3.8"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M32 17L35 26.5L44.8 29.5L35 32.5L32 42L29 32.5L19.2 29.5L29 26.5Z"
+          fill="currentColor"
+        />
+        <circle cx="44" cy="18.2" r="2.7" fill="currentColor" />
+      </svg>
+    );
+  }
+
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 64 64"
+      width={size}
+      height={size}
+      fill="none"
+      aria-hidden="true"
+      {...props}
+    >
+      <defs>
+        <linearGradient id={leftDeep} x1="12" y1="16" x2="32" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#132b3f" />
+          <stop offset="100%" stopColor="#0a1927" />
+        </linearGradient>
+        <linearGradient id={leftTop} x1="14" y1="12" x2="32" y2="29.5" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#1e3c54" />
+          <stop offset="100%" stopColor="#132b3e" />
+        </linearGradient>
+        <linearGradient id={rightDeep} x1="52" y1="18" x2="32" y2="60" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#0ea07d" />
+          <stop offset="100%" stopColor="#067157" />
+        </linearGradient>
+        <linearGradient id={rightTop} x1="32" y1="4" x2="53" y2="24" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#16b890" />
+          <stop offset="100%" stopColor="#0a9472" />
+        </linearGradient>
+      </defs>
+      <path d="M32 3.5L10.5 16V41L15.2 43.7L32 60.5Z" fill={`url(#${leftDeep})`} />
+      <path d="M32 3.5L10.5 16L32 29.5Z" fill={`url(#${leftTop})`} />
+      <path d="M32 3.5L53.5 16V41L48.8 43.7L32 60.5Z" fill={`url(#${rightDeep})`} />
+      <path d="M32 3.5L53.5 16L32 29.5Z" fill={`url(#${rightTop})`} />
+      <path
+        d="M32 13A16.5 16.5 0 0 1 40.74 15.51"
+        stroke="#ffffff"
+        strokeWidth="2.9"
+        strokeLinecap="butt"
+      />
+      <circle cx="44.07" cy="18.25" r="2.85" fill="#ffffff" />
+      <path
+        d="M46.57 21.75A16.5 16.5 0 0 1 48.5 29.5"
+        stroke="#ffffff"
+        strokeWidth="2.9"
+        strokeLinecap="butt"
+      />
+      <path
+        d="M32 16.5L35.1 26.4L45.5 29.5L35.1 32.6L32 42.5L28.9 32.6L18.5 29.5L28.9 26.4Z"
+        fill="#ffffff"
+      />
     </svg>
   );
 }

@@ -1,6 +1,16 @@
 # Tích hợp WeMap
 
-Adapter `features/map/providers/wemap-provider.ts` tải `wemap-gl-js@0.0.4` qua export ESM trong trình duyệt và tạo `Map` từ style vector v2 do WeMap cung cấp ở phạm vi toàn Việt Nam (`[[101.7, 7.0], [118.4, 24.0]]`). Bản đồ đợi sự kiện `load` trước khi nhận lớp GeoJSON, đồng thời quản lý lớp highlight ranh giới, thêm/cập nhật/gỡ lớp, `fitBounds`/`flyTo`, tự động `resize` và dọn WebGL khi rời trang.
+Adapter `features/map/providers/wemap-provider.ts` tải `wemap-gl-js@0.0.4` qua export ESM trong trình duyệt và tạo `Map` từ style vector v2 do WeMap cung cấp ở phạm vi toàn Việt Nam (`[[101.7, 7.0], [118.4, 24.0]]`). Bản đồ đợi sự kiện `load` trước khi nhận lớp GeoJSON, đồng thời quản lý chuyển nền vector/vệ tinh (`vector`, `hybrid`, `satellite`), lớp highlight ranh giới, thêm/cập nhật/gỡ lớp, `fitBounds`/`flyTo`, tự động `resize` và dọn WebGL khi rời trang.
+
+## Chế độ bản đồ nền & Ảnh vệ tinh Esri World Imagery
+
+Bộ chọn nền `features/map/components/basemap-switcher.tsx` được tích hợp trực tiếp vào popover **Lớp bản đồ** (`features/layers/layer-popover.tsx`), cho phép cả khách lẫn người đã đăng nhập chuyển đổi tức thời (không gọi `setStyle()`, giữ nguyên vị trí camera và các lớp đang bật) giữa 3 chế độ:
+
+- **Bản đồ (`vector`, mặc định):** Hiển thị nền vector WeMap v2 (không gửi request tải ảnh vệ tinh khi chưa chuyển).
+- **Vệ tinh + Nhãn (`hybrid`):** Tải lười (lazy-load) nguồn raster **Esri World Imagery** (`maxzoom: 18`, `tileSize: 256`, thứ tự `{z}/{y}/{x}`) nằm ngay dưới các lớp dữ liệu Supabase và giữ lớp nhãn tiếng Việt (`symbol` của WeMap, gồm Hoàng Sa và Trường Sa) ở tầng trên cùng với chữ trắng viền tối dễ đọc.
+- **Vệ tinh (`satellite`):** Hiển thị ảnh vệ tinh Esri World Imagery và ẩn nhãn nền, chỉ giữ các lớp dữ liệu phân tích người dùng đang bật phía trên.
+
+Trên chế độ vệ tinh (`hybrid` và `satellite`), lớp địa giới hành chính (`dia-gioi`) cùng trạng thái hover/highlight chỉ vẽ viền ranh giới sắc nét (không phủ màu nền lên ảnh vệ tinh) để giữ hình ảnh vệ tinh trong trẻo. Nếu trình duyệt không tải được tile ảnh vệ tinh, `MapCanvas` hiển thị thông báo nhẹ ở góc trên trái kèm nút quay về **Bản đồ**.
 
 ## Cấu hình
 
@@ -14,7 +24,7 @@ Trong phiên đã đăng nhập, chỉ các lớp đang bật (`visible && opaci
 
 ## Kiểm tra
 
-Mở dashboard, đợi các nút phóng to/thu nhỏ và kiểm tra bản đồ tải phạm vi toàn Việt Nam (style, TileJSON và vector tiles). Sau khi đăng nhập và có dữ liệu thật, bật/tắt lớp, tra cứu địa giới theo ngày tham chiếu rồi di chuyển bản đồ để kiểm tra cập nhật GeoJSON và lớp highlight.
+Mở dashboard, đợi các nút phóng to/thu nhỏ và kiểm tra bản đồ tải phạm vi toàn Việt Nam (style, TileJSON và vector tiles). Mở nút **Lớp bản đồ** ở góc trên bên phải để chuyển thử qua **Vệ tinh + Nhãn** và **Vệ tinh**, xác nhận ảnh Esri World Imagery tải sắc nét không bị lớp màu địa giới phủ mờ, nhãn địa danh Việt Nam nổi rõ ở chế độ Hybrid và không mất trạng thái lớp/camera. Sau khi đăng nhập và có dữ liệu thật, bật/tắt lớp, tra cứu địa giới theo ngày tham chiếu rồi di chuyển bản đồ để kiểm tra cập nhật GeoJSON và lớp highlight.
 
 - [WeMap SDK với npm](https://github.com/wemap-project/WeMap-Documents/blob/master/docs/web-sdk/guides/get-started/use-with-npm/index.html)
 - [Styles vector WeMap v2](https://github.com/wemap-project/WeMap-Documents/blob/master/docs/api-docs/maps/v2/vector-styles/index.html)

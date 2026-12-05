@@ -16,6 +16,8 @@ Tạo migration mới bằng `npx --yes supabase@3.4.0 migration new <ten>`. Gi�
 
 Dùng adapter WeMap và xác minh tên package cùng API từ tài liệu hoặc bản SDK cài đặt. Cấu hình token Web ở `.env.local`, dùng token có quyền phù hợp với trình duyệt. Tránh commit credentials, đưa token vào log hoặc thay WeMap bằng nhà cung cấp khác.
 
+Khi bổ sung tính năng giao diện, ưu tiên tích hợp vào điểm vào UI sẵn có (như popover Lớp bản đồ) thay vì thêm nút nổi dư thừa. Viết nhãn giao diện ngắn gọn như sản phẩm hoàn chỉnh cho người dùng cuối; không đưa tên thư viện/nhà cung cấp, ghi chú kỹ thuật cho lập trình viên hay nhãn kiểu bản demo vào UI (giữ nguồn và bản quyền ở thanh attribution bản đồ và `docs/`). Trên nền bản đồ vệ tinh, không phủ lớp tô màu bán trong suốt cho ranh giới hành chính, hover hay highlight mà chỉ hiển thị đường viền tương phản rõ nét (vẫn giữ hit-test tương tác).
+
 Lưu geometry EPSG:4326, GeoJSON theo thứ tự kinh độ rồi vĩ độ. Ghi rõ thời kỳ, nguồn và giấy phép dữ liệu. Không nhập số liệu suy đoán hoặc dữ liệu kiểm thử vào kho dữ liệu dùng chung. Các thuật toán GIS chuyên sâu nằm trong SQL hoặc Python theo khối lượng và cách sử dụng.
 
 Theo [quy trình phát triển](docs/DEVELOPMENT_GUIDE.md) để kết nối và đồng bộ Supabase Cloud. Thay đổi trong phạm vi yêu cầu, giữ lockfile cùng thay đổi dependency và xác minh đường đi thực tế từ UI tới dịch vụ.
