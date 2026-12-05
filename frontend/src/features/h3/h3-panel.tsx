@@ -36,12 +36,8 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
   const options = optionsQuery.data ?? [];
   const periods = Array.from(new Set(options.map((item) => item.periodStart)));
   const resolutions = Array.from(new Set(options.map((item) => item.resolution))).sort((a, b) => a - b);
-  const zoomReady = Boolean(viewport && viewport.zoom >= H3_MIN_ZOOM);
-
-  function zoomToH3() {
-    setLayerSetting("h3", { visible: true });
-    focusPoint(viewport?.center ?? [106.7, 10.78], 8.5);
-  }
+  const maxValue = activeMetric.stops[activeMetric.stops.length - 1][0];
+  const colorStops = activeMetric.stops.map(([value, color]) => `${color} ${100 * value / maxValue}%`);
 
   return (
     <div className="gis-module-content">
@@ -64,14 +60,14 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
         </div>
       ) : (
         <>
-          {!zoomReady && (
+          {h3LayerVisible && viewport && viewport.zoom < H3_MIN_ZOOM && (
             <div className="gis-empty" role="status">
               <ZoomInIcon size={20} />
               <p>
-                Mức zoom hiện tại ({viewport?.zoom.toFixed(1) ?? "—"}) thấp hơn {H3_MIN_ZOOM}. Phóng to bản đồ để tải
+                Mức zoom hiện tại thấp hơn {H3_MIN_ZOOM}. Phóng to bản đồ để tải
                 các ô lưới H3.
               </p>
-              <button type="button" className="gis-neutral-button gis-inline-cta" onClick={zoomToH3}>
+              <button type="button" className="gis-neutral-button gis-inline-cta" onClick={() => focusPoint(viewport.center, H3_MIN_ZOOM)}>
                 <ZoomInIcon size={14} /> Phóng tới zoom 8
               </button>
             </div>
@@ -132,6 +128,10 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
               </label>
             </div>
 
+            <p className="gis-small-note">
+              Phóng to để nhìn gần hơn. Chọn độ phân giải H3 cao hơn để xem các ô nhỏ hơn.
+            </p>
+
             <div className="gis-h3-scale" aria-label={`Thang màu ${activeMetric.label}`}>
               <div className="gis-h3-scale-head">
                 <b>
@@ -142,16 +142,22 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
                 aria-hidden="true"
                 className="gis-h3-scale-bar"
                 style={{
-                  background: `linear-gradient(90deg, ${activeMetric.stops.map(([, color]) => color).join(", ")})`,
+                  background: `linear-gradient(90deg, ${colorStops.join(", ")})`,
                 }}
               />
-              <div className="gis-h3-scale-ticks">
+              <div className="gis-h3-scale-ticks" style={{ position: "relative", height: "1.2em" }}>
                 {activeMetric.stops.map(([val], index) => (
-                  <span key={val}>
+                  <span key={val} style={index === activeMetric.stops.length - 1
+                    ? { position: "absolute", right: 0 }
+                    : { position: "absolute", left: `${100 * val / maxValue}%`, transform: index ? "translateX(-50%)" : undefined }}>
                     {index === activeMetric.stops.length - 1 ? `${val}+` : val}
                   </span>
                 ))}
               </div>
+              <p className="gis-small-note">
+                Mỗi ô đếm toàn bộ điểm quan tâm (POI) mà nguồn ghi nhận trong kỳ đã chọn.
+                Màu đậm dần giữa các mốc và giữ màu đậm nhất từ {maxValue} POI trở lên.
+              </p>
               <div className="gis-legend-zero-key">
                 <span>
                   <i style={{ backgroundColor: activeMetric.stops[0]?.[1] }} aria-hidden="true" />0 {activeMetric.unit}

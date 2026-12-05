@@ -18,7 +18,7 @@ export const H3_NO_DATA_COLOR = "#cbd5e1";
 export const defaultH3Metrics: H3MetricDefinition[] = [
   {
     key: "poiCount",
-    label: "Số POI theo ô",
+    label: "Số điểm quan tâm trong mỗi ô",
     unit: "POI",
     stops: [
       [0, "#d8f3eb"],
