@@ -1,10 +1,15 @@
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
+import demoFixture from "./fixtures/demo-series.json";
 import type { DemographicRecord } from "./types";
 
 export async function listDemographicsForUnit(
   adminUnitId: string,
   signal: AbortSignal,
 ): Promise<DemographicRecord[]> {
+  if (process.env.NEXT_PUBLIC_DEMOGRAPHICS_FIXTURE === "true") {
+    return demoFixture.records.filter((record) => record.adminUnitId === adminUnitId);
+  }
+
   const { data, error } = await getSupabaseBrowser()
     .from("demographics_timeseries")
     .select("id, admin_unit_id, period_start, period_end, source, population, households, income_per_capita_monthly_vnd")
