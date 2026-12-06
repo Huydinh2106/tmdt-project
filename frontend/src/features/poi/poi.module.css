@@ -1,0 +1,117 @@
+/* POI module only: bars and small layout pieces not covered by the shared gis-* classes. */
+
+.barList {
+  display: grid;
+  gap: 0.42rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barButton {
+  width: 100%;
+  display: grid;
+  gap: 0.22rem;
+  padding: 0.2rem 0.24rem;
+  border-radius: var(--gis-radius-sm);
+  text-align: left;
+  background: transparent;
+  transition: background 140ms ease;
+}
+
+.barButton:hover,
+.barButton[aria-pressed="true"] {
+  background: var(--gis-surface-well);
+}
+
+.barLabel {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.6875rem;
+  color: var(--gis-text);
+}
+
+.barLabel span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barLabel b {
+  flex: none;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.barLabel small {
+  color: var(--gis-muted);
+  font-weight: 500;
+}
+
+.barTrack {
+  height: 0.36rem;
+  border-radius: var(--gis-radius-pill);
+  background: var(--gis-surface-well);
+  overflow: hidden;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gis-accent);
+}
+
+.barButton[aria-pressed="true"] .barFill {
+  background: color-mix(in srgb, var(--gis-accent) 75%, #000);
+}
+
+.rankRow {
+  display: grid;
+  grid-template-columns: 1.4rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.rankIndex {
+  font-size: 0.6875rem;
+  font-weight: 650;
+  color: var(--gis-muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.stack {
+  display: grid;
+  gap: 0.62rem;
+}
+
+.refreshArea {
+  display: flex;
+  justify-content: center;
+}
+
+.loadMore {
+  border: 1px solid var(--gis-border-subtle);
+  border-radius: var(--gis-radius-card);
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.emptyActions:empty {
+  display: none;
+}
+
+.nearby {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.46rem;
+}
