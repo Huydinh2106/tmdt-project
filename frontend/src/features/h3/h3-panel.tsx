@@ -2,17 +2,19 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { EyeIcon, EyeOffIcon, H3GridIcon, LoginIcon, ZoomInIcon } from "@/components/icons";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
-import { useFilterStore } from "@/stores/filter-store";
+import { useFilterStore, type H3FilterState } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import { listH3DatasetOptions } from "./repository";
+import { resolveH3Dataset } from "./dataset-selection";
 import { choroplethForH3Metric, defaultH3Metrics, H3_NO_DATA_COLOR } from "./types";
 
 const H3_MIN_ZOOM = 8;
 
 export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
+  const [replacementNotice, setReplacementNotice] = useState("");
   const h3Filter = useFilterStore((state) => state.h3);
   const setH3Filter = useFilterStore((state) => state.setH3Filter);
   const h3LayerVisible = useMapStore((state) => (state.layerSettings.h3 ?? defaultLayerSetting("h3")).visible);
@@ -33,9 +35,33 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
     setLayerChoropleth("h3", choroplethForH3Metric(activeMetric.key));
   }, [activeMetric.key, setLayerChoropleth]);
 
-  const options = optionsQuery.data ?? [];
-  const periods = Array.from(new Set(options.map((item) => item.periodStart)));
-  const resolutions = Array.from(new Set(options.map((item) => item.resolution))).sort((a, b) => a - b);
+  const options = canQuery && optionsQuery.isSuccess ? optionsQuery.data : [];
+  const { periods, resolutions, sources, selected } = resolveH3Dataset(options, h3Filter);
+  const filterApplied = Boolean(selected && selected.periodStart === h3Filter.periodStart
+    && selected.resolution === h3Filter.resolution && selected.source === h3Filter.source
+    && activeMetric.key === h3Filter.metric);
+
+  const { periodStart, resolution, source } = h3Filter;
+  if (selected && periodStart && resolution !== null && source &&
+      (periodStart !== selected.periodStart || resolution !== selected.resolution || source !== selected.source)) {
+    const notice = `Bộ dữ liệu kỳ ${periodStart}, cấp ${resolution}, nguồn ${source} không còn khả dụng. ` +
+      `Đã chuyển sang kỳ ${selected.periodStart}, cấp ${selected.resolution}, nguồn ${selected.source}.`;
+    if (notice !== replacementNotice) setReplacementNotice(notice);
+  }
+
+  useEffect(() => {
+    if (selected && !filterApplied) setH3Filter({ ...selected, metric: activeMetric.key });
+  }, [selected, filterApplied, activeMetric.key, setH3Filter]);
+
+  function changeFilter(change: Partial<H3FilterState>) {
+    if (!selected) return;
+    const preferred = { ...selected, metric: activeMetric.key, ...change };
+    const next = resolveH3Dataset(options, preferred).selected;
+    if (next) {
+      setReplacementNotice("");
+      setH3Filter({ ...next, metric: preferred.metric });
+    }
+  }
   const maxValue = activeMetric.stops[activeMetric.stops.length - 1][0];
   const colorStops = activeMetric.stops.map(([value, color]) => `${color} ${100 * value / maxValue}%`);
 
@@ -78,8 +104,9 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
               <span>Chỉ số hiển thị</span>
               <span className="gis-field">
                 <select
-                  value={h3Filter.metric}
-                  onChange={(event) => setH3Filter({ metric: event.target.value })}
+                  disabled={!selected}
+                  value={activeMetric.key}
+                  onChange={(event) => changeFilter({ metric: event.target.value })}
                 >
                   {defaultH3Metrics.map((metric) => (
                     <option key={metric.key} value={metric.key}>
@@ -95,10 +122,11 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
                 <span>Kỳ dữ liệu</span>
                 <span className="gis-field">
                   <select
-                    value={h3Filter.periodStart ?? ""}
-                    onChange={(event) => setH3Filter({ periodStart: event.target.value || null })}
+                    disabled={!selected}
+                    value={selected?.periodStart ?? ""}
+                    onChange={(event) => changeFilter({ periodStart: event.target.value })}
                   >
-                    <option value="">Mới nhất khả dụng</option>
+                    {!selected && <option value="">—</option>}
                     {periods.map((period) => (
                       <option key={period} value={period}>
                         {period}
@@ -112,12 +140,11 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
                 <span>Độ phân giải H3</span>
                 <span className="gis-field">
                   <select
-                    value={h3Filter.resolution ?? ""}
-                    onChange={(event) =>
-                      setH3Filter({ resolution: event.target.value ? Number(event.target.value) : null })
-                    }
+                    disabled={!selected}
+                    value={selected?.resolution ?? ""}
+                    onChange={(event) => changeFilter({ resolution: Number(event.target.value) })}
                   >
-                    <option value="">Mặc định</option>
+                    {!selected && <option value="">—</option>}
                     {resolutions.map((res) => (
                       <option key={res} value={res}>
                         Cấp {res}
@@ -132,12 +159,32 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
               Phóng to để nhìn gần hơn. Chọn độ phân giải H3 cao hơn để xem các ô nhỏ hơn.
             </p>
 
+            <label>
+              <span>Nguồn dữ liệu</span>
+              <span className="gis-field">
+                <select
+                  disabled={!selected}
+                  value={selected?.source ?? ""}
+                  onChange={(event) => changeFilter({ source: event.target.value })}
+                >
+                  {!selected && <option value="">—</option>}
+                  {sources.map((source) => <option key={source} value={source}>{source}</option>)}
+                </select>
+              </span>
+            </label>
+
             <div className="gis-h3-scale" aria-label={`Thang màu ${activeMetric.label}`}>
+              {selected && replacementNotice && <p className="gis-small-note" role="status">{replacementNotice}</p>}
               <div className="gis-h3-scale-head">
                 <b>
                   {activeMetric.label} ({activeMetric.unit})
                 </b>
               </div>
+              {selected && (
+                <p className="gis-small-note">
+                  Kỳ {selected.periodStart} · H3 cấp {selected.resolution} · Nguồn {selected.source}
+                </p>
+              )}
               <div
                 aria-hidden="true"
                 className="gis-h3-scale-bar"
@@ -160,11 +207,11 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
               </p>
               <div className="gis-legend-zero-key">
                 <span>
-                  <i style={{ backgroundColor: activeMetric.stops[0]?.[1] }} aria-hidden="true" />0 {activeMetric.unit}
+                  <i style={{ backgroundColor: activeMetric.stops[0]?.[1] }} aria-hidden="true" />{activeMetric.zeroLabel}
                 </span>
                 <span>
                   <i style={{ backgroundColor: H3_NO_DATA_COLOR }} aria-hidden="true" />
-                  Chưa có dữ liệu
+                  {activeMetric.missingLabel}
                 </span>
               </div>
             </div>
@@ -173,6 +220,7 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
               type="button"
               className={h3LayerVisible ? "gis-neutral-button gis-compact-button" : "gis-primary-button"}
               aria-pressed={h3LayerVisible}
+              disabled={!h3LayerVisible && !filterApplied}
               onClick={() => setLayerSetting("h3", { visible: !h3LayerVisible })}
             >
               {h3LayerVisible ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}

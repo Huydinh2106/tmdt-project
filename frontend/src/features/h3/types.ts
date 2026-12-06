@@ -10,6 +10,9 @@ export type H3MetricDefinition = {
   key: string;
   label: string;
   unit: string;
+  scopeDescription: string;
+  zeroLabel: string;
+  missingLabel: string;
   stops: [number, string][];
 };
 
@@ -20,6 +23,9 @@ export const defaultH3Metrics: H3MetricDefinition[] = [
     key: "poiCount",
     label: "Số điểm quan tâm trong mỗi ô",
     unit: "POI",
+    scopeDescription: "Số POI được tính trên toàn bộ ô theo nguồn và kỳ ghi ở đây, kể cả khi bản đồ chỉ hiển thị một phần ô.",
+    zeroLabel: "0 POI — nguồn ghi nhận 0 điểm trong ô ở kỳ này",
+    missingLabel: "Chưa có dữ liệu POI cho ô này trong kỳ đã chọn",
     stops: [
       [0, "#d8f3eb"],
       [5, "#66cbb1"],

@@ -10,6 +10,12 @@ export function H3Detail({ selection }: FeatureDetailProps) {
   const metricKey = typeof props.metricKey === "string" ? props.metricKey : "poiCount";
   const metricDef = defaultH3Metrics.find(({ key }) => key === metricKey);
   const metricValue = typeof props.metricValue === "number" && Number.isFinite(props.metricValue) ? props.metricValue : null;
+  let valueLabel = metricDef?.missingLabel ?? "Chưa có dữ liệu";
+  if (metricValue === 0 && metricDef) {
+    valueLabel = metricDef.zeroLabel;
+  } else if (metricValue !== null) {
+    valueLabel = [number.format(metricValue), metricDef?.unit].filter(Boolean).join(" ");
+  }
 
   return (
     <div className="gis-detail-domain">
@@ -22,11 +28,7 @@ export function H3Detail({ selection }: FeatureDetailProps) {
         </div>
         <div>
           <dt>{metricDef?.label ?? metricKey}</dt>
-          <dd>
-            {metricValue !== null
-              ? `${number.format(metricValue)}${metricDef?.unit ? ` ${metricDef.unit}` : ""}`
-              : "Chưa có dữ liệu"}
-          </dd>
+          <dd>{valueLabel}</dd>
         </div>
         <div>
           <dt>Độ phân giải</dt>
@@ -41,6 +43,7 @@ export function H3Detail({ selection }: FeatureDetailProps) {
           <dd>{typeof props.source === "string" ? props.source : "—"}</dd>
         </div>
       </dl>
+      {metricDef && <p className="gis-small-note">{metricDef.scopeDescription}</p>}
     </div>
   );
 }
