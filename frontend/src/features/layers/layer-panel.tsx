@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import {
   AdminBoundaryIcon,
@@ -11,9 +10,6 @@ import {
   DemographicsIcon,
   GripIcon,
   H3GridIcon,
-  LayersIcon,
-  LoginIcon,
-  PanelLeftCloseIcon,
   PoiMarkerIcon,
   SearchIcon,
   SlidersIcon,
@@ -43,20 +39,16 @@ export function LayerPanel({
   pending,
   error,
   retry,
+  configured = true,
   authenticated = true,
-  onOpenCustomLayers,
-  onCollapse,
-  hideHeading = false,
 }: {
   layers: LayerDefinition[];
   statuses: ReadonlyMap<string, LayerStatus>;
   pending: boolean;
   error: boolean;
   retry: () => void;
+  configured?: boolean;
   authenticated?: boolean;
-  onOpenCustomLayers: () => void;
-  onCollapse?: () => void;
-  hideHeading?: boolean;
 }) {
   const [query, setQuery] = useState("");
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
@@ -65,10 +57,9 @@ export function LayerPanel({
   const settings = useMapStore((state) => state.layerSettings);
   const setSetting = useMapStore((state) => state.setLayerSetting);
   const moveLayer = useMapStore((state) => state.moveLayer);
+  const poiDisplayMode = useMapStore((state) => state.poiDisplayMode);
+  const setPoiDisplayMode = useMapStore((state) => state.setPoiDisplayMode);
 
-  const visibleCount = authenticated
-    ? layers.filter(({ slug }) => (settings[slug] ?? defaultLayerSetting(slug)).visible).length
-    : 0;
   const order = layers.map(({ slug }) => slug);
   const filteredLayers = useMemo(() => {
     const normalized = searchText(query.trim());
@@ -82,48 +73,9 @@ export function LayerPanel({
   }, [layers, query]);
 
   return (
-    <section aria-labelledby={hideHeading ? undefined : "layers-heading"} className="gis-layer-section">
-      {!hideHeading && (
-        <div className="gis-section-heading">
-          <LayersIcon size={16} />
-          <h2 id="layers-heading">Lớp bản đồ</h2>
-          <span
-            className="gis-counter"
-            aria-label={
-              authenticated
-                ? `${visibleCount} trên ${layers.length} lớp đang bật`
-                : `${layers.length} lớp dữ liệu`
-            }
-          >
-            {authenticated ? `${visibleCount}/${layers.length}` : `${layers.length} lớp`}
-          </span>
-          {authenticated && (
-            <button
-              type="button"
-              className="gis-icon gis-layer-add"
-              title="Quản lý lớp cá nhân"
-              aria-label="Quản lý lớp cá nhân"
-              onClick={onOpenCustomLayers}
-            >
-              <CustomLayerIcon size={16} />
-            </button>
-          )}
-          {onCollapse && (
-            <button
-              type="button"
-              className="gis-icon gis-layer-add gis-panel-toggle"
-              title="Thu gọn danh mục lớp"
-              aria-label="Thu gọn danh mục lớp"
-              onClick={onCollapse}
-            >
-              <PanelLeftCloseIcon size={16} />
-            </button>
-          )}
-        </div>
-      )}
-
+    <section className="gis-layer-section">
       {authenticated && (
-        <label className="gis-layer-search" data-flush={hideHeading}>
+        <label className="gis-layer-search" data-flush="true">
           <span className="sr-only">Tìm lớp bản đồ</span>
           <span className="gis-field">
             <SearchIcon size={14} />
@@ -315,6 +267,27 @@ export function LayerPanel({
 
                 <div id={`layer-controls-${slug}`} hidden={!expanded} className="gis-layer-controls">
                   {description && <p className="gis-layer-desc-detail">{description}</p>}
+                  {kind === "poi" && (
+                    <div className="gis-layer-poi-mode">
+                      <span>Kiểu hiển thị trên bản đồ</span>
+                      <div className="gis-layer-poi-mode-group" role="group" aria-label="Kiểu hiển thị điểm quan tâm">
+                        <button
+                          type="button"
+                          aria-pressed={poiDisplayMode === "points"}
+                          onClick={() => setPoiDisplayMode("points")}
+                        >
+                          Điểm &amp; cụm
+                        </button>
+                        <button
+                          type="button"
+                          aria-pressed={poiDisplayMode === "heatmap"}
+                          onClick={() => setPoiDisplayMode("heatmap")}
+                        >
+                          Bản đồ nhiệt
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   <div className="gis-layer-controls-bar">
                     <label className="gis-opacity">
                       <span>
@@ -361,13 +334,10 @@ export function LayerPanel({
           })}
         </ol>
 
-        {!authenticated && (
-          <div className="gis-layer-guest-foot">
-            <span>Đăng nhập để bật/tắt, chỉnh độ mờ và xếp thứ tự các lớp dữ liệu.</span>
-            <Link href="/login" className="gis-inline-chip">
-              <LoginIcon size={13} /> Đăng nhập
-            </Link>
-          </div>
+        {configured && !authenticated && (
+          <p className="gis-layer-guest-foot">
+            Đăng nhập để bật/tắt, chỉnh độ mờ và xếp thứ tự các lớp dữ liệu.
+          </p>
         )}
       </div>
     </section>

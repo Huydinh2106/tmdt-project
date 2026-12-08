@@ -6,20 +6,27 @@ import type { WorkspaceSummary } from "./repository";
 const colors = ["#0d7a64", "#2563a8", "#b56b22", "#b44c3a", "#60738a", "#94a6b4"];
 const number = new Intl.NumberFormat("vi-VN");
 const tooltipStyle = {
-  backgroundColor: "var(--gis-panel)",
-  backdropFilter: "blur(18px)",
-  WebkitBackdropFilter: "blur(18px)",
+  backgroundColor: "var(--gis-surface-card)",
   color: "var(--gis-text)",
-  border: "1px solid var(--gis-border)",
-  borderRadius: 14,
+  border: "1px solid var(--gis-border-strong)",
+  borderRadius: 12,
   boxShadow: "var(--gis-shadow-sm)",
   fontSize: 12,
 };
 
-export function AnalyticsCharts({ summary }: { summary: WorkspaceSummary }) {
+export function AnalyticsCharts({
+  summary,
+  scopeLabel,
+}: {
+  summary: WorkspaceSummary;
+  scopeLabel?: string;
+}) {
   const categories = summary.poiCategories.slice(0, 6);
   const totalDisplayed = categories.reduce((sum, item) => sum + item.count, 0);
   const shareDenominator = summary.pois > 0 ? summary.pois : totalDisplayed;
+  const chartAriaLabel = scopeLabel
+    ? `Biểu đồ phân bố điểm quan tâm tại ${scopeLabel}`
+    : "Biểu đồ phân bố điểm quan tâm toàn hệ thống";
 
   return (
     <section className="gis-chart-card">
@@ -32,7 +39,7 @@ export function AnalyticsCharts({ summary }: { summary: WorkspaceSummary }) {
         <div className="gis-donut-layout">
           <div className="gis-donut">
             <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 105, height: 105 }}>
-              <PieChart accessibilityLayer aria-label="Biểu đồ phân bố điểm quan tâm toàn hệ thống">
+              <PieChart accessibilityLayer aria-label={chartAriaLabel}>
                 <Pie
                   data={categories}
                   dataKey="count"

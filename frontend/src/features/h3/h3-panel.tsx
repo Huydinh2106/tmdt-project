@@ -1,23 +1,47 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useEffect, useState } from "react";
-import { EyeIcon, EyeOffIcon, H3GridIcon, LoginIcon, ZoomInIcon } from "@/components/icons";
+import { EyeIcon, FocusIcon, H3GridIcon, ZoomInIcon } from "@/components/icons";
+import {
+  ContextualAiCta,
+  GuestPromptCard,
+  PanelScopeBar,
+  PanelShell,
+  PanelStatusBanner,
+} from "@/components/workspace-panel/panel-primitives";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import { useFilterStore, type H3FilterState } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
-import { listH3DatasetOptions } from "./repository";
 import { resolveH3Dataset } from "./dataset-selection";
-import { choroplethForH3Metric, defaultH3Metrics, H3_NO_DATA_COLOR } from "./types";
+import { listH3DatasetOptions } from "./repository";
+import {
+  choroplethForH3Metric,
+  defaultH3Metrics,
+  formatH3ResolutionLabel,
+  formatH3SourceLabel,
+  H3_FOCUS_ZOOM,
+  H3_MIN_ZOOM,
+  H3_NO_DATA_COLOR,
+  pickClosestH3Resolution,
+  recommendedH3ResolutionForZoom,
+} from "./types";
 
-const H3_MIN_ZOOM = 8;
+const number = new Intl.NumberFormat("vi-VN");
 
-export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
+export function H3Panel({
+  userId,
+  configured,
+  viewport,
+  selectedAdminUnit,
+  onNavigateTab,
+}: FeaturePanelProps) {
   const [replacementNotice, setReplacementNotice] = useState("");
   const h3Filter = useFilterStore((state) => state.h3);
   const setH3Filter = useFilterStore((state) => state.setH3Filter);
   const h3LayerVisible = useMapStore((state) => (state.layerSettings.h3 ?? defaultLayerSetting("h3")).visible);
+  const autoH3Resolution = useMapStore((state) => state.autoH3Resolution);
+  const h3ZoomActive = useMapStore((state) => state.h3ZoomActive);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
   const setLayerChoropleth = useMapStore((state) => state.setLayerChoropleth);
   const focusPoint = useMapStore((state) => state.focusPoint);
@@ -27,25 +51,48 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
     queryKey: ["h3-dataset-options", userId],
     queryFn: ({ signal }) => listH3DatasetOptions(signal),
     enabled: canQuery,
+    staleTime: 5 * 60 * 1000,
   });
 
   const activeMetric = defaultH3Metrics.find(({ key }) => key === h3Filter.metric) ?? defaultH3Metrics[0];
-
-  useEffect(() => {
-    setLayerChoropleth("h3", choroplethForH3Metric(activeMetric.key));
-  }, [activeMetric.key, setLayerChoropleth]);
-
   const options = canQuery && optionsQuery.isSuccess ? optionsQuery.data : [];
   const { periods, resolutions, sources, selected } = resolveH3Dataset(options, h3Filter);
-  const filterApplied = Boolean(selected && selected.periodStart === h3Filter.periodStart
-    && selected.resolution === h3Filter.resolution && selected.source === h3Filter.source
-    && activeMetric.key === h3Filter.metric);
+
+  const zoomRecommended = viewport ? autoH3Resolution : recommendedH3ResolutionForZoom(undefined);
+  const closestZoomResolution = pickClosestH3Resolution(resolutions, zoomRecommended) ?? zoomRecommended;
+  const effectiveResolution = selected?.resolution ?? h3Filter.resolution ?? closestZoomResolution;
+  const activeScale = choroplethForH3Metric(activeMetric.key, effectiveResolution, {
+    periodStart: selected?.periodStart ?? h3Filter.periodStart,
+  });
+
+  useEffect(() => {
+    setLayerChoropleth(
+      "h3",
+      choroplethForH3Metric(activeMetric.key, effectiveResolution, {
+        periodStart: selected?.periodStart ?? h3Filter.periodStart,
+      }),
+    );
+  }, [activeMetric.key, effectiveResolution, h3Filter.periodStart, selected?.periodStart, setLayerChoropleth]);
+
+  const filterApplied = Boolean(
+    selected &&
+      selected.periodStart === h3Filter.periodStart &&
+      selected.resolution === h3Filter.resolution &&
+      selected.source === h3Filter.source &&
+      activeMetric.key === h3Filter.metric,
+  );
 
   const { periodStart, resolution, source } = h3Filter;
-  if (selected && periodStart && resolution !== null && source &&
-      (periodStart !== selected.periodStart || resolution !== selected.resolution || source !== selected.source)) {
-    const notice = `Bộ dữ liệu kỳ ${periodStart}, cấp ${resolution}, nguồn ${source} không còn khả dụng. ` +
-      `Đã chuyển sang kỳ ${selected.periodStart}, cấp ${selected.resolution}, nguồn ${selected.source}.`;
+  if (
+    selected &&
+    periodStart &&
+    resolution !== null &&
+    source &&
+    (periodStart !== selected.periodStart || resolution !== selected.resolution || source !== selected.source)
+  ) {
+    const notice =
+      `Bộ dữ liệu kỳ ${periodStart}, cấp ${resolution} không còn khả dụng. ` +
+      `Đã chuyển sang kỳ ${selected.periodStart}, cấp ${selected.resolution}.`;
     if (notice !== replacementNotice) setReplacementNotice(notice);
   }
 
@@ -60,44 +107,49 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
     if (next) {
       setReplacementNotice("");
       setH3Filter({ ...next, metric: preferred.metric });
+      if (!h3LayerVisible) {
+        setLayerSetting("h3", { visible: true });
+      }
     }
   }
-  const maxValue = activeMetric.stops[activeMetric.stops.length - 1][0];
-  const colorStops = activeMetric.stops.map(([value, color]) => `${color} ${100 * value / maxValue}%`);
+
+  function showH3OnMap() {
+    setLayerSetting("h3", { visible: true });
+    if (viewport && !h3ZoomActive) {
+      focusPoint(viewport.center, H3_FOCUS_ZOOM);
+    }
+  }
+
+  const belowMinZoom = Boolean(viewport && !h3ZoomActive);
+  const resolutionFarFromZoom = Boolean(
+    selected && !belowMinZoom && Math.abs(selected.resolution - closestZoomResolution) >= 2,
+  );
+
+  const areaText = selectedAdminUnit ? `khu vực ${selectedAdminUnit.name}` : "khung nhìn bản đồ hiện tại";
+  const aiPrompt = `Phân tích mức độ tập trung thị trường theo chỉ số "${activeMetric.label}" trên lưới lục giác cấp ${effectiveResolution} tại ${areaText} và gợi ý điểm nóng tiềm năng`;
+
+  if (!configured || !userId) {
+    return (
+      <PanelShell>
+        <GuestPromptCard
+          configured={configured}
+          icon={H3GridIcon}
+          title="Lưới mật độ thị trường H3"
+          description="Đăng nhập để phân tích mật độ điểm bán và chỉ số thị trường theo ô lục giác ở nhiều cấp độ phân giải."
+        />
+      </PanelShell>
+    );
+  }
 
   return (
-    <div className="gis-module-content">
-      <div className="gis-chart-scope">
-        <H3GridIcon size={14} /> Lưới lục giác H3 (từ zoom {H3_MIN_ZOOM} trở lên)
-      </div>
-
-      {!configured ? (
-        <div className="gis-empty">
-          <H3GridIcon size={20} />
-          <p>Dịch vụ dữ liệu hiện chưa kết nối.</p>
-        </div>
-      ) : !userId ? (
-        <div className="gis-empty">
-          <H3GridIcon size={20} />
-          <p>Đăng nhập để xem lưới thị trường H3 theo kỳ và độ phân giải.</p>
-          <Link href="/login" className="gis-neutral-button gis-inline-cta">
-            <LoginIcon size={14} /> Đăng nhập
-          </Link>
-        </div>
-      ) : (
+    <PanelShell
+      stickyTop={
         <>
-          {h3LayerVisible && viewport && viewport.zoom < H3_MIN_ZOOM && (
-            <div className="gis-empty" role="status">
-              <ZoomInIcon size={20} />
-              <p>
-                Mức zoom hiện tại thấp hơn {H3_MIN_ZOOM}. Phóng to bản đồ để tải
-                các ô lưới H3.
-              </p>
-              <button type="button" className="gis-neutral-button gis-inline-cta" onClick={() => focusPoint(viewport.center, H3_MIN_ZOOM)}>
-                <ZoomInIcon size={14} /> Phóng tới zoom 8
-              </button>
-            </div>
-          )}
+          <PanelScopeBar
+            selectedAdminUnit={null}
+            usingAdminScope={false}
+            zoom={viewport?.zoom ?? null}
+          />
 
           <div className="gis-filter-form">
             <label>
@@ -116,137 +168,197 @@ export function H3Panel({ userId, configured, viewport }: FeaturePanelProps) {
                 </select>
               </span>
             </label>
-
-            <div className="gis-field-row">
-              <label>
-                <span>Kỳ dữ liệu</span>
-                <span className="gis-field">
-                  <select
-                    disabled={!selected}
-                    value={selected?.periodStart ?? ""}
-                    onChange={(event) => changeFilter({ periodStart: event.target.value })}
-                  >
-                    {!selected && <option value="">—</option>}
-                    {periods.map((period) => (
-                      <option key={period} value={period}>
-                        {period}
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              </label>
-
-              <label>
-                <span>Độ phân giải H3</span>
-                <span className="gis-field">
-                  <select
-                    disabled={!selected}
-                    value={selected?.resolution ?? ""}
-                    onChange={(event) => changeFilter({ resolution: Number(event.target.value) })}
-                  >
-                    {!selected && <option value="">—</option>}
-                    {resolutions.map((res) => (
-                      <option key={res} value={res}>
-                        Cấp {res}
-                      </option>
-                    ))}
-                  </select>
-                </span>
-              </label>
-            </div>
-
-            <p className="gis-small-note">
-              Phóng to để nhìn gần hơn. Chọn độ phân giải H3 cao hơn để xem các ô nhỏ hơn.
-            </p>
-
-            <label>
-              <span>Nguồn dữ liệu</span>
-              <span className="gis-field">
-                <select
-                  disabled={!selected}
-                  value={selected?.source ?? ""}
-                  onChange={(event) => changeFilter({ source: event.target.value })}
-                >
-                  {!selected && <option value="">—</option>}
-                  {sources.map((source) => <option key={source} value={source}>{source}</option>)}
-                </select>
-              </span>
-            </label>
-
-            <div className="gis-h3-scale" aria-label={`Thang màu ${activeMetric.label}`}>
-              {selected && replacementNotice && <p className="gis-small-note" role="status">{replacementNotice}</p>}
-              <div className="gis-h3-scale-head">
-                <b>
-                  {activeMetric.label} ({activeMetric.unit})
-                </b>
-              </div>
-              {selected && (
-                <p className="gis-small-note">
-                  Kỳ {selected.periodStart} · H3 cấp {selected.resolution} · Nguồn {selected.source}
-                </p>
-              )}
-              <div
-                aria-hidden="true"
-                className="gis-h3-scale-bar"
-                style={{
-                  background: `linear-gradient(90deg, ${colorStops.join(", ")})`,
-                }}
-              />
-              <div className="gis-h3-scale-ticks" style={{ position: "relative", height: "1.2em" }}>
-                {activeMetric.stops.map(([val], index) => (
-                  <span key={val} style={index === activeMetric.stops.length - 1
-                    ? { position: "absolute", right: 0 }
-                    : { position: "absolute", left: `${100 * val / maxValue}%`, transform: index ? "translateX(-50%)" : undefined }}>
-                    {index === activeMetric.stops.length - 1 ? `${val}+` : val}
-                  </span>
-                ))}
-              </div>
-              <p className="gis-small-note">
-                Mỗi ô đếm toàn bộ điểm quan tâm (POI) mà nguồn ghi nhận trong kỳ đã chọn.
-                Màu đậm dần giữa các mốc và giữ màu đậm nhất từ {maxValue} POI trở lên.
-              </p>
-              <div className="gis-legend-zero-key">
-                <span>
-                  <i style={{ backgroundColor: activeMetric.stops[0]?.[1] }} aria-hidden="true" />{activeMetric.zeroLabel}
-                </span>
-                <span>
-                  <i style={{ backgroundColor: H3_NO_DATA_COLOR }} aria-hidden="true" />
-                  {activeMetric.missingLabel}
-                </span>
-              </div>
-            </div>
-
+          </div>
+        </>
+      }
+    >
+      {!h3LayerVisible ? (
+        <PanelStatusBanner
+          tone="info"
+          message={`Lớp lưới lục giác đang tắt (hiển thị từ mức zoom ${H3_MIN_ZOOM}).`}
+          actions={
             <button
               type="button"
-              className={h3LayerVisible ? "gis-neutral-button gis-compact-button" : "gis-primary-button"}
-              aria-pressed={h3LayerVisible}
-              disabled={!h3LayerVisible && !filterApplied}
-              onClick={() => setLayerSetting("h3", { visible: !h3LayerVisible })}
+              className="gis-neutral-button gis-compact-button"
+              style={{ minHeight: "1.82rem", padding: "0 0.68rem", fontSize: "0.68rem" }}
+              onClick={showH3OnMap}
             >
-              {h3LayerVisible ? <EyeOffIcon size={16} /> : <EyeIcon size={16} />}
-              {h3LayerVisible ? "Đang hiện lớp H3 (Bấm để ẩn)" : "Hiện lớp lưới H3 trên bản đồ"}
+              <EyeIcon size={13} />
+              <span>Hiện lưới H3</span>
             </button>
-          </div>
+          }
+        />
+      ) : belowMinZoom && viewport ? (
+        <PanelStatusBanner
+          tone="warning"
+          message={`Mức phóng hiện tại (${viewport.zoom.toFixed(1)}) thấp hơn ngưỡng hiển thị lưới (zoom ${H3_MIN_ZOOM}).`}
+          actions={
+            <button
+              type="button"
+              className="gis-neutral-button gis-compact-button"
+              style={{ minHeight: "1.82rem", padding: "0 0.68rem", fontSize: "0.68rem" }}
+              onClick={() => focusPoint(viewport.center, H3_FOCUS_ZOOM)}
+            >
+              <ZoomInIcon size={13} />
+              <span>Phóng tới zoom {H3_FOCUS_ZOOM}</span>
+            </button>
+          }
+        />
+      ) : null}
 
-          {optionsQuery.isPending ? (
-            <p role="status" className="gis-small-note">
-              Đang kiểm tra các kỳ dữ liệu H3 khả dụng…
-            </p>
-          ) : optionsQuery.isError ? (
-            <div role="alert" className="gis-layer-alert">
-              <span>Không thể tải danh sách kỳ H3.</span>
-              <button type="button" className="gis-text-button" onClick={() => void optionsQuery.refetch()}>
-                Thử lại
-              </button>
-            </div>
-          ) : options.length === 0 ? (
-            <div className="gis-empty">
-              <H3GridIcon size={20} />
-              <p>Chưa có bộ dữ liệu lưới H3 khả dụng trong hệ thống.</p>
-            </div>
-          ) : null}
-        </>
+      {resolutionFarFromZoom && selected && (
+        <PanelStatusBanner
+          tone="warning"
+          message={`Cấp ${selected.resolution} đang khá lệch với mức phóng hiện tại.`}
+          actions={
+            <button
+              type="button"
+              className="gis-text-button"
+              onClick={() => changeFilter({ resolution: closestZoomResolution })}
+            >
+              <FocusIcon size={12} style={{ display: "inline", marginRight: 3, verticalAlign: "-2px" }} />
+              Khớp sang Cấp {closestZoomResolution}
+            </button>
+          }
+        />
       )}
-    </div>
+
+      <div className="gis-filter-form">
+        <label>
+          <span>Độ phân giải lưới (quy mô ô)</span>
+          <span className="gis-field">
+            <select
+              disabled={!selected}
+              value={selected?.resolution ?? ""}
+              onChange={(event) => changeFilter({ resolution: Number(event.target.value) })}
+            >
+              {!selected && <option value="">—</option>}
+              {resolutions.map((res) => (
+                <option key={res} value={res}>
+                  {formatH3ResolutionLabel(res)}
+                </option>
+              ))}
+            </select>
+          </span>
+        </label>
+
+        <div className="gis-field-row">
+          <label>
+            <span>Kỳ dữ liệu</span>
+            <span className="gis-field">
+              <select
+                disabled={!selected}
+                value={selected?.periodStart ?? ""}
+                onChange={(event) => changeFilter({ periodStart: event.target.value })}
+              >
+                {!selected && <option value="">—</option>}
+                {periods.map((period) => (
+                  <option key={period} value={period}>
+                    {period}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+
+          <label>
+            <span>Bộ dữ liệu</span>
+            <span className="gis-field">
+              <select
+                disabled={!selected}
+                value={selected?.source ?? ""}
+                onChange={(event) => changeFilter({ source: event.target.value })}
+              >
+                {!selected && <option value="">—</option>}
+                {sources.map((src) => (
+                  <option key={src} value={src}>
+                    {formatH3SourceLabel(src)}
+                  </option>
+                ))}
+              </select>
+            </span>
+          </label>
+        </div>
+
+        {selected && (
+          <section className="gis-chart-card" aria-label={`Thang màu ${activeMetric.label}`}>
+            <div className="gis-chart-header">
+              <h3>Thang màu Cấp {selected.resolution}</h3>
+              {typeof selected.cellCount === "number" && (
+                <span className="gis-chart-meta">{number.format(selected.cellCount)} ô có dữ liệu</span>
+              )}
+            </div>
+            <div
+              className="gis-legend-ramp"
+              aria-hidden="true"
+              style={{
+                background: `linear-gradient(90deg, ${activeScale.stops.map(([, color]) => color).join(", ")})`,
+              }}
+            />
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                gap: "0.35rem",
+                marginTop: "0.28rem",
+                fontSize: "0.6875rem",
+                color: "var(--gis-muted)",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              {activeScale.stops.map(([val], index) => (
+                <span key={val}>
+                  {index === activeScale.stops.length - 1 ? `${number.format(val)}+` : number.format(val)}
+                </span>
+              ))}
+            </div>
+            <div className="gis-legend-zero-key">
+              <span>
+                <i style={{ backgroundColor: activeScale.stops[0]?.[1] }} aria-hidden="true" />0 {activeMetric.unit}
+              </span>
+              <span>
+                <i style={{ backgroundColor: H3_NO_DATA_COLOR }} aria-hidden="true" />
+                Chưa có dữ liệu
+              </span>
+            </div>
+          </section>
+        )}
+
+        <p className="gis-small-note">
+          Cấp 7–9 phù hợp phân tích mật độ toàn thành phố và khu phố; Cấp 10–11 phù hợp soi chi tiết từng tuyến phố.
+        </p>
+
+        {selected && replacementNotice && (
+          <PanelStatusBanner tone="info" message={replacementNotice} />
+        )}
+      </div>
+
+      {optionsQuery.isPending ? (
+        <div role="status" aria-label="Đang tải cấu hình lưới H3" className="gis-skeleton-stack">
+          <div className="gis-skeleton gis-skeleton-kpi" />
+        </div>
+      ) : optionsQuery.isError ? (
+        <PanelStatusBanner
+          tone="danger"
+          message="Không thể tải danh sách kỳ dữ liệu H3."
+          actions={
+            <button type="button" className="gis-text-button" onClick={() => void optionsQuery.refetch()}>
+              Thử lại
+            </button>
+          }
+        />
+      ) : options.length === 0 ? (
+        <div className="gis-empty">
+          <H3GridIcon size={20} />
+          <p>Chưa có bộ dữ liệu lưới H3 khả dụng trong hệ thống.</p>
+        </div>
+      ) : (
+        <ContextualAiCta
+          label="Nhờ WebGIS AI phân tích mật độ lưới vùng này"
+          prompt={aiPrompt}
+          onNavigateTab={onNavigateTab}
+        />
+      )}
+    </PanelShell>
   );
 }

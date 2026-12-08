@@ -11,10 +11,11 @@ export type WorkspaceTab =
   | "demographics"
   | "poi"
   | "h3"
+  | "buffer"
   | "custom-layers"
   | "ai";
 
-export type LeftWorkspaceTab = "admin" | "poi" | "h3" | "custom-layers" | "ai";
+export type LeftWorkspaceTab = "admin" | "poi" | "h3" | "buffer" | "custom-layers" | "ai";
 
 export type SelectedAdminUnit = {
   id: string;
@@ -53,10 +54,13 @@ export type FeaturePanelProps = {
 /**
  * Shared props injected by DetailDrawer into each domain's feature detail renderer.
  */
+export const HISTORICAL_PRESET_DATE = "2024-06-01";
+
 export type FeatureDetailProps = {
   selection: MapSelection;
   layer: LayerDefinition | undefined;
   userId: string | null;
+  configured: boolean;
   selectedAdminUnit: SelectedAdminUnit | null;
   referenceDate: string;
   onSelectAdminUnit: (unit: SelectedAdminUnit | null) => void;
@@ -90,4 +94,28 @@ export function adminFocusMaxZoom(level: AdminLevel | string | null | undefined)
   if (level === "commune") return 14;
   if (level === "district") return 12;
   return 10;
+}
+
+export function formatViDate(isoDate: string | null | undefined): string {
+  if (!isoDate) return "—";
+  const trimmed = isoDate.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) return trimmed;
+  return `${match[3]}/${match[2]}/${match[1]}`;
+}
+
+export function formatAdminSourceLabel(source: string | null | undefined): string {
+  if (!source || !source.trim()) return "—";
+  const cleaned = source
+    .split(/\s*[·|]\s*/)
+    .map((segment) => segment.trim())
+    .filter(
+      (segment) =>
+        segment.length > 0 &&
+        !/vietnamese-provinces-database/i.test(segment) &&
+        !/\bMIT\b/i.test(segment) &&
+        !/^[a-z0-9_-]+(?:\s+v?\d+\.\d+(?:\.\d+)?)$/i.test(segment),
+    )
+    .join(" · ");
+  return cleaned || "Danh mục hành chính Việt Nam";
 }

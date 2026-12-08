@@ -1,0 +1,2084 @@
+/* ==================== WEBGIS AI COPILOT PANEL (MODERN SEAMLESS UI) ==================== */
+@keyframes gis-ai-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0% 50%;
+  }
+}
+
+@keyframes gis-ai-pulse-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(8, 135, 106, 0.26);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(8, 135, 106, 0.04);
+  }
+}
+
+.gis-left-panel-card[data-tab="ai"]:has(.gis-ai-panel) {
+  flex: 1 1 auto;
+  height: 100%;
+}
+.gis-left-panel-card[data-tab="ai"]:has(.gis-ai-panel) .gis-sidebar-scroll {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.gis-ai-tab-host {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.gis-ai-panel {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(
+    130% 220px at 50% -24px,
+    rgba(8, 135, 106, 0.075) 0%,
+    rgba(255, 255, 255, 0) 72%
+  );
+}
+
+/* Unified Single-Row Top Header */
+.gis-ai-topbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.32rem;
+  min-height: 2.62rem;
+  padding: 0.36rem 0.5rem 0.36rem 0.46rem;
+  border-bottom: 1px solid rgba(15, 46, 72, 0.065);
+  min-width: 0;
+}
+
+.gis-ai-brand-static {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.44rem;
+  padding: 0.2rem 0.32rem;
+}
+
+.gis-ai-brand-emblem {
+  flex: none;
+  filter: drop-shadow(0 2px 5px rgba(8, 135, 106, 0.18));
+}
+
+.gis-ai-thread-switcher {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.24rem 0.46rem 0.24rem 0.34rem;
+  border-radius: 0.72rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gis-text);
+  text-align: left;
+  transition: background 150ms var(--gis-ease-liquid), border-color 150ms ease, color 150ms ease;
+}
+.gis-ai-thread-switcher:hover {
+  background: rgba(15, 46, 72, 0.048);
+}
+.gis-ai-thread-switcher[data-open="true"] {
+  background: color-mix(in srgb, var(--gis-accent) 9%, #ffffff);
+  border-color: color-mix(in srgb, var(--gis-accent) 24%, transparent);
+  color: var(--gis-accent);
+}
+
+.gis-ai-topbar-titles {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 0.02rem;
+}
+
+.gis-ai-topbar-kicker {
+  font-size: 0.575rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  line-height: 1.1;
+  color: var(--gis-accent);
+}
+
+.gis-ai-topbar-title {
+  margin: 0;
+  font-size: 0.79rem;
+  font-weight: 680;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+  color: inherit;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gis-ai-topbar-caret {
+  flex: none;
+  color: var(--gis-muted);
+  opacity: 0.75;
+  transition: transform 170ms var(--gis-ease-liquid), color 140ms ease, opacity 140ms ease;
+}
+.gis-ai-thread-switcher:hover .gis-ai-topbar-caret {
+  opacity: 1;
+}
+.gis-ai-topbar-caret[data-open="true"] {
+  transform: rotate(180deg);
+  color: var(--gis-accent);
+  opacity: 1;
+}
+
+.gis-ai-topbar-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.14rem;
+}
+
+.gis-ai-ghost-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.78rem;
+  height: 1.78rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gis-muted);
+  transition: color 140ms ease, background 150ms var(--gis-ease-liquid), border-color 150ms ease,
+    transform 130ms var(--gis-ease-liquid);
+}
+.gis-ai-ghost-btn.gis-mobile-close {
+  display: none;
+}
+.gis-ai-ghost-btn:hover:not(:disabled) {
+  color: var(--gis-text);
+  background: rgba(15, 46, 72, 0.06);
+}
+.gis-ai-ghost-btn[data-active="true"],
+.gis-ai-ghost-btn[aria-pressed="true"] {
+  color: var(--gis-accent);
+  background: color-mix(in srgb, var(--gis-accent) 11%, #ffffff);
+  border-color: color-mix(in srgb, var(--gis-accent) 26%, transparent);
+}
+.gis-ai-ghost-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+.gis-ai-ghost-btn:disabled {
+  opacity: 0.34;
+}
+
+/* Guest & Unconfigured Empty States */
+.gis-ai-state-canvas {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.2rem 1rem;
+}
+.gis-ai-state-card {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.56rem;
+  max-width: 18.5rem;
+}
+.gis-ai-state-card h3 {
+  margin: 0.12rem 0 0;
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--gis-text);
+}
+.gis-ai-state-card p {
+  margin: 0;
+  font-size: 0.725rem;
+  line-height: 1.54;
+  color: var(--gis-muted);
+}
+.gis-ai-auth-cta {
+  margin-top: 0.28rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  height: 2.18rem;
+  padding: 0 1rem;
+  border-radius: var(--gis-radius-pill);
+  background: var(--gis-accent-gradient);
+  color: var(--gis-on-accent);
+  font-size: 0.735rem;
+  font-weight: 660;
+  border: 1px solid color-mix(in srgb, #ffffff 28%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), var(--gis-accent-glow);
+  transition: filter 150ms ease, transform 140ms var(--gis-ease-liquid);
+}
+.gis-ai-auth-cta:hover {
+  filter: brightness(1.06);
+  transform: translateY(-0.5px);
+}
+.gis-ai-auth-cta:active {
+  transform: scale(0.97);
+}
+
+/* Inline Background Stream & Sync Notices */
+.gis-ai-bg-stream-bar,
+.gis-ai-sync-banner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  margin: 0.38rem 0.62rem 0;
+  padding: 0.34rem 0.58rem;
+  border-radius: 0.68rem;
+  font-size: 0.68rem;
+  min-width: 0;
+}
+.gis-ai-bg-stream-bar {
+  background: color-mix(in srgb, var(--gis-accent) 8%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--gis-accent) 22%, transparent);
+  color: var(--gis-text);
+}
+.gis-ai-bg-stream-bar svg {
+  flex: none;
+  color: var(--gis-accent);
+}
+.gis-ai-bg-stream-bar span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gis-ai-sync-banner {
+  background: color-mix(in srgb, var(--gis-danger) 7%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--gis-danger) 22%, transparent);
+  color: var(--gis-danger);
+}
+.gis-ai-sync-banner svg {
+  flex: none;
+}
+.gis-ai-sync-banner span {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 1.35;
+}
+.gis-ai-sync-dismiss {
+  flex: none;
+  width: 1.32rem;
+  height: 1.32rem;
+  border-radius: var(--gis-radius-pill);
+  color: inherit;
+  background: transparent;
+}
+.gis-ai-sync-dismiss:hover {
+  background: color-mix(in srgb, var(--gis-danger) 12%, transparent);
+}
+
+/* Seamless In-Panel Conversation History Drawer */
+.gis-ai-history-drawer {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: gis-popover-in 150ms var(--gis-ease-liquid);
+}
+
+.gis-ai-history-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.5rem 0.68rem 0.34rem;
+}
+
+.gis-ai-back-pill,
+.gis-ai-new-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 1.78rem;
+  padding: 0 0.62rem;
+  border-radius: var(--gis-radius-pill);
+  font-size: 0.69rem;
+  font-weight: 620;
+  transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 130ms ease;
+}
+.gis-ai-back-pill {
+  border: 1px solid rgba(15, 46, 72, 0.1);
+  background: rgba(255, 255, 255, 0.72);
+  color: var(--gis-muted);
+}
+.gis-ai-back-pill:hover {
+  background: #ffffff;
+  color: var(--gis-text);
+  border-color: var(--gis-border-strong);
+}
+.gis-ai-new-pill {
+  border: 1px solid color-mix(in srgb, var(--gis-accent) 28%, transparent);
+  background: color-mix(in srgb, var(--gis-accent) 10%, #ffffff);
+  color: var(--gis-accent);
+}
+.gis-ai-new-pill:hover {
+  background: color-mix(in srgb, var(--gis-accent) 15%, #ffffff);
+  border-color: color-mix(in srgb, var(--gis-accent) 44%, transparent);
+}
+.gis-ai-back-pill:active,
+.gis-ai-new-pill:active {
+  transform: scale(0.97);
+}
+
+.gis-ai-history-search {
+  flex: none;
+  padding: 0.18rem 0.68rem 0.42rem;
+}
+.gis-ai-search-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.38rem;
+  height: 2.08rem;
+  padding: 0 0.42rem 0 0.68rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid rgba(15, 46, 72, 0.12);
+  background: rgba(255, 255, 255, 0.86);
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+.gis-ai-search-pill:focus-within {
+  background: #ffffff;
+  border-color: color-mix(in srgb, var(--gis-accent) 58%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gis-accent) 14%, transparent);
+}
+.gis-ai-search-icon {
+  flex: none;
+  color: var(--gis-muted);
+}
+.gis-ai-search-pill input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: transparent;
+  color: var(--gis-text);
+  font-size: 0.72rem;
+  outline: none;
+}
+.gis-ai-search-pill input::placeholder {
+  color: var(--gis-muted);
+}
+.gis-ai-search-pill input::-webkit-search-cancel-button {
+  display: none;
+}
+.gis-ai-search-clear {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.32rem;
+  height: 1.32rem;
+  border-radius: var(--gis-radius-pill);
+  color: var(--gis-muted);
+  transition: background 130ms ease, color 130ms ease;
+}
+.gis-ai-search-clear:hover {
+  background: var(--gis-surface-well);
+  color: var(--gis-text);
+}
+
+.gis-ai-history-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.32rem 0.66rem 0.68rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+}
+.gis-ai-history-empty {
+  margin: auto 0;
+}
+
+.gis-ai-history-group {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.gis-ai-thread-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.gis-ai-thread-card {
+  min-width: 0;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(15, 46, 72, 0.085);
+  background: rgba(255, 255, 255, 0.76);
+  transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+}
+.gis-ai-thread-card:hover {
+  border-color: color-mix(in srgb, var(--gis-accent) 32%, var(--gis-border-strong));
+  background: #ffffff;
+  box-shadow: 0 4px 12px -8px rgba(13, 39, 62, 0.12);
+}
+.gis-ai-thread-card[data-active="true"] {
+  border-color: color-mix(in srgb, var(--gis-accent) 48%, transparent);
+  background: linear-gradient(
+    155deg,
+    color-mix(in srgb, var(--gis-accent) 8%, #ffffff) 0%,
+    #ffffff 100%
+  );
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 6px 14px -10px rgba(8, 135, 106, 0.26);
+}
+
+.gis-ai-thread-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.24rem;
+  padding: 0.48rem 0.44rem 0.48rem 0.6rem;
+  min-width: 0;
+}
+.gis-ai-thread-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 0.18rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  color: var(--gis-text);
+}
+.gis-ai-thread-title-line {
+  display: flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+}
+.gis-ai-thread-title-line strong {
+  min-width: 0;
+  font-size: 0.735rem;
+  font-weight: 650;
+  line-height: 1.34;
+  color: var(--gis-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gis-ai-thread-card[data-active="true"] .gis-ai-thread-title-line strong {
+  color: var(--gis-accent);
+}
+.gis-ai-pin-mark {
+  flex: none;
+  color: var(--gis-accent);
+}
+.gis-ai-thread-preview {
+  margin: 0;
+  font-size: 0.675rem;
+  line-height: 1.4;
+  color: var(--gis-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.gis-ai-thread-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.24rem;
+  font-size: 0.625rem;
+  color: var(--gis-muted);
+  line-height: 1.25;
+}
+.gis-ai-thread-unit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+  max-width: 9.5rem;
+  padding: 0.08rem 0.36rem;
+  border-radius: var(--gis-radius-pill);
+  background: color-mix(in srgb, var(--gis-accent) 9%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--gis-accent) 18%, transparent);
+  color: var(--gis-accent);
+  font-weight: 600;
+}
+.gis-ai-thread-unit span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gis-ai-thread-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  opacity: 0.55;
+  transition: opacity 140ms ease;
+}
+.gis-ai-thread-card:hover .gis-ai-thread-actions,
+.gis-ai-thread-card:focus-within .gis-ai-thread-actions,
+.gis-ai-thread-card[data-active="true"] .gis-ai-thread-actions {
+  opacity: 1;
+}
+.gis-ai-thread-act {
+  display: grid;
+  place-items: center;
+  width: 1.46rem;
+  height: 1.46rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gis-muted);
+  transition: color 130ms ease, background 130ms ease, border-color 130ms ease;
+}
+.gis-ai-thread-act:hover {
+  color: var(--gis-accent);
+  background: var(--gis-surface-well);
+}
+.gis-ai-thread-act[data-active="true"] {
+  color: var(--gis-accent);
+}
+.gis-ai-thread-act[data-danger="true"]:hover {
+  color: var(--gis-danger);
+  background: color-mix(in srgb, var(--gis-danger) 9%, #ffffff);
+}
+
+.gis-ai-thread-rename {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.44rem 0.5rem;
+}
+.gis-ai-thread-rename input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.28rem 0.48rem;
+  border-radius: 0.55rem;
+  border: 1px solid color-mix(in srgb, var(--gis-accent) 52%, var(--gis-border-strong));
+  background: #ffffff;
+  color: var(--gis-text);
+  font-size: 0.72rem;
+  font-family: inherit;
+}
+.gis-ai-thread-rename input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--gis-accent) 18%, transparent);
+}
+.gis-ai-thread-rename-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.gis-ai-thread-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.48rem 0.58rem;
+  font-size: 0.695rem;
+  font-weight: 600;
+  color: var(--gis-text);
+}
+.gis-ai-thread-confirm-btns {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  margin-left: auto;
+}
+.gis-ai-confirm-cancel,
+.gis-ai-confirm-danger {
+  padding: 0.2rem 0.54rem;
+  border-radius: var(--gis-radius-pill);
+  font-size: 0.675rem;
+  font-weight: 650;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+.gis-ai-confirm-cancel {
+  border: 1px solid var(--gis-border-strong);
+  background: #ffffff;
+  color: var(--gis-muted);
+}
+.gis-ai-confirm-cancel:hover {
+  color: var(--gis-text);
+  background: var(--gis-surface-well);
+}
+.gis-ai-confirm-danger {
+  border: 1px solid color-mix(in srgb, var(--gis-danger) 42%, transparent);
+  background: var(--gis-danger);
+  color: #ffffff;
+}
+.gis-ai-confirm-danger:hover {
+  filter: brightness(1.06);
+}
+
+.gis-ai-history-foot {
+  flex: none;
+  border-top: 1px solid rgba(15, 46, 72, 0.065);
+}
+.gis-ai-history-foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.44rem;
+  padding: 0.42rem 0.72rem;
+}
+.gis-ai-history-foot-row small {
+  font-size: 0.645rem;
+  color: var(--gis-muted);
+}
+.gis-ai-clear-all-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  padding: 0.2rem 0.48rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--gis-muted);
+  font-size: 0.665rem;
+  font-weight: 620;
+  transition: color 130ms ease, background 130ms ease;
+}
+.gis-ai-clear-all-btn:hover {
+  color: var(--gis-danger);
+  background: color-mix(in srgb, var(--gis-danger) 8%, #ffffff);
+}
+
+/* Scrollable Conversation Canvas & Floating Scroll Button */
+.gis-ai-canvas-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.gis-ai-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.72rem 0.74rem 0.48rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.gis-ai-scroll-bottom {
+  position: absolute;
+  right: 0.85rem;
+  bottom: 0.5rem;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 1.88rem;
+  height: 1.88rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid var(--gis-border-strong);
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--gis-text);
+  box-shadow: 0 6px 16px -6px rgba(13, 39, 62, 0.22);
+  transition: transform 140ms var(--gis-ease-liquid), color 140ms ease, border-color 140ms ease;
+}
+.gis-ai-scroll-bottom:hover {
+  color: var(--gis-accent);
+  border-color: color-mix(in srgb, var(--gis-accent) 45%, var(--gis-border-strong));
+  transform: translateY(-1px);
+}
+
+.gis-ai-msg-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 0.78rem;
+  padding: 0.24rem 0;
+}
+.gis-ai-skel-user {
+  align-self: flex-end;
+  width: 66%;
+  height: 2.25rem;
+  border-radius: 1.1rem 1.1rem 0.28rem 1.1rem;
+}
+.gis-ai-skel-assistant {
+  width: 94%;
+  height: 6.2rem;
+  border-radius: 0.88rem;
+}
+
+/* Open Borderless Welcome Screen */
+.gis-ai-welcome {
+  display: grid;
+  gap: 1.05rem;
+  padding: 0.45rem 0.04rem 0.3rem;
+}
+
+.gis-ai-hero {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.58rem;
+  padding: 0.55rem 0.4rem 0.15rem;
+}
+
+.gis-ai-hero-orb {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  border-radius: 0.96rem;
+  border: 1px solid rgba(8, 135, 106, 0.18);
+  background: linear-gradient(145deg, #ffffff 0%, #eaf8f3 100%);
+  box-shadow: 0 12px 24px -10px rgba(8, 135, 106, 0.28), inset 0 1.5px 0 #ffffff;
+  color: var(--gis-accent);
+}
+.gis-ai-hero-orb[data-muted="true"] {
+  border-color: var(--gis-border-strong);
+  background: linear-gradient(145deg, #ffffff 0%, #eef3f7 100%);
+  box-shadow: 0 8px 18px -10px rgba(15, 42, 66, 0.16), inset 0 1.5px 0 #ffffff;
+  color: var(--gis-muted);
+}
+
+.gis-ai-hero-copy {
+  display: grid;
+  gap: 0.28rem;
+  max-width: 24rem;
+}
+.gis-ai-hero-copy h3 {
+  margin: 0;
+  font-size: 0.94rem;
+  font-weight: 720;
+  color: var(--gis-text);
+  letter-spacing: -0.022em;
+  line-height: 1.28;
+}
+.gis-ai-hero-copy p {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.52;
+  color: var(--gis-muted);
+}
+
+.gis-ai-eyebrow {
+  font-size: 0.65rem;
+  font-weight: 680;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--gis-muted) 88%, transparent);
+  padding-left: 0.16rem;
+}
+
+.gis-ai-starters-group {
+  display: grid;
+  gap: 0.38rem;
+}
+.gis-ai-starters {
+  display: grid;
+  gap: 0.34rem;
+}
+.gis-ai-starter-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.54rem;
+  text-align: left;
+  padding: 0.48rem 0.6rem 0.48rem 0.48rem;
+  border-radius: 0.88rem;
+  border: 1px solid rgba(15, 46, 72, 0.085);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--gis-text);
+  font-size: 0.725rem;
+  font-weight: 540;
+  line-height: 1.4;
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease,
+    transform 150ms var(--gis-ease-liquid);
+}
+.gis-ai-starter-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.68rem;
+  height: 1.68rem;
+  border-radius: 0.56rem;
+  background: color-mix(in srgb, var(--gis-accent) 10%, #ffffff);
+  color: var(--gis-accent);
+  transition: transform 150ms var(--gis-ease-liquid);
+}
+.gis-ai-starter-icon[data-tone="blue"] {
+  background: rgba(37, 99, 168, 0.1);
+  color: #2563a8;
+}
+.gis-ai-starter-icon[data-tone="amber"] {
+  background: rgba(194, 116, 34, 0.11);
+  color: #c27422;
+}
+.gis-ai-starter-icon[data-tone="coral"] {
+  background: rgba(180, 76, 58, 0.1);
+  color: #b44c3a;
+}
+.gis-ai-starter-label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.gis-ai-starter-arrow {
+  flex: none;
+  color: var(--gis-muted);
+  opacity: 0.55;
+  transition: transform 150ms var(--gis-ease-liquid), color 150ms ease, opacity 150ms ease;
+}
+.gis-ai-starter-btn:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--gis-accent) 36%, var(--gis-border-strong));
+  background: #ffffff;
+  box-shadow: 0 6px 16px -10px rgba(13, 39, 62, 0.16);
+  transform: translateY(-1px);
+}
+.gis-ai-starter-btn:hover:not(:disabled) .gis-ai-starter-icon {
+  transform: scale(1.04);
+}
+.gis-ai-starter-btn:hover:not(:disabled) .gis-ai-starter-arrow {
+  color: var(--gis-accent);
+  opacity: 1;
+  transform: translateX(2px);
+}
+.gis-ai-starter-btn:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+/* Recent Conversations on Welcome Screen */
+.gis-ai-recent-group {
+  display: grid;
+  gap: 0.34rem;
+}
+.gis-ai-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.gis-ai-view-all-btn {
+  font-size: 0.675rem;
+}
+.gis-ai-recent-list {
+  display: grid;
+  gap: 0.28rem;
+}
+.gis-ai-recent-card {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.44rem;
+  text-align: left;
+  padding: 0.44rem 0.58rem;
+  border-radius: 0.8rem;
+  border: 1px solid rgba(15, 46, 72, 0.07);
+  background: rgba(255, 255, 255, 0.58);
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms var(--gis-ease-liquid);
+}
+.gis-ai-recent-card:hover {
+  border-color: color-mix(in srgb, var(--gis-accent) 32%, var(--gis-border-strong));
+  background: #ffffff;
+}
+.gis-ai-recent-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 0.1rem;
+}
+.gis-ai-recent-title {
+  display: flex;
+  align-items: center;
+  gap: 0.26rem;
+  min-width: 0;
+  font-size: 0.715rem;
+  font-weight: 630;
+  color: var(--gis-text);
+}
+.gis-ai-recent-title > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gis-ai-recent-card:hover .gis-ai-recent-title {
+  color: var(--gis-accent);
+}
+.gis-ai-recent-main small {
+  font-size: 0.63rem;
+  color: var(--gis-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Editorial Turn Stream (Seamless Assistant + Crisp User Capsule) */
+.gis-ai-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 0.42rem;
+  min-width: 0;
+}
+.gis-ai-turn[data-role="user"] {
+  align-items: flex-end;
+}
+.gis-ai-turn[data-role="assistant"] {
+  align-items: stretch;
+  padding-bottom: 0.18rem;
+}
+
+.gis-ai-user-bubble {
+  max-width: 86%;
+  padding: 0.5rem 0.82rem;
+  border-radius: 1.12rem 1.12rem 0.28rem 1.12rem;
+  border: 1px solid color-mix(in srgb, var(--gis-accent) 28%, transparent);
+  background: linear-gradient(135deg, #0e9e7c 0%, #077b60 100%);
+  color: var(--gis-on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 16px -9px rgba(8, 135, 106, 0.48);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.gis-ai-user-bubble p {
+  margin: 0;
+  font-weight: 520;
+}
+
+.gis-ai-retry-chip {
+  align-self: flex-end;
+}
+
+.gis-ai-assistant-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.38rem;
+}
+.gis-ai-assistant-badge {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.36rem;
+  height: 1.36rem;
+  border-radius: 0.45rem;
+  background: #ffffff;
+  border: 1px solid rgba(15, 46, 72, 0.09);
+  box-shadow: 0 2px 6px -2px rgba(13, 39, 62, 0.12);
+}
+.gis-ai-assistant-badge[data-streaming="true"] {
+  border-color: color-mix(in srgb, var(--gis-accent) 36%, transparent);
+  animation: gis-ai-pulse-ring 1.8s ease-in-out infinite;
+}
+.gis-ai-sender-name {
+  font-size: 0.7rem;
+  font-weight: 680;
+  letter-spacing: -0.01em;
+  color: var(--gis-text);
+}
+
+/* Inline Collapsible Data Source Steps Pill */
+.gis-ai-steps-pill {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.gis-ai-steps-pill[open] {
+  align-self: stretch;
+}
+.gis-ai-steps-pill summary {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.54rem 0.2rem 0.44rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid rgba(8, 135, 106, 0.18);
+  background: rgba(8, 135, 106, 0.07);
+  color: var(--gis-accent);
+  font-size: 0.665rem;
+  font-weight: 620;
+  user-select: none;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+.gis-ai-steps-pill summary::-webkit-details-marker {
+  display: none;
+}
+.gis-ai-steps-pill summary:hover {
+  background: rgba(8, 135, 106, 0.115);
+  border-color: rgba(8, 135, 106, 0.28);
+}
+.gis-ai-steps-check {
+  flex: none;
+}
+.gis-ai-steps-chevron {
+  flex: none;
+  opacity: 0.75;
+  transition: transform 160ms var(--gis-ease-liquid);
+}
+.gis-ai-steps-pill[open] .gis-ai-steps-chevron {
+  transform: rotate(180deg);
+}
+
+.gis-ai-steps-timeline {
+  margin: 0.36rem 0 0.1rem 0.58rem;
+  padding: 0.08rem 0 0.08rem 0.62rem;
+  border-left: 1.5px solid rgba(8, 135, 106, 0.22);
+  list-style: none;
+  display: grid;
+  gap: 0.24rem;
+}
+.gis-ai-steps-timeline li {
+  display: flex;
+  align-items: center;
+  gap: 0.34rem;
+  font-size: 0.675rem;
+  color: var(--gis-muted);
+}
+.gis-ai-steps-timeline li svg {
+  flex: none;
+  color: var(--gis-accent);
+}
+.gis-ai-steps-timeline li[data-status="error"] svg {
+  color: var(--gis-danger);
+}
+
+/* Assistant Editorial Body */
+.gis-ai-assistant-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0.62rem;
+  font-size: 0.76rem;
+  line-height: 1.62;
+  color: var(--gis-text);
+  overflow-wrap: anywhere;
+}
+.gis-ai-assistant-body[data-error="true"] {
+  padding: 0.56rem 0.72rem;
+  border-radius: 0.84rem;
+  border: 1px solid color-mix(in srgb, var(--gis-danger) 28%, transparent);
+  background: color-mix(in srgb, var(--gis-danger) 6%, #ffffff);
+  color: var(--gis-danger);
+}
+
+.gis-ai-turn-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+.gis-ai-micro-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  height: 1.56rem;
+  padding: 0 0.52rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid rgba(15, 46, 72, 0.09);
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--gis-muted);
+  font-size: 0.665rem;
+  font-weight: 600;
+  transition: color 130ms ease, background 130ms ease, border-color 130ms ease, transform 120ms ease;
+}
+.gis-ai-micro-btn:hover {
+  background: #ffffff;
+  color: var(--gis-text);
+  border-color: var(--gis-border-strong);
+}
+.gis-ai-micro-btn[data-accent="true"],
+.gis-ai-micro-btn[data-active="true"] {
+  color: var(--gis-accent);
+  border-color: color-mix(in srgb, var(--gis-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--gis-accent) 8%, #ffffff);
+}
+.gis-ai-micro-btn[data-accent="true"]:hover {
+  background: color-mix(in srgb, var(--gis-accent) 13%, #ffffff);
+  border-color: color-mix(in srgb, var(--gis-accent) 42%, transparent);
+}
+.gis-ai-micro-btn:active {
+  transform: scale(0.96);
+}
+
+.gis-ai-markdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0.52rem;
+}
+.gis-ai-markdown p {
+  margin: 0;
+}
+.gis-ai-heading {
+  margin: 0.22rem 0 0;
+  font-size: 0.82rem;
+  font-weight: 710;
+  letter-spacing: -0.014em;
+  color: var(--gis-text);
+}
+.gis-ai-markdown em {
+  font-style: italic;
+}
+.gis-ai-markdown ul,
+.gis-ai-markdown ol {
+  margin: 0;
+  padding-left: 1.14rem;
+  display: grid;
+  gap: 0.28rem;
+}
+.gis-ai-markdown ul {
+  list-style: disc;
+}
+.gis-ai-markdown ol {
+  list-style: decimal;
+}
+.gis-ai-markdown strong {
+  font-weight: 680;
+  color: var(--gis-text);
+}
+.gis-ai-markdown code {
+  padding: 0.06rem 0.34rem;
+  border-radius: 0.38rem;
+  background: rgba(15, 46, 72, 0.055);
+  border: 1px solid rgba(15, 46, 72, 0.08);
+  font-size: 0.69rem;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+.gis-ai-divider {
+  margin: 0.24rem 0;
+  border: none;
+  border-top: 1px solid rgba(15, 46, 72, 0.08);
+}
+.gis-ai-callout {
+  margin: 0;
+  padding: 0.48rem 0.66rem;
+  border-radius: 0.62rem;
+  border-left: 3px solid var(--gis-accent);
+  background: color-mix(in srgb, var(--gis-accent) 6%, #ffffff);
+  color: var(--gis-text);
+  font-size: 0.73rem;
+  line-height: 1.54;
+}
+.gis-ai-codeblock {
+  margin: 0;
+  padding: 0.54rem 0.68rem;
+  border-radius: 0.72rem;
+  border: 1px solid rgba(15, 46, 72, 0.09);
+  background: #f5f9fc;
+  overflow-x: auto;
+  font-size: 0.69rem;
+  line-height: 1.5;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+}
+.gis-ai-codeblock code {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+
+/* ==================== WEBGIS AI VISUAL CARDS (TABLES, CHARTS, KPI) ==================== */
+.gis-ai-visuals-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  gap: 0.58rem;
+}
+
+.gis-ai-visual-card {
+  container-type: inline-size;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.62rem 0.68rem;
+  border-radius: 0.94rem;
+  border: 1px solid rgba(15, 46, 72, 0.11);
+  background: #ffffff;
+  box-shadow: 0 8px 20px -12px rgba(13, 39, 62, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  overflow-wrap: normal;
+}
+
+.gis-ai-visual-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.44rem;
+  min-width: 0;
+}
+
+.gis-ai-visual-titles {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 0.08rem;
+}
+
+.gis-ai-visual-titles h4 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.32;
+  color: var(--gis-text);
+  letter-spacing: -0.01em;
+}
+
+.gis-ai-visual-icon {
+  flex: none;
+  color: var(--gis-accent);
+}
+
+.gis-ai-visual-titles small {
+  display: block;
+  font-size: 0.65rem;
+  line-height: 1.32;
+  color: var(--gis-muted);
+}
+
+.gis-ai-table-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.26rem;
+  font-size: 0.675rem;
+  font-weight: 650;
+  color: var(--gis-muted);
+}
+.gis-ai-table-badge svg {
+  color: var(--gis-accent);
+}
+
+.gis-ai-visual-toolbar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+}
+
+.gis-ai-mini-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.1rem;
+  padding: 0.1rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid var(--gis-border-subtle);
+  background: var(--gis-surface-well);
+}
+
+.gis-ai-mini-seg button {
+  display: grid;
+  place-items: center;
+  width: 1.42rem;
+  height: 1.36rem;
+  border-radius: var(--gis-radius-pill);
+  color: var(--gis-muted);
+  transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+.gis-ai-mini-seg button:hover {
+  color: var(--gis-text);
+}
+.gis-ai-mini-seg button[aria-pressed="true"] {
+  background: #ffffff;
+  color: var(--gis-accent);
+  box-shadow: 0 1px 4px rgba(13, 39, 62, 0.12);
+}
+
+.gis-ai-tool-btn {
+  display: grid;
+  place-items: center;
+  width: 1.54rem;
+  height: 1.54rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid var(--gis-border-subtle);
+  background: #ffffff;
+  color: var(--gis-muted);
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 130ms ease;
+}
+.gis-ai-tool-btn:hover {
+  color: var(--gis-accent);
+  border-color: color-mix(in srgb, var(--gis-accent) 44%, var(--gis-border-strong));
+  background: var(--gis-surface-btn-hover);
+}
+.gis-ai-tool-btn:active {
+  transform: scale(0.93);
+}
+
+/* KPI Grid */
+.gis-ai-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.38rem;
+}
+@container (min-width: 380px) {
+  .gis-ai-kpi-grid[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .gis-ai-kpi-grid[data-count="4"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.gis-ai-kpi-tile {
+  position: relative;
+  min-width: 0;
+  display: grid;
+  gap: 0.12rem;
+  padding: 0.44rem 0.52rem 0.44rem 0.62rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--gis-border-subtle);
+  background: #ffffff;
+  overflow: hidden;
+}
+.gis-ai-kpi-tile::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.32rem;
+  bottom: 0.32rem;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--kpi-accent, var(--gis-accent));
+}
+.gis-ai-kpi-label {
+  font-size: 0.64rem;
+  font-weight: 560;
+  color: var(--gis-muted);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gis-ai-kpi-value {
+  font-size: 0.82rem;
+  font-weight: 740;
+  color: var(--gis-text);
+  line-height: 1.22;
+  letter-spacing: -0.015em;
+  font-variant-numeric: tabular-nums;
+}
+.gis-ai-kpi-hint {
+  font-size: 0.62rem;
+  color: var(--gis-muted);
+  line-height: 1.25;
+}
+
+/* Interactive Data Table */
+.gis-ai-table-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: 0.6rem;
+  border: 1px solid var(--gis-border-subtle);
+  background: #ffffff;
+}
+.gis-ai-table-scroll[data-modal="true"] {
+  max-height: min(64vh, 520px);
+  overflow-y: auto;
+}
+
+.gis-ai-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.695rem;
+  line-height: 1.38;
+  font-variant-numeric: tabular-nums;
+}
+.gis-ai-table-scroll[data-modal="true"] .gis-ai-table {
+  font-size: 0.78rem;
+}
+
+.gis-ai-table thead {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #f2f7fb;
+  box-shadow: inset 0 -1px 0 var(--gis-border-strong);
+}
+
+.gis-ai-table th {
+  padding: 0;
+  text-align: left;
+  font-weight: 680;
+  color: var(--gis-muted);
+  white-space: nowrap;
+}
+.gis-ai-table th[data-align="right"] {
+  text-align: right;
+}
+.gis-ai-table th[data-align="center"] {
+  text-align: center;
+}
+
+.gis-ai-th-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  padding: 0.42rem 0.54rem;
+  font-size: inherit;
+  font-weight: 680;
+  color: var(--gis-muted);
+  background: transparent;
+  border: none;
+  transition: color 130ms ease, background 130ms ease;
+}
+.gis-ai-table th[data-align="right"] .gis-ai-th-btn {
+  justify-content: flex-end;
+}
+.gis-ai-table th[data-align="center"] .gis-ai-th-btn {
+  justify-content: center;
+}
+.gis-ai-th-btn:hover,
+.gis-ai-th-btn[data-active="true"] {
+  color: var(--gis-accent);
+  background: color-mix(in srgb, var(--gis-accent) 7%, transparent);
+}
+
+.gis-ai-table tbody tr {
+  border-top: 1px solid rgba(15, 46, 72, 0.065);
+  transition: background-color 120ms ease;
+}
+.gis-ai-table tbody tr:nth-child(even) {
+  background-color: rgba(241, 247, 251, 0.46);
+}
+.gis-ai-table tbody tr[data-highlight="true"] {
+  background-color: color-mix(in srgb, var(--gis-accent) 8%, #ffffff);
+}
+.gis-ai-table tbody tr:hover {
+  background-color: color-mix(in srgb, var(--gis-accent) 7%, #f5fafe);
+}
+.gis-ai-table tbody tr[data-clickable="true"] {
+  cursor: pointer;
+}
+.gis-ai-table tbody tr[data-clickable="true"]:hover td[data-primary="true"] {
+  color: var(--gis-accent);
+}
+
+.gis-ai-table td {
+  position: relative;
+  padding: 0.38rem 0.54rem;
+  color: var(--gis-text);
+  vertical-align: middle;
+}
+.gis-ai-table td[data-primary="true"] {
+  font-weight: 620;
+  min-width: 6.2rem;
+  max-width: 12.5rem;
+}
+.gis-ai-table td[data-align="right"] {
+  text-align: right;
+  white-space: nowrap;
+}
+.gis-ai-table td[data-align="center"] {
+  text-align: center;
+  white-space: nowrap;
+}
+.gis-ai-table td[data-leader="true"] .gis-ai-td-content {
+  font-weight: 720;
+  color: var(--gis-accent);
+}
+
+.gis-ai-td-bar {
+  position: absolute;
+  right: 0.24rem;
+  top: 0.22rem;
+  bottom: 0.22rem;
+  max-width: calc(100% - 0.48rem);
+  border-radius: 0.3rem;
+  background: color-mix(in srgb, var(--gis-accent) 11%, transparent);
+  pointer-events: none;
+}
+
+.gis-ai-td-content {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+}
+
+.gis-ai-row-pin {
+  flex: none;
+  color: var(--gis-accent);
+  opacity: 0.65;
+  transition: opacity 130ms ease, transform 130ms ease;
+}
+tr[data-clickable="true"]:hover .gis-ai-row-pin,
+.gis-ai-hbar-row[data-clickable="true"]:hover .gis-ai-row-pin {
+  opacity: 1;
+  transform: scale(1.08);
+}
+
+/* Horizontal Ranked Bar Chart & Quick Table-to-Chart */
+.gis-ai-quick-chart {
+  display: grid;
+  gap: 0.42rem;
+}
+.gis-ai-metric-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.24rem;
+}
+.gis-ai-metric-chip {
+  padding: 0.16rem 0.5rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid var(--gis-border-subtle);
+  background: #ffffff;
+  color: var(--gis-muted);
+  font-size: 0.65rem;
+  font-weight: 600;
+  transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
+}
+.gis-ai-metric-chip[aria-selected="true"] {
+  border-color: color-mix(in srgb, var(--gis-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--gis-accent) 10%, #ffffff);
+  color: var(--gis-accent);
+}
+
+.gis-ai-hbar-list {
+  display: grid;
+  gap: 0.38rem;
+  padding: 0.16rem 0.04rem 0.06rem;
+}
+
+.gis-ai-hbar-row {
+  display: grid;
+  gap: 0.18rem;
+  padding: 0.24rem 0.32rem;
+  border-radius: 0.5rem;
+  transition: background-color 130ms ease;
+}
+.gis-ai-hbar-row[data-clickable="true"] {
+  cursor: pointer;
+}
+.gis-ai-hbar-row:hover {
+  background: rgba(8, 135, 106, 0.055);
+}
+
+.gis-ai-hbar-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.42rem;
+  min-width: 0;
+}
+
+.gis-ai-hbar-label {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--gis-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gis-ai-hbar-row[data-clickable="true"]:hover .gis-ai-hbar-label {
+  color: var(--gis-accent);
+}
+
+.gis-ai-hbar-val {
+  flex: none;
+  font-size: 0.71rem;
+  font-weight: 700;
+  color: var(--gis-text);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.gis-ai-hbar-row[data-leader="true"] .gis-ai-hbar-val {
+  color: var(--gis-accent);
+}
+
+.gis-ai-hbar-track {
+  width: 100%;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: #e8f0f6;
+  overflow: hidden;
+}
+
+.gis-ai-hbar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 240ms var(--gis-ease-liquid);
+}
+
+.gis-ai-hbar-note {
+  font-size: 0.625rem;
+  color: var(--gis-muted);
+  line-height: 1.28;
+}
+
+/* Recharts Multi-Series & Trend Containers */
+.gis-ai-recharts-wrap {
+  min-width: 0;
+  display: grid;
+  gap: 0.36rem;
+}
+
+.gis-ai-series-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.28rem 0.56rem;
+  padding: 0 0.1rem;
+}
+
+.gis-ai-series-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  color: var(--gis-muted);
+}
+.gis-ai-series-pill i {
+  display: inline-block;
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 999px;
+  flex: none;
+}
+
+/* Donut Chart Layout (Container-Responsive) */
+.gis-ai-donut-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  align-items: center;
+  gap: 0.56rem;
+  padding-top: 0.12rem;
+}
+@container (min-width: 340px) {
+  .gis-ai-donut-layout {
+    grid-template-columns: auto minmax(0, 1fr);
+    justify-items: stretch;
+  }
+}
+.gis-ai-donut-layout[data-modal="true"] {
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-items: stretch;
+  gap: 1.2rem;
+}
+
+.gis-ai-donut-figure {
+  position: relative;
+  flex: none;
+  justify-self: center;
+}
+
+.gis-ai-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  text-align: center;
+}
+.gis-ai-donut-center strong {
+  font-size: 0.8rem;
+  font-weight: 760;
+  color: var(--gis-text);
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.gis-ai-donut-center small {
+  font-size: 0.58rem;
+  font-weight: 600;
+  color: var(--gis-muted);
+  max-width: 3.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gis-ai-donut-legend {
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.24rem;
+}
+.gis-ai-donut-legend li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.36rem;
+  padding: 0.18rem 0.28rem;
+  border-radius: 0.4rem;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 120ms ease;
+}
+.gis-ai-donut-legend li:hover {
+  background: rgba(8, 135, 106, 0.06);
+}
+.gis-ai-donut-legend li[data-clickable="true"] {
+  cursor: pointer;
+}
+.gis-ai-donut-legend li i {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 999px;
+}
+.gis-ai-donut-name {
+  min-width: 0;
+  color: var(--gis-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gis-ai-donut-legend li b {
+  font-weight: 680;
+  color: var(--gis-text);
+}
+.gis-ai-donut-legend li em {
+  font-style: normal;
+  font-size: 0.63rem;
+  color: var(--gis-muted);
+  min-width: 2.2rem;
+  text-align: right;
+}
+
+/* Lightbox Expanded Visual Modal */
+.gis-ai-lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(13, 33, 50, 0.36);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: gis-popover-in 150ms var(--gis-ease-liquid);
+}
+
+.gis-ai-lightbox-dialog {
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2.4rem);
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+  padding: 0.95rem 1.05rem;
+  border-radius: var(--gis-radius-panel);
+  border: 1px solid var(--gis-border);
+  background: var(--gis-glass-elevated);
+  backdrop-filter: var(--gis-blur);
+  -webkit-backdrop-filter: var(--gis-blur);
+  box-shadow: var(--gis-specular-top), var(--gis-shadow);
+}
+
+.gis-ai-lightbox-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.64rem;
+}
+.gis-ai-lightbox-titles {
+  min-width: 0;
+  display: grid;
+  gap: 0.14rem;
+}
+.gis-ai-lightbox-titles h3 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 740;
+  color: var(--gis-text);
+  letter-spacing: -0.015em;
+}
+.gis-ai-lightbox-titles p {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--gis-muted);
+}
+
+.gis-ai-lightbox-body {
+  min-height: 0;
+  overflow: auto;
+}
+
+.gis-ai-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.26rem;
+  padding-top: 0.1rem;
+}
+.gis-ai-cite-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.48rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid rgba(15, 46, 72, 0.085);
+  background: rgba(241, 246, 250, 0.86);
+  color: var(--gis-muted);
+  font-size: 0.655rem;
+  line-height: 1.3;
+}
+
+.gis-ai-followups {
+  display: grid;
+  gap: 0.3rem;
+  padding-top: 0.22rem;
+}
+.gis-ai-followup-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.44rem;
+  width: 100%;
+  text-align: left;
+  padding: 0.42rem 0.58rem;
+  border-radius: 0.78rem;
+  border: 1px solid rgba(15, 46, 72, 0.09);
+  background: rgba(255, 255, 255, 0.74);
+  color: var(--gis-text);
+  font-size: 0.705rem;
+  font-weight: 540;
+  line-height: 1.38;
+  transition: border-color 140ms ease, color 140ms ease, background 140ms ease,
+    box-shadow 140ms ease, transform 130ms var(--gis-ease-liquid);
+}
+.gis-ai-followup-arrow {
+  flex: none;
+  color: var(--gis-muted);
+  opacity: 0.6;
+  transition: color 140ms ease, opacity 140ms ease, transform 140ms var(--gis-ease-liquid);
+}
+.gis-ai-followup-btn:hover {
+  border-color: color-mix(in srgb, var(--gis-accent) 42%, var(--gis-border-strong));
+  color: var(--gis-accent);
+  background: #ffffff;
+  box-shadow: 0 4px 12px -8px rgba(13, 39, 62, 0.14);
+  transform: translateY(-0.5px);
+}
+.gis-ai-followup-btn:hover .gis-ai-followup-arrow {
+  color: var(--gis-accent);
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+/* Seamless Agentic Streaming Timeline */
+.gis-ai-streaming {
+  display: grid;
+  gap: 0.38rem;
+  padding: 0.14rem 0 0.14rem 0.16rem;
+}
+.gis-ai-streaming-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.73rem;
+  font-weight: 620;
+  color: var(--gis-accent);
+}
+.gis-ai-shimmer-text {
+  background: linear-gradient(
+    90deg,
+    var(--gis-accent) 0%,
+    #14b58f 42%,
+    #0a6d56 64%,
+    var(--gis-accent) 100%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: gis-ai-shimmer 2.1s linear infinite;
+}
+.gis-ai-live-steps {
+  margin: 0 0 0 0.42rem;
+  padding: 0.08rem 0 0.08rem 0.64rem;
+  border-left: 1.5px solid rgba(8, 135, 106, 0.22);
+  list-style: none;
+  display: grid;
+  gap: 0.26rem;
+}
+.gis-ai-live-steps li {
+  display: flex;
+  align-items: center;
+  gap: 0.36rem;
+  font-size: 0.68rem;
+  color: var(--gis-muted);
+}
+.gis-ai-live-steps li[data-status="running"] {
+  color: var(--gis-text);
+  font-weight: 560;
+}
+.gis-ai-live-steps li svg {
+  flex: none;
+  color: var(--gis-accent);
+}
+.gis-ai-live-steps li[data-status="error"] svg {
+  color: var(--gis-danger);
+}
+
+/* Floating Unified Composer Capsule with Integrated Context Chips */
+.gis-ai-composer {
+  flex: none;
+  padding: 0.2rem 0.64rem 0.64rem;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(248, 252, 255, 0.85) 38%,
+    rgba(248, 252, 255, 0.96) 100%
+  );
+}
+
+.gis-ai-composer-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 1.16rem;
+  border: 1px solid rgba(15, 46, 72, 0.13);
+  background: #ffffff;
+  box-shadow: 0 10px 26px -14px rgba(13, 39, 62, 0.22), 0 2px 6px -2px rgba(13, 39, 62, 0.06),
+    inset 0 1px 0 #ffffff;
+  transition: border-color 160ms var(--gis-ease-liquid), box-shadow 160ms var(--gis-ease-liquid);
+}
+.gis-ai-composer-card:focus-within {
+  border-color: color-mix(in srgb, var(--gis-accent) 62%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gis-accent) 14%, transparent),
+    0 12px 28px -14px rgba(8, 135, 106, 0.26);
+}
+
+.gis-ai-composer-ctx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.26rem;
+  padding: 0.38rem 0.52rem 0.3rem;
+  border-bottom: 1px solid rgba(15, 46, 72, 0.055);
+}
+
+.gis-ai-ctx-pill {
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.24rem;
+  height: 1.38rem;
+  padding: 0 0.46rem 0 0.38rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid rgba(8, 135, 106, 0.2);
+  background: rgba(8, 135, 106, 0.08);
+  color: var(--gis-accent);
+  font-size: 0.64rem;
+  font-weight: 630;
+  line-height: 1;
+  transition: background 130ms ease, border-color 130ms ease, transform 120ms ease;
+}
+.gis-ai-ctx-pill svg {
+  flex: none;
+}
+.gis-ai-ctx-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.gis-ai-ctx-pill:hover {
+  background: rgba(8, 135, 106, 0.13);
+  border-color: rgba(8, 135, 106, 0.34);
+}
+button.gis-ai-ctx-pill:active {
+  transform: scale(0.97);
+}
+.gis-ai-ctx-pill[data-tone="blue"] {
+  border-color: rgba(37, 99, 168, 0.2);
+  background: rgba(37, 99, 168, 0.08);
+  color: #2563a8;
+}
+.gis-ai-ctx-pill[data-tone="amber"] {
+  border-color: rgba(194, 116, 34, 0.22);
+  background: rgba(194, 116, 34, 0.09);
+  color: #b56818;
+}
+button.gis-ai-ctx-pill[data-tone="amber"]:hover {
+  background: rgba(194, 116, 34, 0.14);
+  border-color: rgba(194, 116, 34, 0.36);
+}
+
+.gis-ai-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.36rem;
+  padding: 0.38rem 0.4rem 0.38rem 0.68rem;
+}
+.gis-ai-composer-row textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 1.5rem;
+  max-height: 8.25rem;
+  resize: none;
+  padding: 0.2rem 0;
+  border: none;
+  background: transparent;
+  color: var(--gis-text);
+  font-size: 0.75rem;
+  line-height: 1.48;
+  font-family: inherit;
+}
+.gis-ai-composer-row textarea::placeholder {
+  color: color-mix(in srgb, var(--gis-muted) 85%, transparent);
+}
+.gis-ai-composer-row textarea:focus {
+  outline: none;
+}
+
+.gis-ai-send-btn,
+.gis-ai-stop-btn {
+  flex: none;
+  width: 1.94rem;
+  height: 1.94rem;
+  border-radius: var(--gis-radius-pill);
+  border: 1px solid transparent;
+  transition: filter 150ms ease, transform 140ms var(--gis-ease-liquid), background 150ms ease,
+    color 150ms ease, box-shadow 150ms ease;
+}
+.gis-ai-send-btn {
+  background: var(--gis-accent-gradient);
+  color: var(--gis-on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 6px 14px -6px rgba(8, 135, 106, 0.46);
+}
+.gis-ai-send-btn:disabled {
+  opacity: 1;
+  background: #edf3f8;
+  color: color-mix(in srgb, var(--gis-muted) 56%, transparent);
+  border-color: transparent;
+  box-shadow: none;
+}
+.gis-ai-send-btn:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-0.5px);
+}
+.gis-ai-send-btn:active:not(:disabled) {
+  transform: scale(0.93);
+}
+.gis-ai-stop-btn {
+  background: color-mix(in srgb, var(--gis-danger) 11%, #ffffff);
+  border-color: color-mix(in srgb, var(--gis-danger) 32%, transparent);
+  color: var(--gis-danger);
+}
+.gis-ai-stop-btn:hover {
+  background: color-mix(in srgb, var(--gis-danger) 17%, #ffffff);
+}

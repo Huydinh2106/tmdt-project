@@ -5,4 +5,4 @@ export function proxy(request: NextRequest) {
   return refreshSession(request);
 }
 
-export const config = { matcher: ["/", "/login"] };
+export const config = { matcher: ["/", "/map", "/login", "/register", "/forgot-password"] };

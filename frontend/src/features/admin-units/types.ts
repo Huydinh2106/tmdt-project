@@ -42,3 +42,42 @@ export type AdminUnitDetail = SelectedAdminUnit & {
   successors: AdminLineageEntry[];
   versions: AdminVersionEntry[];
 };
+
+export type AdminExplorerView = "browse" | "rank" | "compare";
+
+export type AdminChoroplethMode = "none" | "population" | "income" | "pois";
+
+export type AdminRankGoal = "underserved" | "wealth" | "busy";
+
+export type AdminRankSortBy = "underserved_desc" | "population_desc" | "income_desc" | "pois_desc" | "pois_asc";
+
+export type AdminUnitMetrics = {
+  population: number | null;
+  households: number | null;
+  incomePerCapitaMonthlyVnd: number | null;
+  poiCount: number | null;
+};
+
+export type AdminRankedUnit = AdminSearchItem & {
+  population: number | null;
+  households: number | null;
+  incomePerCapitaMonthlyVnd: number | null;
+  poiCount: number;
+  poisPer10kPop: number | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  demographicsSource: string | null;
+};
+
+export type AdminComparisonProfile = {
+  unit: AdminSearchItem;
+  population: number | null;
+  households: number | null;
+  incomePerCapitaMonthlyVnd: number | null;
+  poiCount: number | null;
+  areaKm2: number | null;
+  densityPerKm2: number | null;
+  poisPer10kPop: number | null;
+  populationGrowthPct: number | null;
+  populationGrowthSpan: string | null;
+};

@@ -1,4 +1,10 @@
 import { getAdminUnitDetail } from "@/features/admin-units/repository";
+import {
+  choroplethForH3Metric,
+  H3_FOCUS_ZOOM,
+  H3_MIN_ZOOM,
+  recommendedH3ResolutionForZoom,
+} from "@/features/h3/types";
 import type { LngLatBoundsTuple } from "@/features/map/types/map-provider";
 import { adminFocusMaxZoom, type SelectedAdminUnit } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
@@ -45,19 +51,61 @@ export async function executeMapAiActions(
           query: action.query ?? "",
           scope: action.scope ?? "auto",
         });
+        if (action.displayMode) {
+          mapStore.setPoiDisplayMode(action.displayMode);
+        }
         mapStore.setLayerSetting("poi", { visible: true });
         appliedCount += 1;
         break;
-      case "drawBuffer":
+      case "setDemographicsFilter":
+        filterStore.setDemographicsFilter({
+          ...(action.periodStart !== undefined ? { periodStart: action.periodStart } : {}),
+          ...(action.metric !== undefined ? { metric: action.metric } : {}),
+          ...(action.source !== undefined ? { source: action.source } : {}),
+        });
+        mapStore.setLayerSetting("dan-so", { visible: true });
+        appliedCount += 1;
+        break;
+      case "setH3Filter": {
+        const currentH3 = useFilterStore.getState().h3;
+        const nextResolution =
+          action.resolution !== undefined
+            ? action.resolution
+            : (currentH3.resolution ?? recommendedH3ResolutionForZoom(mapStore.viewport?.zoom));
+        const nextPeriod = action.periodStart ?? currentH3.periodStart;
+        const nextMetric = action.metric ?? currentH3.metric;
+        filterStore.setH3Filter({
+          resolution: nextResolution,
+          ...(action.periodStart ? { periodStart: action.periodStart } : {}),
+          ...(action.metric ? { metric: action.metric } : {}),
+        });
+        mapStore.setLayerChoropleth(
+          "h3",
+          choroplethForH3Metric(nextMetric, nextResolution, { periodStart: nextPeriod }),
+        );
+        mapStore.setLayerSetting("h3", { visible: true });
+        if (!hasExplicitFocus && mapStore.viewport && mapStore.viewport.zoom < H3_MIN_ZOOM) {
+          mapStore.focusPoint(mapStore.viewport.center, H3_FOCUS_ZOOM);
+        }
+        appliedCount += 1;
+        break;
+      }
+      case "drawBuffer": {
+        const outerRadius =
+          action.radiiMeters && action.radiiMeters.length >= 2
+            ? Math.max(action.radiusMeters, ...action.radiiMeters)
+            : action.radiusMeters;
         mapStore.setBufferZone({
           lng: action.lng,
           lat: action.lat,
-          radiusMeters: action.radiusMeters,
+          radiusMeters: outerRadius,
+          ...(action.radiiMeters && action.radiiMeters.length >= 2 ? { radiiMeters: action.radiiMeters } : {}),
           label: action.label,
         });
-        pendingBufferBounds = bufferBounds(action.lng, action.lat, action.radiusMeters);
+        pendingBufferBounds = bufferBounds(action.lng, action.lat, outerRadius * 1.15);
         appliedCount += 1;
         break;
+      }
       case "clearBuffer":
         mapStore.setBufferZone(null);
         appliedCount += 1;

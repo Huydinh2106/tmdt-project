@@ -5,7 +5,8 @@ import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "rea
 import {
   AdminBoundaryIcon,
   AlertIcon,
-  CircleDashedIcon,
+  BufferZoneIcon,
+  CrosshairIcon,
   FocusIcon,
   InfoIcon,
   MaximizeIcon,
@@ -17,9 +18,11 @@ import {
   WifiOffIcon,
   ZoomInIcon,
 } from "@/components/icons";
-import { H3_NO_DATA_COLOR } from "@/features/h3/types";
+import { H3_FOCUS_ZOOM, H3_MIN_ZOOM, H3_NO_DATA_COLOR } from "@/features/h3/types";
 import type { LayerDefinition } from "@/features/layers/catalog";
-import { useMapStore } from "@/stores/map-store";
+import { POI_LEGEND_CATEGORIES, poiCategoryColor } from "@/features/poi/types";
+import { useFilterStore } from "@/stores/filter-store";
+import { ADMIN_PROVINCE_EXIT_ZOOM, useMapStore } from "@/stores/map-store";
 import { wemapProvider } from "../providers/wemap-provider";
 import type {
   MapBufferOverlay,
@@ -27,15 +30,24 @@ import type {
   MapController,
   MapOverlay,
   MapPadding,
+  MapPickedPoint,
   MapSelection,
   MapZoomEvent,
 } from "../types/map-provider";
 import type { MapFocusCommand } from "../types/workspace-contracts";
 
-// Keep exit zoom strictly below zoom 8 (the province <-> commune switch threshold) so zooming out
+// Keep exit zoom strictly below ADMIN_PROVINCE_EXIT_ZOOM so zooming out of a province
 // immediately restores the cached nationwide province boundaries without triggering a commune query.
-const PROVINCE_EXIT_MAX_ZOOM = 7.98;
+const PROVINCE_EXIT_MAX_ZOOM = ADMIN_PROVINCE_EXIT_ZOOM - 0.02;
 const PROVINCE_EXIT_ZOOM_OUT_STEP = 0.5;
+const VIEWPORT_SETTLE_MS = 110;
+const legendNumFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+
+function formatLegendStop(value: number): string {
+  if (value >= 1_000_000) return `${legendNumFmt.format(value / 1_000_000)} tr`;
+  if (value >= 10_000) return `${legendNumFmt.format(value / 1_000)}k`;
+  return legendNumFmt.format(value);
+}
 
 function computeFitPadding(container: HTMLElement | null, expanded: boolean): MapPadding {
   if (!container || expanded) return 48;
@@ -100,6 +112,17 @@ type LegendLayer = {
   color: string;
 };
 
+function formatHudBufferSummary(zone: MapBufferOverlay): string {
+  const fmt = (m: number) =>
+    m >= 1000 ? `${(m / 1000).toFixed(1).replace(/\.0$/, "").replace(".", ",")} km` : `${Math.round(m)} m`;
+  const prefix = zone.label ? `${zone.label} · ` : "";
+  if (zone.radiiMeters && zone.radiiMeters.length >= 2) {
+    const sorted = [...zone.radiiMeters].sort((a, b) => a - b);
+    return `${prefix}Đa vành ${sorted.map(fmt).join(" · ")}`;
+  }
+  return `${prefix}${zone.label ? "" : "Bán kính "}${fmt(zone.radiusMeters)}`;
+}
+
 type CanvasProps = {
   mapEnabled: boolean;
   authenticated: boolean;
@@ -109,6 +132,11 @@ type CanvasProps = {
   anyLayerFetching: boolean;
   highlightFeature: Feature | null;
   bufferZone: MapBufferOverlay | null;
+  bufferPickMode: boolean;
+  isBufferPanelActive: boolean;
+  onPickBufferPoint: (picked: MapPickedPoint) => void;
+  onCancelBufferPick: () => void;
+  onOpenBufferPanel: () => void;
   onClearBuffer: () => void;
   selection: MapSelection | null;
   focusCommand: MapFocusCommand | null;
@@ -117,7 +145,7 @@ type CanvasProps = {
   provinceScopeActive: boolean;
   onSelect: (selection: MapSelection | null) => void;
   onExitProvinceScope: () => void;
-  onResetView: () => void;
+  onClearScope: () => void;
   expanded: boolean;
   onExpand: () => void;
   h3ZoomHint: boolean;
@@ -135,6 +163,11 @@ export function MapCanvas({
   anyLayerFetching,
   highlightFeature,
   bufferZone,
+  bufferPickMode,
+  isBufferPanelActive,
+  onPickBufferPoint,
+  onCancelBufferPick,
+  onOpenBufferPanel,
   onClearBuffer,
   selection,
   focusCommand,
@@ -143,7 +176,7 @@ export function MapCanvas({
   provinceScopeActive,
   onSelect,
   onExitProvinceScope,
-  onResetView,
+  onClearScope,
   expanded,
   onExpand,
   h3ZoomHint,
@@ -153,6 +186,7 @@ export function MapCanvas({
 }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapController | null>(null);
+  const viewportTimerRef = useRef<number | null>(null);
   const scopeTrackRef = useRef<{ provinceId: string | null; anchorZoom: number | null; fitted: boolean }>({
     provinceId: null,
     anchorZoom: null,
@@ -166,8 +200,14 @@ export function MapCanvas({
   const [localFallback, setLocalFallback] = useState(false);
   const basemapMode = useMapStore((state) => state.basemapMode);
   const setBasemapMode = useMapStore((state) => state.setBasemapMode);
+  const hoveredFeature = useMapStore((state) => state.hoveredFeature);
+  const poiDisplayMode = useMapStore((state) => state.poiDisplayMode);
+  const activePoiCategory = useFilterStore((state) => state.poi.category);
+  const setPoiFilter = useFilterStore((state) => state.setPoiFilter);
+  const poiLegendVisible = legendLayers.some((layer) => layer.kind === "poi");
   const useFallbackBasemap = !mapEnabled || localFallback;
   const reportSelection = useEffectEvent((next: MapSelection | null) => onSelect(next));
+  const reportPickedPoint = useEffectEvent((picked: MapPickedPoint) => onPickBufferPoint(picked));
   const getFitPadding = useEffectEvent(() => computeFitPadding(host.current, expanded));
   const handleZoom = useEffectEvent((event: MapZoomEvent) => {
     if (!event.userInitiated) return;
@@ -178,6 +218,10 @@ export function MapCanvas({
     const exitZoom = Math.min(PROVINCE_EXIT_MAX_ZOOM, anchorZoom - PROVINCE_EXIT_ZOOM_OUT_STEP);
     if (event.zoom < exitZoom) {
       scopeTrackRef.current = { provinceId: null, anchorZoom: null, fitted: false };
+      if (viewportTimerRef.current !== null) {
+        window.clearTimeout(viewportTimerRef.current);
+        viewportTimerRef.current = null;
+      }
       const currentMap = mapRef.current;
       if (currentMap) {
         useMapStore.getState().setViewport(currentMap.getViewport());
@@ -195,6 +239,7 @@ export function MapCanvas({
     let stopViewport: (() => void) | undefined;
     let stopZoom: (() => void) | undefined;
     let stopSelection: (() => void) | undefined;
+    let stopPickPoint: (() => void) | undefined;
     let stopBasemapError: (() => void) | undefined;
 
     wemapProvider
@@ -206,13 +251,29 @@ export function MapCanvas({
         }
         controller = mounted;
         mapRef.current = mounted;
-        const reportViewport = () => setViewport(mounted.getViewport());
-        stopViewport = mounted.onViewportChange(reportViewport);
+        const flushViewport = () => {
+          if (viewportTimerRef.current !== null) {
+            window.clearTimeout(viewportTimerRef.current);
+            viewportTimerRef.current = null;
+          }
+          setViewport(mounted.getViewport());
+        };
+        const scheduleViewport = () => {
+          if (viewportTimerRef.current !== null) {
+            window.clearTimeout(viewportTimerRef.current);
+          }
+          viewportTimerRef.current = window.setTimeout(() => {
+            viewportTimerRef.current = null;
+            setViewport(mounted.getViewport());
+          }, VIEWPORT_SETTLE_MS);
+        };
+        stopViewport = mounted.onViewportChange(scheduleViewport);
         stopZoom = mounted.onZoom((event) => handleZoom(event));
         stopSelection = mounted.onSelect((next) => reportSelection(next));
+        stopPickPoint = mounted.onPickPoint((picked) => reportPickedPoint(picked));
         stopBasemapError = mounted.onBasemapError((isFailed) => setBasemapError(isFailed));
         mounted.resetView({ padding: getFitPadding(), duration: 0 });
-        reportViewport();
+        flushViewport();
         setMap(mounted);
       })
       .catch(() => {
@@ -221,9 +282,14 @@ export function MapCanvas({
 
     return () => {
       abort.abort();
+      if (viewportTimerRef.current !== null) {
+        window.clearTimeout(viewportTimerRef.current);
+        viewportTimerRef.current = null;
+      }
       stopViewport?.();
       stopZoom?.();
       stopSelection?.();
+      stopPickPoint?.();
       stopBasemapError?.();
       controller?.destroy();
       mapRef.current = null;
@@ -269,8 +335,16 @@ export function MapCanvas({
   }, [map, highlightFeature]);
 
   useEffect(() => {
+    map?.setExternalHover(hoveredFeature);
+  }, [map, hoveredFeature]);
+
+  useEffect(() => {
     map?.setBufferZone(bufferZone);
   }, [map, bufferZone]);
+
+  useEffect(() => {
+    map?.setPointPickMode(bufferPickMode);
+  }, [map, bufferPickMode]);
 
   useEffect(() => {
     map?.showSelection(selection);
@@ -326,7 +400,7 @@ export function MapCanvas({
   function zoomToH3Level() {
     if (!map) return;
     const current = map.getViewport();
-    map.flyTo(current.center, 8.5);
+    map.flyTo(current.center, H3_FOCUS_ZOOM);
   }
 
   const [legendOpen, setLegendOpen] = useState(
@@ -334,13 +408,20 @@ export function MapCanvas({
   );
   const showBasemapError = basemapError && basemapMode !== "vector";
   const showTopLeft = Boolean(
-    periodControl || useFallbackBasemap || scopedProvince || bufferZone || anyLayerFetching || showBasemapError,
+    periodControl ||
+      useFallbackBasemap ||
+      scopedProvince ||
+      bufferPickMode ||
+      bufferZone ||
+      anyLayerFetching ||
+      showBasemapError,
   );
 
   return (
     <section
       className="gis-map"
       data-basemap={basemapMode}
+      data-picking={bufferPickMode || undefined}
       aria-label="Khung bản đồ Việt Nam"
       id="ban-do"
       tabIndex={-1}
@@ -350,6 +431,20 @@ export function MapCanvas({
       {showTopLeft && (
         <div className="gis-map-top-left">
           {periodControl}
+          {bufferPickMode && (
+            <div className="gis-map-buffer-pill gis-map-pick-pill gis-map-glass" role="status" aria-live="polite">
+              <CrosshairIcon size={14} className="gis-map-pill-accent" />
+              <span>Bấm lên bản đồ để chấm điểm khảo sát bán kính</span>
+              <button
+                type="button"
+                className="gis-inline-chip"
+                onClick={onCancelBufferPick}
+                title="Thoát chế độ chấm điểm (Esc)"
+              >
+                Hủy
+              </button>
+            </div>
+          )}
           {scopedProvince && (
             <div className="gis-map-context-pill gis-map-glass" role="status">
               <AdminBoundaryIcon size={14} className="gis-map-pill-accent" />
@@ -360,25 +455,27 @@ export function MapCanvas({
               <button
                 type="button"
                 className="gis-inline-chip"
-                onClick={() => {
-                  onResetView();
-                  map?.resetView({ padding: computeFitPadding(host.current, expanded) });
-                }}
-                title="Quay lại xem tất cả tỉnh/thành phố cả nước"
+                onClick={onClearScope}
+                title="Bỏ chọn địa bàn đang xem"
               >
-                Xem cả nước
+                Bỏ chọn
               </button>
             </div>
           )}
-          {bufferZone && (
+          {bufferZone && !bufferPickMode && (
             <div className="gis-map-buffer-pill gis-map-glass" role="status">
-              <CircleDashedIcon size={14} className="gis-map-pill-accent" />
-              <span>
-                {bufferZone.label ? `${bufferZone.label} · ` : "Bán kính "}
-                {bufferZone.radiusMeters >= 1000
-                  ? `${(bufferZone.radiusMeters / 1000).toFixed(1).replace(/\.0$/, "")} km`
-                  : `${Math.round(bufferZone.radiusMeters)} m`}
-              </span>
+              <BufferZoneIcon size={14} className="gis-map-pill-accent" />
+              <span>{formatHudBufferSummary(bufferZone)}</span>
+              {!isBufferPanelActive && authenticated && (
+                <button
+                  type="button"
+                  className="gis-inline-chip"
+                  onClick={onOpenBufferPanel}
+                  title="Mở bảng số liệu dân cư, thu nhập & POI trong vùng bán kính"
+                >
+                  Số liệu
+                </button>
+              )}
               <button
                 type="button"
                 className="gis-inline-chip"
@@ -458,7 +555,7 @@ export function MapCanvas({
           aria-label="Về toàn cảnh Việt Nam"
           disabled={!map}
           onClick={() => {
-            onResetView();
+            onExitProvinceScope();
             map?.resetView({ padding: computeFitPadding(host.current, expanded) });
           }}
         >
@@ -496,12 +593,74 @@ export function MapCanvas({
               </li>
             ))}
           </ul>
+          {poiLegendVisible && (
+            <div className="gis-legend-poi">
+              <div className="gis-legend-score-label">
+                <span>Nhóm địa điểm</span>
+                {activePoiCategory ? (
+                  <button
+                    type="button"
+                    className="gis-legend-poi-reset"
+                    onClick={() => setPoiFilter({ category: "" })}
+                    title="Hiện tất cả nhóm địa điểm"
+                  >
+                    Tất cả
+                  </button>
+                ) : (
+                  <span>{poiDisplayMode === "heatmap" ? "Bản đồ nhiệt" : "Gom cụm ≤ zoom 14"}</span>
+                )}
+              </div>
+              <div className="gis-legend-poi-grid" role="group" aria-label="Lọc nhanh nhóm địa điểm">
+                {POI_LEGEND_CATEGORIES.map((entry) => {
+                  const pressed = activePoiCategory === entry.category;
+                  return (
+                    <button
+                      key={entry.category}
+                      type="button"
+                      className="gis-legend-poi-btn"
+                      aria-pressed={pressed}
+                      title={pressed ? "Bỏ lọc nhóm này" : `Lọc nhóm ${entry.category}`}
+                      onClick={() => setPoiFilter({ category: pressed ? "" : entry.category })}
+                    >
+                      <i style={{ backgroundColor: entry.color }} aria-hidden="true" />
+                      <span>{entry.label}</span>
+                    </button>
+                  );
+                })}
+                {activePoiCategory &&
+                  !POI_LEGEND_CATEGORIES.some((entry) => entry.category === activePoiCategory) && (
+                    <button
+                      type="button"
+                      className="gis-legend-poi-btn"
+                      aria-pressed={true}
+                      title="Bỏ lọc nhóm này"
+                      onClick={() => setPoiFilter({ category: "" })}
+                    >
+                      <i style={{ backgroundColor: poiCategoryColor(activePoiCategory) }} aria-hidden="true" />
+                      <span>{activePoiCategory}</span>
+                    </button>
+                  )}
+              </div>
+              {poiDisplayMode === "heatmap" && (
+                <div className="gis-legend-poi-heat">
+                  <div className="gis-legend-poi-heat-ramp" aria-hidden="true" />
+                  <div className="gis-legend-poi-heat-labels">
+                    <span>Thưa</span>
+                    <span>Tập trung cao</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {activeChoropleth && activeChoropleth.stops.length >= 2 && (
             <div className="gis-legend-score">
               <div className="gis-legend-score-label">
                 <span>{activeChoropleth.label ?? "Chỉ số H3"}</span>
                 {activeChoropleth.unit && <span>({activeChoropleth.unit})</span>}
               </div>
+              {activeChoropleth.contextLabel && (
+                <p className="gis-legend-context">{activeChoropleth.contextLabel}</p>
+              )}
               <div
                 className="gis-legend-ramp"
                 aria-hidden="true"
@@ -512,14 +671,16 @@ export function MapCanvas({
               <p>
                 {activeChoropleth.stops.map(([val], index) => (
                   <span key={val}>
-                    {index === activeChoropleth.stops.length - 1 ? `${val}+` : val}
+                    {index === activeChoropleth.stops.length - 1
+                      ? `${formatLegendStop(val)}+`
+                      : formatLegendStop(val)}
                   </span>
                 ))}
               </p>
               <div className="gis-legend-zero-key">
                 <span>
-                  <i style={{ backgroundColor: activeChoropleth.stops[0]?.[1] }} aria-hidden="true" />0{" "}
-                  {activeChoropleth.unit ?? ""}
+                  <i style={{ backgroundColor: activeChoropleth.stops[0]?.[1] }} aria-hidden="true" />
+                  {formatLegendStop(activeChoropleth.stops[0]?.[0] ?? 0)} {activeChoropleth.unit ?? ""}
                 </span>
                 <span>
                   <i
@@ -539,9 +700,9 @@ export function MapCanvas({
           {h3ZoomHint && (
             <div role="status" className="gis-map-hint-pill gis-map-glass">
               <ZoomInIcon size={14} />
-              <span>Lưới H3 hiển thị từ mức zoom 8.</span>
+              <span>Lưới H3 hiển thị từ mức zoom {H3_MIN_ZOOM}.</span>
               <button type="button" className="gis-inline-chip" onClick={zoomToH3Level}>
-                Phóng tới zoom 8
+                Phóng tới zoom {H3_MIN_ZOOM}
               </button>
             </div>
           )}

@@ -1,5 +1,6 @@
 import type { Feature, FeatureCollection } from "geojson";
 import type { LayerDefinition } from "@/features/layers/catalog";
+import type { PoiDisplayMode } from "@/features/poi/types";
 
 export type LngLatBoundsTuple = [west: number, south: number, east: number, north: number];
 
@@ -27,6 +28,7 @@ export type MapChoroplethScale = {
   fallbackColor?: string;
   label?: string;
   unit?: string;
+  contextLabel?: string;
 };
 
 export type MapOverlay = {
@@ -36,6 +38,9 @@ export type MapOverlay = {
   kind: LayerDefinition["kind"];
   data: FeatureCollection;
   choropleth?: MapChoroplethScale;
+  outlineOnly?: boolean;
+  poiMode?: PoiDisplayMode;
+  limited?: boolean;
 };
 
 export type MapSelection = {
@@ -56,7 +61,14 @@ export type MapBufferOverlay = {
   lng: number;
   lat: number;
   radiusMeters: number;
+  radiiMeters?: number[];
   label?: string;
+  categoryFilter?: string | null;
+};
+
+export type MapPickedPoint = {
+  at: [number, number];
+  suggestedLabel: string | null;
 };
 
 export interface MapController {
@@ -64,10 +76,13 @@ export interface MapController {
   onViewportChange(listener: () => void): () => void;
   onZoom(listener: (event: MapZoomEvent) => void): () => void;
   onSelect(listener: (selection: MapSelection | null) => void): () => void;
+  onPickPoint(listener: (picked: MapPickedPoint) => void): () => void;
   onBasemapError(listener: (failed: boolean) => void): () => void;
+  setPointPickMode(active: boolean): void;
   setBasemapMode(mode: MapBasemapMode): void;
   setOverlays(overlays: MapOverlay[]): void;
   setHighlight(feature: Feature | null): void;
+  setExternalHover(feature: Feature | null): void;
   setBufferZone(zone: MapBufferOverlay | null): void;
   showSelection(selection: MapSelection | null): void;
   focus(selection: MapSelection): void;

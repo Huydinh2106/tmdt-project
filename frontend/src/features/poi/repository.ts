@@ -119,8 +119,14 @@ export async function listPoiCategories(signal: AbortSignal): Promise<PoiCategor
   return stats.byCategory;
 }
 
-export async function getPoiDetail(id: string, signal: AbortSignal): Promise<PoiDetailData | null> {
-  const { data, error } = await getSupabaseBrowser().rpc("get_poi_detail", { p_id: id }).abortSignal(signal);
+export async function getPoiDetail(
+  id: string,
+  signal: AbortSignal,
+  radiusM = 500,
+): Promise<PoiDetailData | null> {
+  const { data, error } = await getSupabaseBrowser()
+    .rpc("get_poi_detail", { p_id: id, p_radius_m: radiusM })
+    .abortSignal(signal);
   if (error) throw error;
   if (data === null) return null;
   if (!isRecord(data)) throw new Error("Phản hồi chi tiết không hợp lệ");

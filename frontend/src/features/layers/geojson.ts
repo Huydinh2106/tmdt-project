@@ -1,5 +1,10 @@
 import type { Feature, FeatureCollection, Geometry, Position } from "geojson";
-import type { LngLatBoundsTuple, MapViewport } from "@/features/map/types/map-provider";
+import { defaultH3Metrics } from "@/features/h3/types";
+import type { LngLatBoundsTuple, MapChoroplethScale } from "@/features/map/types/map-provider";
+import { adminLevelLabel } from "@/features/map/types/workspace-contracts";
+import type { LayerDefinition } from "./catalog";
+
+const numberFormat = new Intl.NumberFormat("vi-VN");
 
 export function searchText(value: string) {
   return value.toLocaleLowerCase("vi").normalize("NFD").replace(/\p{Diacritic}/gu, "").replaceAll("đ", "d");
@@ -10,8 +15,73 @@ export function property(feature: Feature, key: string) {
   return typeof value === "string" ? value : "";
 }
 
+function formatH3FeatureTitle(feature: Feature): string {
+  const props = feature.properties ?? {};
+  const h3Index = property(feature, "h3Index");
+  const res = typeof props.resolution === "number" && Number.isFinite(props.resolution) ? props.resolution : null;
+  const metricVal =
+    typeof props.metricValue === "number" && Number.isFinite(props.metricValue) ? props.metricValue : null;
+  const metricKey = typeof props.metricKey === "string" && props.metricKey ? props.metricKey : "poiCount";
+  const metricDef = defaultH3Metrics.find(({ key }) => key === metricKey) ?? defaultH3Metrics[0];
+  const cellLabel = res !== null ? `Ô H3 cấp ${res}` : "Ô lưới H3";
+
+  if (metricVal !== null) {
+    return `${numberFormat.format(metricVal)} ${metricDef.unit} · ${cellLabel}`;
+  }
+  return h3Index ? `${cellLabel} (${h3Index.slice(0, 7)}…)` : cellLabel;
+}
+
 export function featureName(feature: Feature) {
-  return property(feature, "name") || property(feature, "h3Index") || "Đối tượng địa lý";
+  const explicitName = property(feature, "name");
+  if (explicitName) return explicitName;
+  if (property(feature, "h3Index")) return formatH3FeatureTitle(feature);
+  return "Đối tượng địa lý";
+}
+
+export function formatFeatureSubtitle(
+  kind: LayerDefinition["kind"] | undefined,
+  feature: Feature,
+  options?: { includeAdminLevel?: boolean; h3Unit?: string; choropleth?: MapChoroplethScale },
+): string {
+  const props = feature.properties ?? {};
+  if (kind === "poi") {
+    const category = typeof props.category === "string" ? props.category : "";
+    const adminName = typeof props.adminUnitName === "string" ? props.adminUnitName : "";
+    return [category, adminName].filter(Boolean).join(" · ");
+  }
+  if (kind === "h3") {
+    const period = typeof props.periodStart === "string" && props.periodStart ? `Kỳ ${props.periodStart}` : "";
+    const h3Index = typeof props.h3Index === "string" && props.h3Index ? `Mã ${props.h3Index}` : "";
+    const metricVal =
+      typeof props.metricValue === "number" && Number.isFinite(props.metricValue) ? props.metricValue : null;
+    if (metricVal === null) {
+      return ["Chưa có dữ liệu", period, h3Index].filter(Boolean).join(" · ");
+    }
+    if (options?.h3Unit && options.h3Unit !== defaultH3Metrics[0].unit) {
+      return [`${numberFormat.format(metricVal)} ${options.h3Unit}`, period, h3Index].filter(Boolean).join(" · ");
+    }
+    return [period, h3Index].filter(Boolean).join(" · ");
+  }
+  if (kind === "demographics") {
+    const pop = typeof props.population === "number" && Number.isFinite(props.population) ? props.population : null;
+    const code = typeof props.code === "string" && props.code ? `Mã ${props.code}` : "";
+    return [pop !== null ? `Dân số ${numberFormat.format(pop)}` : "", code].filter(Boolean).join(" · ");
+  }
+  if (kind === "admin" || kind === undefined) {
+    const choro = options?.choropleth;
+    const rawMetric = choro ? props[choro.property] : undefined;
+    const metricVal = typeof rawMetric === "number" && Number.isFinite(rawMetric) ? rawMetric : null;
+    const choroText =
+      choro && metricVal !== null
+        ? `${choro.label ? `${choro.label} ` : ""}${numberFormat.format(metricVal)}${choro.unit ? ` ${choro.unit}` : ""}`
+        : "";
+    const level =
+      options?.includeAdminLevel && typeof props.level === "string" ? adminLevelLabel(props.level) : "";
+    const code = typeof props.code === "string" && props.code ? `Mã ${props.code}` : "";
+    const parent = typeof props.parentName === "string" ? props.parentName : "";
+    return [choroText, level, code, parent].filter(Boolean).join(" · ");
+  }
+  return "";
 }
 
 type Bounds = [west: number, south: number, east: number, north: number];
@@ -64,11 +134,6 @@ export function featureBoundsTuple(feature: Feature): LngLatBoundsTuple | null {
 export function featureCenter(feature: Feature): [number, number] | null {
   const bounds = featureBoundsTuple(feature);
   return bounds ? [(bounds[0] + bounds[2]) / 2, (bounds[1] + bounds[3]) / 2] : null;
-}
-
-export function inViewport(feature: Feature, viewport: MapViewport) {
-  const [west, south, east, north] = featureBounds(feature);
-  return east >= viewport.west && west <= viewport.east && north >= viewport.south && south <= viewport.north;
 }
 
 const geometryDepth: Partial<Record<string, number>> = {

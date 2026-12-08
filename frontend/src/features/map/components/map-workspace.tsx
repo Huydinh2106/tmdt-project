@@ -18,14 +18,12 @@ import {
   AlertIcon,
   ChartBarIcon,
   CloseIcon,
-  CustomLayerIcon,
   DemographicsIcon,
+  DotsIcon,
   ExpandWidthIcon,
   FocusIcon,
-  H3GridIcon,
   HistoryIcon,
   InfoIcon,
-  LayersIcon,
   ListIcon,
   LoginIcon,
   MapViewIcon,
@@ -33,32 +31,53 @@ import {
   PanelLeftOpenIcon,
   PanelRightCloseIcon,
   PanelRightOpenIcon,
-  PoiMarkerIcon,
   SearchIcon,
   ShrinkWidthIcon,
   WebgisAiIcon,
-  type AppIconComponent,
 } from "@/components/icons";
 import { AppLogo } from "@/components/layout/app-logo";
+import "@/components/workspace-panel/workspace-panel.css";
 import { AdminUnitPanel } from "@/features/admin-units/admin-unit-panel";
-import { selectedAdminUnitFromFeature } from "@/features/admin-units/repository";
+import { buildAdminSelection, selectedAdminUnitFromFeature } from "@/features/admin-units/repository";
+import { useAdminExplorerStore } from "@/features/admin-units/store";
 import { AiPanel } from "@/features/ai-assistant/ai-panel";
 import { AnalyticsPanel } from "@/features/analytics/analytics-panel";
+import { BufferPanel } from "@/features/buffer/buffer-panel";
+import {
+  computeBufferBounds,
+  DEFAULT_SINGLE_BUFFER_RADIUS,
+  maxZoomForBufferRadius,
+} from "@/features/buffer/types";
 import { CustomLayersPanel } from "@/features/custom-layers/custom-layers-panel";
 import { DemographicsPanel } from "@/features/demographics/demographics-panel";
 import { H3Panel } from "@/features/h3/h3-panel";
-import { defaultH3Metrics } from "@/features/h3/types";
-import { layerColors, type LayerDefinition } from "@/features/layers/catalog";
-import { featureBoundsTuple, featureCenter, featureName, searchText } from "@/features/layers/geojson";
-import { layerIcons } from "@/features/layers/layer-panel";
+import { H3_FOCUS_ZOOM } from "@/features/h3/types";
+import {
+  featureBoundsTuple,
+  featureCenter,
+  featureName,
+  formatFeatureSubtitle,
+  searchText,
+} from "@/features/layers/geojson";
 import { LayerPopover } from "@/features/layers/layer-popover";
 import { PoiPanel } from "@/features/poi/poi-panel";
 import { useFilterStore } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
-import type { MapSelection } from "../types/map-provider";
+import {
+  BOTTOM_LEFT_MODULES,
+  getLeftModuleMeta,
+  OVERFLOW_LEFT_MODULES,
+  PRIMARY_LEFT_MODULES,
+  type LeftWorkspaceModuleMeta,
+} from "../left-panel-registry";
+import type { MapPickedPoint, MapSelection } from "../types/map-provider";
+import type { MapLaunchParams } from "../launch-params";
+import { useMapLaunchParams } from "../use-map-launch-params";
 import {
   adminFocusMaxZoom,
   adminLevelLabel,
+  formatViDate,
+  HISTORICAL_PRESET_DATE,
   isUnitValidOnDate,
   todayIsoDate,
   type FeaturePanelProps,
@@ -74,31 +93,41 @@ import { MapCanvas } from "./map-canvas";
 import "./map-workspace.css";
 
 const number = new Intl.NumberFormat("vi-VN");
-const HISTORICAL_PRESET_DATE = "2024-06-01";
 const OBJECT_LIST_INITIAL_LIMIT = 60;
-const AI_PANEL_MIN_WIDTH = 280;
-const AI_PANEL_WIDE_WIDTH = 520;
-const AI_PANEL_MAX_WIDTH = 680;
-const AI_PANEL_WIDE_THRESHOLD = 400;
+const LEFT_PANEL_MIN_WIDTH = 240;
+const LEFT_PANEL_WIDE_WIDTH = 520;
+const LEFT_PANEL_MAX_WIDTH = 680;
+const LEFT_PANEL_WIDE_THRESHOLD = 400;
+const RIGHT_PANEL_MIN_WIDTH = 276;
+const RIGHT_PANEL_WIDE_WIDTH = 520;
+const RIGHT_PANEL_MAX_WIDTH = 680;
+const RIGHT_PANEL_WIDE_THRESHOLD = 400;
+const MIN_MAP_CENTER_WIDTH = 260;
+const RESIZE_DRAG_THRESHOLD_PX = 3;
+const RESIZE_KEYBOARD_STEP_PX = 28;
 
-function computeMaxAiPanelWidth(rightPanelOpen: boolean): number {
-  if (typeof window === "undefined") return AI_PANEL_MAX_WIDTH;
-  const railReserved = 96;
-  const rightReserved = rightPanelOpen ? 356 : 76;
-  const minMapSpace = 220;
-  const available = window.innerWidth - railReserved - rightReserved - minMapSpace;
-  return Math.max(AI_PANEL_MIN_WIDTH + 60, Math.min(AI_PANEL_MAX_WIDTH, Math.floor(available)));
+type ResizablePanelSide = "left" | "right";
+
+function WorkspaceBrand({ size, title }: { size: number; title?: string }) {
+  return (
+    <Link
+      href="/?hub=1"
+      className="gis-brand gis-brand-link"
+      title={title ?? "Quay về Trang chủ WebGIS Thị trường Việt Nam"}
+      aria-label="Quay về Trang chủ"
+    >
+      <span className="gis-brand-mark">
+        <AppLogo size={size} tone="brand" />
+      </span>
+      <div className="gis-brand-text">
+        <strong>WebGIS</strong>
+        <small>Thị trường Việt Nam</small>
+      </div>
+    </Link>
+  );
 }
 
 type RightPanelView = "detail" | "overview" | "objects";
-
-const leftWorkspaceTabs: { id: LeftWorkspaceTab; label: string; shortLabel: string; icon: AppIconComponent }[] = [
-  { id: "admin", label: "Địa bàn", shortLabel: "Địa bàn", icon: AdminBoundaryIcon },
-  { id: "poi", label: "Điểm quan tâm", shortLabel: "POI", icon: PoiMarkerIcon },
-  { id: "h3", label: "Lưới thị trường H3", shortLabel: "H3", icon: H3GridIcon },
-  { id: "custom-layers", label: "Lớp cá nhân", shortLabel: "Lớp riêng", icon: CustomLayerIcon },
-  { id: "ai", label: "WebGIS AI", shortLabel: "Hỏi AI", icon: WebgisAiIcon },
-];
 
 function isCompactDesktop(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(min-width: 991px) and (max-width: 1279px)").matches;
@@ -108,83 +137,27 @@ function isMobileViewport(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(max-width: 990px)").matches;
 }
 
-function buildAdminSelection(unit: SelectedAdminUnit): MapSelection {
-  const center: [number, number] = unit.bounds
-    ? [(unit.bounds[0] + unit.bounds[2]) / 2, (unit.bounds[1] + unit.bounds[3]) / 2]
-    : [106.7, 10.78];
-
-  return {
-    layerId: "dia-gioi",
-    at: center,
-    feature: {
-      type: "Feature",
-      id: unit.id,
-      geometry: unit.geometry ?? { type: "Point", coordinates: center },
-      properties: {
-        id: unit.id,
-        name: unit.name,
-        code: unit.code,
-        level: unit.level,
-        parentId: unit.parentId,
-        parentName: unit.parentName,
-        region: unit.regionName,
-        validFrom: unit.validFrom,
-        validTo: unit.validTo,
-        source: unit.source,
-      },
-    },
-  };
-}
-
-function formatObjectSubtitle(kind: LayerDefinition["kind"], feature: Feature): string {
-  const props = feature.properties ?? {};
-  if (kind === "admin") {
-    const level = typeof props.level === "string" ? adminLevelLabel(props.level) : "";
-    const code = typeof props.code === "string" && props.code ? `Mã ${props.code}` : "";
-    const parent = typeof props.parentName === "string" ? props.parentName : "";
-    return [level, code, parent].filter(Boolean).join(" · ");
-  }
-  if (kind === "poi") {
-    const category = typeof props.category === "string" ? props.category : "";
-    const adminName = typeof props.adminUnitName === "string" ? props.adminUnitName : "";
-    return [category, adminName].filter(Boolean).join(" · ");
-  }
-  if (kind === "h3") {
-    const metricVal =
-      typeof props.metricValue === "number" && Number.isFinite(props.metricValue) ? props.metricValue : null;
-    const metricKey = typeof props.metricKey === "string" ? props.metricKey : "poiCount";
-    const metricDef = defaultH3Metrics.find(({ key }) => key === metricKey) ?? defaultH3Metrics[0];
-    const valueText =
-      metricVal !== null ? `${number.format(metricVal)} ${metricDef.unit}` : "Chưa có dữ liệu";
-    const res = typeof props.resolution === "number" ? `Cấp ${props.resolution}` : "";
-    return [valueText, res].filter(Boolean).join(" · ");
-  }
-  if (kind === "demographics") {
-    const pop = typeof props.population === "number" && Number.isFinite(props.population) ? props.population : null;
-    const code = typeof props.code === "string" && props.code ? `Mã ${props.code}` : "";
-    return [pop !== null ? `Dân số ${number.format(pop)}` : "", code].filter(Boolean).join(" · ");
-  }
-  return "";
-}
-
 export function MapWorkspace({
   mapEnabled,
   userId,
   userEmail,
   configured,
   authAction,
+  initialLaunchParams,
 }: {
   mapEnabled: boolean;
   userId: string | null;
   userEmail: string | null;
   configured: boolean;
   authAction: ReactNode;
+  initialLaunchParams?: MapLaunchParams | null;
 }) {
   const previousUserId = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (previousUserId.current !== undefined && previousUserId.current !== userId) {
       useMapStore.getState().resetSessionState();
       useFilterStore.getState().resetAllFilters();
+      useAdminExplorerStore.getState().resetAdminExplorerState();
     }
     previousUserId.current = userId;
   }, [userId]);
@@ -197,7 +170,7 @@ export function MapWorkspace({
 
   const data = useWorkspaceData(userId, configured);
   const viewport = useMapStore((state) => state.viewport);
-  const layerSettings = useMapStore((state) => state.layerSettings);
+  const autoAdminLevel = useMapStore((state) => state.autoAdminLevel);
   const rawSelection = useMapStore((state) => state.selection);
   const selectionSetting = useMapStore((state) => (rawSelection ? state.layerSettings[rawSelection.layerId] : undefined));
   const setSelection = useMapStore((state) => state.setSelection);
@@ -215,124 +188,362 @@ export function MapWorkspace({
   const focusPoint = useMapStore((state) => state.focusPoint);
   const bufferZone = useMapStore((state) => state.bufferZone);
   const setBufferZone = useMapStore((state) => state.setBufferZone);
-  const aiPanelWidth = useMapStore((state) => state.aiPanelWidth);
-  const setAiPanelWidth = useMapStore((state) => state.setAiPanelWidth);
+  const bufferPickMode = useMapStore((state) => state.bufferPickMode);
+  const setBufferPickMode = useMapStore((state) => state.setBufferPickMode);
+  const setAiPendingPrompt = useMapStore((state) => state.setAiPendingPrompt);
+  const leftPanelWidth = useMapStore((state) => state.leftPanelWidth);
+  const setLeftPanelWidth = useMapStore((state) => state.setLeftPanelWidth);
+  const rightPanelWidth = useMapStore((state) => state.rightPanelWidth);
+  const setRightPanelWidth = useMapStore((state) => state.setRightPanelWidth);
   const leftPanelOpen = useMapStore((state) => state.leftPanelOpen);
   const rightPanelOpen = useMapStore((state) => state.rightPanelOpen);
   const setLeftPanelOpen = useMapStore((state) => state.setLeftPanelOpen);
   const setRightPanelOpen = useMapStore((state) => state.setRightPanelOpen);
+  const layerSettings = useMapStore((state) => state.layerSettings);
+  const h3ZoomActive = useMapStore((state) => state.h3ZoomActive);
   const poiFilter = useFilterStore((state) => state.poi);
   const demographicsFilter = useFilterStore((state) => state.demographics);
   const h3Filter = useFilterStore((state) => state.h3);
+  const compareUnitsCount = useAdminExplorerStore((state) => state.compareUnits.length);
+  const adminChoroplethMode = useAdminExplorerStore((state) => state.choroplethMode);
 
   const [mobilePanel, setMobilePanel] = useState<"map" | "layers" | "analytics">("map");
   const [layersOpen, setLayersOpen] = useState(false);
+  const [railOverflowOpen, setRailOverflowOpen] = useState(false);
+  const [aiStreaming, setAiStreaming] = useState(false);
   const [requestedRightView, setRequestedRightView] = useState<RightPanelView>("overview");
   const [objectQuery, setObjectQuery] = useState("");
   const [expandedObjectGroups, setExpandedObjectGroups] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState(false);
-  const [resizingAi, setResizingAi] = useState(false);
+  const [resizingSide, setResizingSide] = useState<ResizablePanelSide | null>(null);
+  const leftDockRef = useRef<HTMLDivElement>(null);
+  const navRailRef = useRef<HTMLElement>(null);
+  const railOverflowRef = useRef<HTMLDivElement>(null);
   const sidebarRef = useRef<HTMLElement>(null);
-  const aiResizeRef = useRef<{ startX: number; startWidth: number; pointerId: number } | null>(null);
+  const rightPanelRef = useRef<HTMLElement>(null);
+  const panelResizeRef = useRef<{
+    side: ResizablePanelSide;
+    startX: number;
+    startWidth: number;
+    pointerId: number;
+    moved: boolean;
+  } | null>(null);
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const demographicsCardRef = useRef<HTMLElement>(null);
 
-  const isAiWide = aiPanelWidth !== null && aiPanelWidth >= AI_PANEL_WIDE_THRESHOLD;
+  const isLeftWide = leftPanelWidth !== null && leftPanelWidth >= LEFT_PANEL_WIDE_THRESHOLD;
+  const isRightWide = rightPanelWidth !== null && rightPanelWidth >= RIGHT_PANEL_WIDE_THRESHOLD;
+
+  const measureLayoutMetrics = useCallback(() => {
+    const viewportWidth = typeof window === "undefined" ? 1440 : window.innerWidth;
+    const dockLeft = leftDockRef.current?.getBoundingClientRect().left;
+    const gutter = dockLeft && dockLeft > 0 ? Math.round(dockLeft) : 10;
+    const railMeasured = navRailRef.current?.getBoundingClientRect().width;
+    const railWidth = railMeasured && railMeasured > 0 ? Math.round(railMeasured) + 2 : 80;
+    const sidebarMeasured = sidebarRef.current?.getBoundingClientRect().width;
+    const rightMeasured = rightPanelRef.current?.getBoundingClientRect().width;
+    const defaultLeftWidth = isCompactDesktop()
+      ? 288
+      : Math.round(Math.min(328, Math.max(296, viewportWidth * 0.196)));
+    const defaultRightWidth = isCompactDesktop()
+      ? 301
+      : Math.round(Math.min(336, Math.max(301, viewportWidth * 0.21)));
+    return {
+      viewportWidth,
+      gutter,
+      railWidth,
+      measuredLeftWidth: sidebarMeasured && sidebarMeasured > 0 ? Math.round(sidebarMeasured) : defaultLeftWidth,
+      measuredRightWidth: rightMeasured && rightMeasured > 0 ? Math.round(rightMeasured) : defaultRightWidth,
+    };
+  }, []);
+
+  const computeMaxPanelWidth = useCallback(
+    (
+      side: ResizablePanelSide,
+      overrides?: {
+        leftOpen?: boolean;
+        rightOpen?: boolean;
+        leftWidth?: number | null;
+        rightWidth?: number | null;
+      },
+    ): number => {
+      const state = useMapStore.getState();
+      const isLeftOpen = overrides?.leftOpen ?? state.leftPanelOpen;
+      const isRightOpen = overrides?.rightOpen ?? state.rightPanelOpen;
+      const currentLeftW = overrides?.leftWidth !== undefined ? overrides.leftWidth : state.leftPanelWidth;
+      const currentRightW = overrides?.rightWidth !== undefined ? overrides.rightWidth : state.rightPanelWidth;
+
+      const { viewportWidth, gutter, railWidth, measuredLeftWidth, measuredRightWidth } = measureLayoutMetrics();
+      const reopenReserve = 46;
+
+      if (side === "left") {
+        const rightOccupied = isRightOpen ? (currentRightW ?? measuredRightWidth) + gutter : gutter + reopenReserve;
+        const available = viewportWidth - gutter - railWidth - rightOccupied - MIN_MAP_CENTER_WIDTH;
+        return Math.max(LEFT_PANEL_MIN_WIDTH, Math.min(LEFT_PANEL_MAX_WIDTH, Math.floor(available)));
+      }
+
+      const leftOccupied = isLeftOpen
+        ? gutter + railWidth + (currentLeftW ?? measuredLeftWidth)
+        : gutter + railWidth + reopenReserve;
+      const available = viewportWidth - leftOccupied - gutter - MIN_MAP_CENTER_WIDTH;
+      return Math.max(RIGHT_PANEL_MIN_WIDTH, Math.min(RIGHT_PANEL_MAX_WIDTH, Math.floor(available)));
+    },
+    [measureLayoutMetrics],
+  );
+
+  const reconcilePanelWidths = useCallback(
+    (targetLeftOpen: boolean, targetRightOpen: boolean, prioritySide?: ResizablePanelSide) => {
+      if (isMobileViewport()) return;
+      const { leftPanelWidth: currentLeft, rightPanelWidth: currentRight } = useMapStore.getState();
+      if (currentLeft === null && currentRight === null) return;
+
+      if (targetLeftOpen && !targetRightOpen) {
+        if (currentLeft !== null) {
+          const maxLeft = computeMaxPanelWidth("left", { leftOpen: true, rightOpen: false });
+          if (currentLeft > maxLeft) setLeftPanelWidth(maxLeft);
+        }
+        return;
+      }
+
+      if (targetRightOpen && !targetLeftOpen) {
+        if (currentRight !== null) {
+          const maxRight = computeMaxPanelWidth("right", { leftOpen: false, rightOpen: true });
+          if (currentRight > maxRight) setRightPanelWidth(maxRight);
+        }
+        return;
+      }
+
+      if (!targetLeftOpen && !targetRightOpen) return;
+
+      if (prioritySide === "left") {
+        let nextRight = currentRight;
+        if (nextRight !== null) {
+          const maxRight = computeMaxPanelWidth("right", {
+            leftOpen: true,
+            rightOpen: true,
+            leftWidth: currentLeft,
+          });
+          if (nextRight > maxRight) {
+            nextRight = maxRight;
+            setRightPanelWidth(maxRight);
+          }
+        }
+        if (currentLeft !== null) {
+          const maxLeft = computeMaxPanelWidth("left", {
+            leftOpen: true,
+            rightOpen: true,
+            rightWidth: nextRight,
+          });
+          if (currentLeft > maxLeft) setLeftPanelWidth(maxLeft);
+        }
+        return;
+      }
+
+      if (prioritySide === "right") {
+        let nextLeft = currentLeft;
+        if (nextLeft !== null) {
+          const maxLeft = computeMaxPanelWidth("left", {
+            leftOpen: true,
+            rightOpen: true,
+            rightWidth: currentRight,
+          });
+          if (nextLeft > maxLeft) {
+            nextLeft = maxLeft;
+            setLeftPanelWidth(maxLeft);
+          }
+        }
+        if (currentRight !== null) {
+          const maxRight = computeMaxPanelWidth("right", {
+            leftOpen: true,
+            rightOpen: true,
+            leftWidth: nextLeft,
+          });
+          if (currentRight > maxRight) setRightPanelWidth(maxRight);
+        }
+        return;
+      }
+
+      const { viewportWidth, gutter, railWidth, measuredLeftWidth, measuredRightWidth } = measureLayoutMetrics();
+      const totalBudget = viewportWidth - gutter * 2 - railWidth - MIN_MAP_CENTER_WIDTH;
+      const effLeft = currentLeft ?? measuredLeftWidth;
+      const effRight = currentRight ?? measuredRightWidth;
+      const overflow = effLeft + effRight - totalBudget;
+      if (overflow <= 0) return;
+
+      if (currentLeft !== null && currentRight !== null) {
+        const slackLeft = Math.max(0, currentLeft - LEFT_PANEL_MIN_WIDTH);
+        const slackRight = Math.max(0, currentRight - RIGHT_PANEL_MIN_WIDTH);
+        const totalSlack = slackLeft + slackRight;
+        if (totalSlack <= 0) {
+          if (currentLeft !== LEFT_PANEL_MIN_WIDTH) setLeftPanelWidth(LEFT_PANEL_MIN_WIDTH);
+          if (currentRight !== RIGHT_PANEL_MIN_WIDTH) setRightPanelWidth(RIGHT_PANEL_MIN_WIDTH);
+          return;
+        }
+        const reduceLeft = Math.min(slackLeft, Math.round(overflow * (slackLeft / totalSlack)));
+        const reduceRight = Math.min(slackRight, overflow - reduceLeft);
+        const nextLeft = Math.max(LEFT_PANEL_MIN_WIDTH, currentLeft - reduceLeft);
+        const nextRight = Math.max(RIGHT_PANEL_MIN_WIDTH, currentRight - reduceRight);
+        if (nextLeft !== currentLeft) setLeftPanelWidth(nextLeft);
+        if (nextRight !== currentRight) setRightPanelWidth(nextRight);
+      } else if (currentLeft !== null) {
+        const nextLeft = Math.max(LEFT_PANEL_MIN_WIDTH, Math.min(LEFT_PANEL_MAX_WIDTH, Math.floor(totalBudget - effRight)));
+        if (nextLeft < currentLeft) setLeftPanelWidth(nextLeft);
+      } else if (currentRight !== null) {
+        const nextRight = Math.max(RIGHT_PANEL_MIN_WIDTH, Math.min(RIGHT_PANEL_MAX_WIDTH, Math.floor(totalBudget - effLeft)));
+        if (nextRight < currentRight) setRightPanelWidth(nextRight);
+      }
+    },
+    [computeMaxPanelWidth, measureLayoutMetrics, setLeftPanelWidth, setRightPanelWidth],
+  );
 
   const openLeftPanel = useCallback(() => {
     setLeftPanelOpen(true);
-    if (isCompactDesktop()) setRightPanelOpen(false);
-  }, [setLeftPanelOpen, setRightPanelOpen]);
+    if (isCompactDesktop()) {
+      setRightPanelOpen(false);
+      reconcilePanelWidths(true, false, "left");
+      return;
+    }
+    reconcilePanelWidths(true, useMapStore.getState().rightPanelOpen, "left");
+  }, [reconcilePanelWidths, setLeftPanelOpen, setRightPanelOpen]);
 
   const openRightPanel = useCallback(() => {
     setRightPanelOpen(true);
     if (isCompactDesktop()) {
       setLeftPanelOpen(false);
+      reconcilePanelWidths(false, true, "right");
       return;
     }
-    const currentAiWidth = useMapStore.getState().aiPanelWidth;
-    if (currentAiWidth !== null) {
-      const maxWidth = computeMaxAiPanelWidth(true);
-      if (currentAiWidth > maxWidth) setAiPanelWidth(maxWidth);
-    }
-  }, [setAiPanelWidth, setLeftPanelOpen, setRightPanelOpen]);
+    reconcilePanelWidths(useMapStore.getState().leftPanelOpen, true, "right");
+  }, [reconcilePanelWidths, setLeftPanelOpen, setRightPanelOpen]);
 
   const handleToggleAiWide = useCallback(() => {
-    if (aiPanelWidth !== null && aiPanelWidth >= AI_PANEL_WIDE_THRESHOLD) {
-      setAiPanelWidth(null);
+    if (leftPanelWidth !== null && leftPanelWidth >= LEFT_PANEL_WIDE_THRESHOLD) {
+      setLeftPanelWidth(null);
       return;
     }
-    const maxWidth = computeMaxAiPanelWidth(rightPanelOpen);
-    setAiPanelWidth(Math.min(AI_PANEL_WIDE_WIDTH, maxWidth));
-  }, [aiPanelWidth, rightPanelOpen, setAiPanelWidth]);
+    const maxWidth = computeMaxPanelWidth("left");
+    setLeftPanelWidth(Math.min(LEFT_PANEL_WIDE_WIDTH, maxWidth));
+  }, [computeMaxPanelWidth, leftPanelWidth, setLeftPanelWidth]);
 
-  const handleAiResizeStart = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0 || isMobileViewport()) return;
-    const currentWidth = sidebarRef.current?.getBoundingClientRect().width ?? AI_PANEL_MIN_WIDTH;
-    aiResizeRef.current = {
-      startX: event.clientX,
-      startWidth: currentWidth,
-      pointerId: event.pointerId,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-    setResizingAi(true);
-  }, []);
+  const handleToggleRightWide = useCallback(() => {
+    if (rightPanelWidth !== null && rightPanelWidth >= RIGHT_PANEL_WIDE_THRESHOLD) {
+      setRightPanelWidth(null);
+      return;
+    }
+    const maxWidth = computeMaxPanelWidth("right");
+    setRightPanelWidth(Math.min(RIGHT_PANEL_WIDE_WIDTH, maxWidth));
+  }, [computeMaxPanelWidth, rightPanelWidth, setRightPanelWidth]);
 
-  const handleAiResizeMove = useCallback(
-    (event: ReactPointerEvent<HTMLDivElement>) => {
-      const drag = aiResizeRef.current;
-      if (!drag || drag.pointerId !== event.pointerId) return;
-      const maxWidth = computeMaxAiPanelWidth(rightPanelOpen);
-      const nextWidth = Math.round(
-        Math.min(maxWidth, Math.max(AI_PANEL_MIN_WIDTH, drag.startWidth + (event.clientX - drag.startX))),
-      );
-      setAiPanelWidth(nextWidth);
+  const handleTogglePanelWidth = useCallback(
+    (side: ResizablePanelSide) => {
+      const state = useMapStore.getState();
+      if (side === "left") {
+        if (state.leftPanelWidth !== null) {
+          setLeftPanelWidth(null);
+          return;
+        }
+        const maxWidth = computeMaxPanelWidth("left");
+        setLeftPanelWidth(Math.min(LEFT_PANEL_WIDE_WIDTH, maxWidth));
+        return;
+      }
+      if (state.rightPanelWidth !== null) {
+        setRightPanelWidth(null);
+        return;
+      }
+      const maxWidth = computeMaxPanelWidth("right");
+      setRightPanelWidth(Math.min(RIGHT_PANEL_WIDE_WIDTH, maxWidth));
     },
-    [rightPanelOpen, setAiPanelWidth],
+    [computeMaxPanelWidth, setLeftPanelWidth, setRightPanelWidth],
   );
 
-  const handleAiResizeEnd = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    const drag = aiResizeRef.current;
+  const handlePanelResizeStart = useCallback(
+    (side: ResizablePanelSide, event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0 || isMobileViewport()) return;
+      event.preventDefault();
+      const element = side === "left" ? sidebarRef.current : rightPanelRef.current;
+      const minWidth = side === "left" ? LEFT_PANEL_MIN_WIDTH : RIGHT_PANEL_MIN_WIDTH;
+      const currentWidth = element?.getBoundingClientRect().width ?? minWidth;
+      panelResizeRef.current = {
+        side,
+        startX: event.clientX,
+        startWidth: currentWidth,
+        pointerId: event.pointerId,
+        moved: false,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+      setResizingSide(side);
+    },
+    [],
+  );
+
+  const handlePanelResizeMove = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      const drag = panelResizeRef.current;
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      const rawDelta = event.clientX - drag.startX;
+      if (!drag.moved) {
+        if (Math.abs(rawDelta) < RESIZE_DRAG_THRESHOLD_PX) return;
+        drag.moved = true;
+      }
+      const signedDelta = drag.side === "left" ? rawDelta : -rawDelta;
+      const minWidth = drag.side === "left" ? LEFT_PANEL_MIN_WIDTH : RIGHT_PANEL_MIN_WIDTH;
+      const maxWidth = computeMaxPanelWidth(drag.side);
+      const nextWidth = Math.round(Math.min(maxWidth, Math.max(minWidth, drag.startWidth + signedDelta)));
+      if (drag.side === "left") {
+        setLeftPanelWidth(nextWidth);
+      } else {
+        setRightPanelWidth(nextWidth);
+      }
+    },
+    [computeMaxPanelWidth, setLeftPanelWidth, setRightPanelWidth],
+  );
+
+  const handlePanelResizeEnd = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    const drag = panelResizeRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
-    aiResizeRef.current = null;
+    panelResizeRef.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    setResizingAi(false);
+    setResizingSide(null);
   }, []);
 
-  const handleAiResizeKeyDown = useCallback(
-    (event: ReactKeyboardEvent<HTMLDivElement>) => {
-      const maxWidth = computeMaxAiPanelWidth(rightPanelOpen);
-      const currentWidth =
-        aiPanelWidth ?? Math.round(sidebarRef.current?.getBoundingClientRect().width ?? AI_PANEL_MIN_WIDTH);
-      if (event.key === "ArrowRight") {
+  const handlePanelResizeKeyDown = useCallback(
+    (side: ResizablePanelSide, event: ReactKeyboardEvent<HTMLDivElement>) => {
+      const minWidth = side === "left" ? LEFT_PANEL_MIN_WIDTH : RIGHT_PANEL_MIN_WIDTH;
+      const maxWidth = computeMaxPanelWidth(side);
+      const storedWidth = side === "left" ? leftPanelWidth : rightPanelWidth;
+      const element = side === "left" ? sidebarRef.current : rightPanelRef.current;
+      const currentWidth = storedWidth ?? Math.round(element?.getBoundingClientRect().width ?? minWidth);
+      const setWidth = side === "left" ? setLeftPanelWidth : setRightPanelWidth;
+      const expandKey = side === "left" ? "ArrowRight" : "ArrowLeft";
+      const shrinkKey = side === "left" ? "ArrowLeft" : "ArrowRight";
+
+      if (event.key === expandKey) {
         event.preventDefault();
-        setAiPanelWidth(Math.min(maxWidth, currentWidth + 28));
-      } else if (event.key === "ArrowLeft") {
+        setWidth(Math.min(maxWidth, currentWidth + RESIZE_KEYBOARD_STEP_PX));
+      } else if (event.key === shrinkKey) {
         event.preventDefault();
-        setAiPanelWidth(Math.max(AI_PANEL_MIN_WIDTH, currentWidth - 28));
+        setWidth(Math.max(minWidth, currentWidth - RESIZE_KEYBOARD_STEP_PX));
       } else if (event.key === "Home") {
         event.preventDefault();
-        setAiPanelWidth(null);
+        setWidth(null);
       } else if (event.key === "Enter" || event.key === " ") {
         event.preventDefault();
-        handleToggleAiWide();
+        handleTogglePanelWidth(side);
       }
     },
-    [aiPanelWidth, handleToggleAiWide, rightPanelOpen, setAiPanelWidth],
+    [computeMaxPanelWidth, handleTogglePanelWidth, leftPanelWidth, rightPanelWidth, setLeftPanelWidth, setRightPanelWidth],
   );
 
   useEffect(() => {
     function onWindowResize() {
-      const current = useMapStore.getState().aiPanelWidth;
-      if (current === null || isMobileViewport()) return;
-      const maxWidth = computeMaxAiPanelWidth(useMapStore.getState().rightPanelOpen);
-      if (current > maxWidth) setAiPanelWidth(maxWidth);
+      const state = useMapStore.getState();
+      reconcilePanelWidths(state.leftPanelOpen, state.rightPanelOpen);
     }
     window.addEventListener("resize", onWindowResize);
     return () => window.removeEventListener("resize", onWindowResize);
-  }, [setAiPanelWidth]);
+  }, [reconcilePanelWidths]);
 
   const handleToggleLeftPanel = useCallback(() => {
     if (leftPanelOpen) setLeftPanelOpen(false);
@@ -379,13 +590,21 @@ export function MapWorkspace({
       }
       const useAdminScope =
         poiFilter.scope === "admin" || (poiFilter.scope === "auto" && Boolean(selectedAdminUnit));
-      if (
-        useAdminScope &&
-        selectedAdminUnit &&
-        typeof props.adminUnitId === "string" &&
-        props.adminUnitId !== selectedAdminUnit.id
-      ) {
-        return null;
+      if (useAdminScope && selectedAdminUnit) {
+        if (
+          selectedAdminUnit.level === "commune" &&
+          typeof props.adminUnitId === "string" &&
+          props.adminUnitId !== selectedAdminUnit.id
+        ) {
+          return null;
+        }
+        if (selectedAdminUnit.level !== "commune" && selectedAdminUnit.bounds) {
+          const [west, south, east, north] = selectedAdminUnit.bounds;
+          const [lng, lat] = rawSelection.at;
+          if (lng < west || lng > east || lat < south || lat > north) {
+            return null;
+          }
+        }
       }
       return rawSelection;
     }
@@ -446,9 +665,7 @@ export function MapWorkspace({
       : data.adminShowingCommunes === false
         ? "province"
         : adminLevelFilter === "auto"
-          ? (viewport?.zoom ?? 5) >= 8
-            ? "commune"
-            : "province"
+          ? autoAdminLevel
           : adminLevelFilter;
 
   const highlightFeature = useMemo<Feature | null>(() => {
@@ -471,12 +688,19 @@ export function MapWorkspace({
     return null;
   }, [displayedAdminLevel, selectedAdminUnit, selection]);
 
-  const handleResetToVietnam = useCallback(() => {
-    setSelection(null);
+  const handleClearAdminScope = useCallback(() => {
     setSelectedAdminUnit(null);
-    setBufferZone(null);
-    setRequestedRightView("overview");
-  }, [setBufferZone, setSelectedAdminUnit, setSelection]);
+    const currentSelection = useMapStore.getState().selection;
+    if (currentSelection) {
+      const currentLayer = data.layers.find(({ slug }) => slug === currentSelection.layerId);
+      if (currentLayer?.kind === "admin" || currentLayer?.kind === "demographics") {
+        setSelection(null);
+        setRequestedRightView("overview");
+      }
+    } else {
+      setRequestedRightView("overview");
+    }
+  }, [data.layers, setSelectedAdminUnit, setSelection]);
 
   // Zooming out only exits commune drilldown so nationwide provinces appear again
   // without wiping the user's active admin unit, demographics, or POI scope.
@@ -485,23 +709,83 @@ export function MapWorkspace({
   }, [setProvinceDrilldownActive]);
 
   const closeSelection = useCallback(() => {
+    const state = useMapStore.getState();
+    const currentSelection = state.selection;
+    const currentUnit = state.selectedAdminUnit;
+    const currentLayer = currentSelection
+      ? data.layers.find(({ slug }) => slug === currentSelection.layerId)
+      : undefined;
+    const closingActiveAdminUnit = Boolean(
+      currentSelection &&
+        currentUnit &&
+        (currentLayer?.kind === "admin" || currentLayer?.kind === "demographics") &&
+        selectedAdminUnitFromFeature(currentSelection.feature)?.id === currentUnit.id,
+    );
+
     setSelection(null);
-    if (!useMapStore.getState().selectedAdminUnit) {
+    if (closingActiveAdminUnit) {
+      setSelectedAdminUnit(null);
+      setRequestedRightView("overview");
+    } else if (!currentUnit) {
       setRequestedRightView("overview");
     }
     requestAnimationFrame(() => overviewHeading.current?.focus({ preventScroll: true }));
-  }, [setSelection]);
+  }, [data.layers, setSelectedAdminUnit, setSelection]);
 
   useEffect(() => {
-    function onEscape(event: KeyboardEvent) {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      if (expanded) setExpanded(false);
-      else if (selection) closeSelection();
-      else if (mobilePanel !== "map") setMobilePanel("map");
+    function onGlobalKeyDown(event: KeyboardEvent) {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        if (bufferPickMode) setBufferPickMode(false);
+        else if (railOverflowOpen) setRailOverflowOpen(false);
+        else if (expanded) setExpanded(false);
+        else if (selection) closeSelection();
+        else if (mobilePanel !== "map") setMobilePanel("map");
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey || isMobileViewport()) return;
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.key === "[") {
+        event.preventDefault();
+        handleToggleLeftPanel();
+      } else if (event.key === "]") {
+        event.preventDefault();
+        handleToggleRightPanel();
+      }
     }
-    window.addEventListener("keydown", onEscape);
-    return () => window.removeEventListener("keydown", onEscape);
-  }, [closeSelection, expanded, mobilePanel, selection]);
+    window.addEventListener("keydown", onGlobalKeyDown);
+    return () => window.removeEventListener("keydown", onGlobalKeyDown);
+  }, [
+    bufferPickMode,
+    closeSelection,
+    expanded,
+    handleToggleLeftPanel,
+    handleToggleRightPanel,
+    mobilePanel,
+    railOverflowOpen,
+    selection,
+    setBufferPickMode,
+  ]);
+
+  useEffect(() => {
+    if (!railOverflowOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (railOverflowRef.current && !railOverflowRef.current.contains(event.target as Node)) {
+        setRailOverflowOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [railOverflowOpen]);
 
   const handleSelectFeature = useCallback(
     (next: MapSelection | null) => {
@@ -574,7 +858,14 @@ export function MapWorkspace({
         setMobilePanel("map");
         return;
       }
-      if (tab === "admin" || tab === "poi" || tab === "h3" || tab === "custom-layers" || tab === "ai") {
+      if (
+        tab === "admin" ||
+        tab === "poi" ||
+        tab === "h3" ||
+        tab === "buffer" ||
+        tab === "custom-layers" ||
+        tab === "ai"
+      ) {
         setLayersOpen(false);
         setExpanded(false);
         setLeftTab(tab);
@@ -649,12 +940,47 @@ export function MapWorkspace({
     [data.layers, mobilePanel, openRightPanel, setSelectedAdminUnit, setSelection],
   );
 
+  useMapLaunchParams(initialLaunchParams, {
+    userId,
+    configured,
+    onSelectAdminUnit: handleSelectAdminUnit,
+  });
+
   const openAdminHistory = useCallback(() => {
     if (!selectedAdminUnit) return;
     setLayerSetting("dia-gioi", { visible: true });
     setProvinceDrilldownActive(true);
     handleSelectFeature(buildAdminSelection(selectedAdminUnit));
   }, [handleSelectFeature, selectedAdminUnit, setLayerSetting, setProvinceDrilldownActive]);
+
+  const handlePickBufferPoint = useCallback(
+    (picked: MapPickedPoint) => {
+      const currentZone = useMapStore.getState().bufferZone;
+      const keepMulti =
+        currentZone?.radiiMeters && currentZone.radiiMeters.length >= 2
+          ? [...currentZone.radiiMeters].sort((a, b) => a - b)
+          : undefined;
+      const radiusMeters = keepMulti
+        ? keepMulti[keepMulti.length - 1]!
+        : (currentZone?.radiusMeters ?? DEFAULT_SINGLE_BUFFER_RADIUS);
+
+      setBufferPickMode(false);
+      setBufferZone({
+        lng: picked.at[0],
+        lat: picked.at[1],
+        radiusMeters,
+        ...(keepMulti ? { radiiMeters: keepMulti } : {}),
+        label: picked.suggestedLabel ?? "Điểm khảo sát",
+        categoryFilter: currentZone?.categoryFilter ?? null,
+      });
+      focusBounds(computeBufferBounds(picked.at[0], picked.at[1], radiusMeters), {
+        maxZoom: maxZoomForBufferRadius(radiusMeters),
+      });
+      setLeftTab("buffer");
+      openLeftPanel();
+    },
+    [focusBounds, openLeftPanel, setBufferPickMode, setBufferZone, setLeftTab],
+  );
 
   const sharedPanelProps: FeaturePanelProps = {
     userId,
@@ -667,10 +993,113 @@ export function MapWorkspace({
     onNavigateTab: handleNavigateTab,
   };
 
-  const activeLeftTabMeta = leftWorkspaceTabs.find((tab) => tab.id === leftTab) ?? leftWorkspaceTabs[0];
+  const activeLeftTabMeta = getLeftModuleMeta(leftTab);
   const isCurrentPeriod = referenceDate >= "2025-07-01";
   const isHistorical2024 = referenceDate === HISTORICAL_PRESET_DATE;
   const isCustomHistoricalDate = !isCurrentPeriod && !isHistorical2024;
+
+  const activeLinkedSlug = activeLeftTabMeta.linkedLayerSlug;
+  const activeLinkedVisible = activeLinkedSlug
+    ? (layerSettings[activeLinkedSlug] ?? defaultLayerSetting(activeLinkedSlug)).visible
+    : false;
+
+  const visibleCustomLayerCount = useMemo(() => {
+    if (!data.authenticated) return 0;
+    return data.layers.filter(
+      (layer) => layer.kind === "custom" && (layerSettings[layer.slug] ?? defaultLayerSetting(layer.slug)).visible,
+    ).length;
+  }, [data.authenticated, data.layers, layerSettings]);
+
+  const getRailIndicator = useCallback(
+    (id: LeftWorkspaceTab): { badge?: number; dot?: boolean; pulse?: boolean } => {
+      if (!data.authenticated) return {};
+      if (id === "admin") {
+        if (compareUnitsCount > 0) return { badge: compareUnitsCount };
+        if (adminChoroplethMode !== "none" || !isCurrentPeriod) return { dot: true };
+        return {};
+      }
+      if (id === "poi") {
+        if (poiFilter.query.trim() || poiFilter.category) return { dot: true };
+        return {};
+      }
+      if (id === "h3") {
+        const h3Vis = (layerSettings.h3 ?? defaultLayerSetting("h3")).visible;
+        return h3Vis ? { dot: true } : {};
+      }
+      if (id === "buffer") {
+        if (bufferPickMode) return { dot: true, pulse: true };
+        if (bufferZone) {
+          if (bufferZone.radiiMeters && bufferZone.radiiMeters.length >= 2) {
+            return { badge: bufferZone.radiiMeters.length };
+          }
+          return { dot: true };
+        }
+        return {};
+      }
+      if (id === "custom-layers") {
+        return visibleCustomLayerCount > 0 ? { badge: visibleCustomLayerCount } : {};
+      }
+      if (id === "ai") {
+        return aiStreaming ? { dot: true, pulse: true } : {};
+      }
+      return {};
+    },
+    [
+      adminChoroplethMode,
+      aiStreaming,
+      bufferPickMode,
+      bufferZone,
+      compareUnitsCount,
+      data.authenticated,
+      isCurrentPeriod,
+      layerSettings,
+      poiFilter.category,
+      poiFilter.query,
+      visibleCustomLayerCount,
+    ],
+  );
+
+  function handleToggleActiveLinkedLayer() {
+    if (!activeLinkedSlug) return;
+    const nextVisible = !activeLinkedVisible;
+    setLayerSetting(activeLinkedSlug, { visible: nextVisible });
+    if (nextVisible && activeLinkedSlug === "h3" && viewport && !h3ZoomActive) {
+      focusPoint(viewport.center, H3_FOCUS_ZOOM);
+    }
+  }
+
+  const renderRailButton = (mod: LeftWorkspaceModuleMeta) => {
+    const Icon = mod.icon;
+    const indicator = getRailIndicator(mod.id);
+    const pressed = leftPanelOpen && leftTab === mod.id;
+    return (
+      <button
+        key={mod.id}
+        type="button"
+        className="gis-rail-item"
+        data-copilot={mod.isCopilot || undefined}
+        title={mod.tooltip}
+        aria-label={mod.tooltip}
+        aria-pressed={pressed}
+        onClick={() => {
+          setRailOverflowOpen(false);
+          handleSelectRailTab(mod.id);
+        }}
+      >
+        <span className="gis-rail-icon-wrap">
+          <Icon size={20} />
+          {indicator.badge !== undefined ? (
+            <span className="gis-rail-badge" aria-hidden="true">
+              {indicator.badge}
+            </span>
+          ) : indicator.dot ? (
+            <span className="gis-rail-dot" data-pulse={indicator.pulse || undefined} aria-hidden="true" />
+          ) : null}
+        </span>
+        <span className="gis-rail-label">{mod.shortLabel}</span>
+      </button>
+    );
+  };
 
   const hasContextDetail = Boolean(selection || selectedAdminUnit);
   const effectiveRightView: RightPanelView =
@@ -678,9 +1107,12 @@ export function MapWorkspace({
 
   const selectionShowsSameAdmin = Boolean(
     selection &&
-      selectedLayer?.kind === "admin" &&
+      (selectedLayer?.kind === "admin" || selectedLayer?.kind === "demographics") &&
       selectedAdminUnit &&
       selectedAdminUnitFromFeature(selection.feature)?.id === selectedAdminUnit.id,
+  );
+  const detailAlreadyShowsDemographics = Boolean(
+    selection && selectedLayer?.kind === "demographics" && selectionShowsSameAdmin,
   );
 
   const normalizedObjectQuery = searchText(objectQuery.trim());
@@ -692,7 +1124,7 @@ export function MapWorkspace({
           const at = featureCenter(feature);
           if (!at) return null;
           const name = featureName(feature);
-          const subtitle = formatObjectSubtitle(overlay.kind, feature);
+          const subtitle = formatFeatureSubtitle(overlay.kind, feature, { includeAdminLevel: true });
           if (
             normalizedObjectQuery &&
             !searchText(name).includes(normalizedObjectQuery) &&
@@ -708,18 +1140,22 @@ export function MapWorkspace({
     });
   }, [activeOverlays, data.layers, normalizedObjectQuery]);
 
+  const workspaceStyle = useMemo<CSSProperties | undefined>(() => {
+    if (leftPanelWidth === null && rightPanelWidth === null) return undefined;
+    const style: Record<string, string> = {};
+    if (leftPanelWidth !== null) style["--gis-left-w"] = `${leftPanelWidth}px`;
+    if (rightPanelWidth !== null) style["--gis-right-w"] = `${rightPanelWidth}px`;
+    return style as CSSProperties;
+  }, [leftPanelWidth, rightPanelWidth]);
+
   return (
     <div
       className="gis-workspace"
       data-expanded={expanded}
       data-left-open={leftPanelOpen}
       data-right-open={rightPanelOpen}
-      data-resizing={resizingAi ? "true" : undefined}
-      style={
-        leftTab === "ai" && aiPanelWidth !== null
-          ? ({ "--gis-left-w": `${aiPanelWidth}px` } as CSSProperties)
-          : undefined
-      }
+      data-resizing={resizingSide ?? undefined}
+      style={workspaceStyle}
     >
       <a href="#gis-main" className="gis-skip">
         Đến không gian bản đồ
@@ -728,15 +1164,7 @@ export function MapWorkspace({
 
       <header className="gis-header">
         <div className="gis-header-left">
-          <div className="gis-brand">
-            <span className="gis-brand-mark">
-              <AppLogo size={26} tone="brand" />
-            </span>
-            <div className="gis-brand-text">
-              <strong>WebGIS</strong>
-              <small>Thị trường Việt Nam</small>
-            </div>
-          </div>
+          <WorkspaceBrand size={26} />
         </div>
 
         <div className="gis-header-center">
@@ -771,26 +1199,19 @@ export function MapWorkspace({
         className="gis-body"
         data-panel={mobilePanel}
         data-left-open={leftPanelOpen}
+        data-left-tab={leftTab}
         data-right-open={rightPanelOpen}
-        data-resizing={resizingAi ? "true" : undefined}
+        data-resizing={resizingSide ?? undefined}
         id="gis-main"
         tabIndex={-1}
       >
-        <div className="gis-left-dock" id="gis-left-dock">
+        <div ref={leftDockRef} className="gis-left-dock" id="gis-left-dock">
           <div className="gis-dock-header">
-            <div className="gis-brand" title="WebGIS — Thị trường Việt Nam">
-              <span className="gis-brand-mark">
-                <AppLogo size={28} tone="brand" />
-              </span>
-              <div className="gis-brand-text">
-                <strong>WebGIS</strong>
-                <small>Thị trường Việt Nam</small>
-              </div>
-            </div>
+            <WorkspaceBrand size={28} title="WebGIS — Thị trường Việt Nam" />
             <button
               type="button"
               className="gis-icon gis-neutral-button gis-panel-toggle gis-dock-collapse"
-              title="Thu gọn bảng điều khiển"
+              title="Thu gọn bảng điều khiển (Phím tắt: [)"
               aria-label="Thu gọn bảng điều khiển"
               tabIndex={leftPanelOpen ? 0 : -1}
               aria-hidden={!leftPanelOpen}
@@ -801,26 +1222,60 @@ export function MapWorkspace({
           </div>
 
           <div className="gis-dock-body">
-            <nav className="gis-nav-rail" id="gis-nav-rail" aria-label="Nhóm công cụ và tài khoản">
-              <div className="gis-nav-rail-tabs" role="group" aria-label="Nhóm công cụ bản đồ">
-                {leftWorkspaceTabs.map(({ id, label, shortLabel, icon: Icon }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className="gis-rail-item"
-                    title={label}
-                    aria-label={label}
-                    aria-pressed={leftPanelOpen && leftTab === id}
-                    onClick={() => handleSelectRailTab(id)}
-                  >
-                    <Icon size={20} />
-                    <span className="gis-rail-label">{shortLabel}</span>
-                  </button>
-                ))}
+            <nav ref={navRailRef} className="gis-nav-rail" id="gis-nav-rail" aria-label="Nhóm công cụ và tài khoản">
+              <div className="gis-nav-rail-tabs" role="group" aria-label="Nhóm công cụ khám phá bản đồ">
+                {PRIMARY_LEFT_MODULES.map(renderRailButton)}
+
+                {OVERFLOW_LEFT_MODULES.length > 0 && (
+                  <div className="gis-rail-overflow-wrap" ref={railOverflowRef}>
+                    <button
+                      type="button"
+                      className="gis-rail-item"
+                      title="Công cụ mở rộng khác"
+                      aria-label="Công cụ mở rộng khác"
+                      aria-expanded={railOverflowOpen}
+                      aria-pressed={
+                        railOverflowOpen ||
+                        (leftPanelOpen && OVERFLOW_LEFT_MODULES.some((m) => m.id === leftTab))
+                      }
+                      onClick={() => setRailOverflowOpen((prev) => !prev)}
+                    >
+                      <DotsIcon size={20} />
+                      <span className="gis-rail-label">Khác</span>
+                    </button>
+
+                    {railOverflowOpen && (
+                      <div className="gis-rail-overflow-popover" role="group" aria-label="Công cụ mở rộng">
+                        {OVERFLOW_LEFT_MODULES.map((mod) => {
+                          const Icon = mod.icon;
+                          return (
+                            <button
+                              key={mod.id}
+                              type="button"
+                              className="gis-rail-overflow-item"
+                              aria-pressed={leftPanelOpen && leftTab === mod.id}
+                              onClick={() => {
+                                setRailOverflowOpen(false);
+                                handleSelectRailTab(mod.id);
+                              }}
+                            >
+                              <Icon size={16} />
+                              <span>{mod.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
-              <div className="gis-nav-rail-footer">
-                {userId ? <AccountMenu userEmail={userEmail} authAction={authAction} placement="rail" /> : authAction}
+              <div className="gis-nav-rail-bottom">
+                {BOTTOM_LEFT_MODULES.map(renderRailButton)}
+
+                <div className="gis-nav-rail-footer">
+                  {userId ? <AccountMenu userEmail={userEmail} authAction={authAction} placement="rail" /> : authAction}
+                </div>
               </div>
             </nav>
 
@@ -835,31 +1290,65 @@ export function MapWorkspace({
                 data-tab={leftTab}
                 aria-labelledby="left-panel-heading"
               >
-                <div className="gis-section-heading gis-card-heading">
-                  <activeLeftTabMeta.icon size={16} />
-                  <h2 id="left-panel-heading">{activeLeftTabMeta.label}</h2>
-                  {leftTab === "ai" && (
-                    <button
-                      type="button"
-                      className="gis-icon gis-neutral-button gis-panel-toggle gis-ai-width-toggle"
-                      aria-pressed={isAiWide}
-                      title={isAiWide ? "Thu hẹp khung chat" : "Mở rộng khung chat theo chiều ngang"}
-                      aria-label={isAiWide ? "Thu hẹp khung chat" : "Mở rộng khung chat theo chiều ngang"}
-                      onClick={handleToggleAiWide}
-                    >
-                      {isAiWide ? <ShrinkWidthIcon size={16} /> : <ExpandWidthIcon size={16} />}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="gis-icon gis-neutral-button gis-mobile-close"
-                    title="Đóng bảng và quay lại bản đồ"
-                    aria-label="Đóng bảng và quay lại bản đồ"
-                    onClick={() => setMobilePanel("map")}
-                  >
-                    <CloseIcon size={16} />
-                  </button>
-                </div>
+                {!activeLeftTabMeta.customHeader && (
+                  <div className="gis-section-heading gis-card-heading">
+                    <activeLeftTabMeta.icon size={16} />
+                    <h2 id="left-panel-heading">{activeLeftTabMeta.label}</h2>
+
+                    <div className="gis-panel-header-tools">
+                      {data.authenticated && activeLinkedSlug && (
+                        <div
+                          className="gis-header-layer-toggle"
+                          data-visible={activeLinkedVisible}
+                          title={
+                            activeLinkedVisible
+                              ? `Đang hiển thị lớp ${activeLeftTabMeta.label.toLowerCase()} trên bản đồ`
+                              : `Hiện lớp ${activeLeftTabMeta.label.toLowerCase()} trên bản đồ`
+                          }
+                          onClick={handleToggleActiveLinkedLayer}
+                        >
+                          <span className="gis-header-layer-label" aria-hidden="true">
+                            {activeLinkedVisible ? "Hiện lớp" : "Ẩn lớp"}
+                          </span>
+                          <button
+                            type="button"
+                            role="switch"
+                            className="gis-switch"
+                            aria-checked={activeLinkedVisible}
+                            aria-label={`Hiển thị lớp ${activeLeftTabMeta.label} trên bản đồ`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleToggleActiveLinkedLayer();
+                            }}
+                          >
+                            <span aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
+
+                      <button
+                        type="button"
+                        className="gis-icon gis-neutral-button gis-panel-toggle gis-left-width-toggle"
+                        aria-pressed={isLeftWide}
+                        title={isLeftWide ? "Thu hẹp bảng điều khiển" : "Mở rộng bảng điều khiển theo chiều ngang"}
+                        aria-label={isLeftWide ? "Thu hẹp bảng điều khiển" : "Mở rộng bảng điều khiển theo chiều ngang"}
+                        onClick={handleToggleAiWide}
+                      >
+                        {isLeftWide ? <ShrinkWidthIcon size={15} /> : <ExpandWidthIcon size={15} />}
+                      </button>
+
+                      <button
+                        type="button"
+                        className="gis-icon gis-neutral-button gis-mobile-close"
+                        title="Đóng bảng và quay lại bản đồ"
+                        aria-label="Đóng bảng và quay lại bản đồ"
+                        onClick={() => setMobilePanel("map")}
+                      >
+                        <CloseIcon size={16} />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="gis-sidebar-scroll">
                   {leftTab === "admin" ? (
@@ -868,39 +1357,54 @@ export function MapWorkspace({
                     <PoiPanel {...sharedPanelProps} />
                   ) : leftTab === "h3" ? (
                     <H3Panel {...sharedPanelProps} />
+                  ) : leftTab === "buffer" ? (
+                    <BufferPanel
+                      {...sharedPanelProps}
+                      onStartMobilePick={() => {
+                        if (isMobileViewport()) setMobilePanel("map");
+                      }}
+                    />
                   ) : leftTab === "custom-layers" ? (
                     <CustomLayersPanel {...sharedPanelProps} />
                   ) : null}
                   <div className="gis-ai-tab-host" hidden={leftTab !== "ai"}>
-                    <AiPanel key={userId ?? "guest"} {...sharedPanelProps} />
+                    <AiPanel
+                      key={userId ?? "guest"}
+                      {...sharedPanelProps}
+                      isActiveTab={leftTab === "ai"}
+                      isWide={isLeftWide}
+                      onToggleWide={handleToggleAiWide}
+                      onMobileClose={() => setMobilePanel("map")}
+                      onStreamingChange={setAiStreaming}
+                    />
                   </div>
                 </div>
-
-                {!configured && (
-                  <div className="gis-sidebar-notice" role="status">
-                    Dịch vụ dữ liệu chưa kết nối · chỉ hiển thị bản đồ nền.
-                  </div>
-                )}
-
-                {leftTab === "ai" && leftPanelOpen && (
-                  <div
-                    role="separator"
-                    aria-orientation="vertical"
-                    aria-label="Kéo để thay đổi chiều rộng khung chat WebGIS AI"
-                    tabIndex={0}
-                    className="gis-ai-resize-handle"
-                    title="Kéo để điều chỉnh chiều rộng · Nhấp đúp để mở rộng/thu hẹp"
-                    onPointerDown={handleAiResizeStart}
-                    onPointerMove={handleAiResizeMove}
-                    onPointerUp={handleAiResizeEnd}
-                    onPointerCancel={handleAiResizeEnd}
-                    onDoubleClick={handleToggleAiWide}
-                    onKeyDown={handleAiResizeKeyDown}
-                  />
-                )}
               </section>
             </aside>
           </div>
+
+          {leftPanelOpen && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-controls="gis-sidebar"
+              aria-label="Kéo để chỉnh chiều rộng bảng điều khiển trái"
+              aria-valuemin={LEFT_PANEL_MIN_WIDTH}
+              aria-valuemax={LEFT_PANEL_MAX_WIDTH}
+              aria-valuenow={leftPanelWidth ?? undefined}
+              tabIndex={0}
+              className="gis-resize-handle"
+              data-side="left"
+              title="Kéo để chỉnh chiều rộng · Nhấp đúp để đặt lại hoặc mở rộng"
+              onPointerDown={(event) => handlePanelResizeStart("left", event)}
+              onPointerMove={handlePanelResizeMove}
+              onPointerUp={handlePanelResizeEnd}
+              onPointerCancel={handlePanelResizeEnd}
+              onLostPointerCapture={handlePanelResizeEnd}
+              onDoubleClick={() => handleTogglePanelWidth("left")}
+              onKeyDown={(event) => handlePanelResizeKeyDown("left", event)}
+            />
+          )}
         </div>
 
         {!leftPanelOpen && (
@@ -908,7 +1412,7 @@ export function MapWorkspace({
             type="button"
             className="gis-icon gis-map-glass gis-edge-reopen gis-panel-toggle"
             data-side="left"
-            title="Mở bảng điều khiển"
+            title="Mở bảng điều khiển (Phím tắt: [)"
             aria-label="Mở bảng điều khiển"
             onClick={openLeftPanel}
           >
@@ -921,7 +1425,7 @@ export function MapWorkspace({
             type="button"
             className="gis-icon gis-map-glass gis-edge-reopen gis-panel-toggle"
             data-side="right"
-            title="Mở bảng phân tích"
+            title="Mở bảng phân tích (Phím tắt: ])"
             aria-label="Mở bảng phân tích"
             onClick={openRightPanel}
           >
@@ -938,7 +1442,15 @@ export function MapWorkspace({
           anyLayerFetching={data.anyLayerFetching}
           highlightFeature={highlightFeature}
           bufferZone={bufferZone}
-          onClearBuffer={() => setBufferZone(null)}
+          bufferPickMode={bufferPickMode}
+          isBufferPanelActive={leftPanelOpen && leftTab === "buffer"}
+          onPickBufferPoint={handlePickBufferPoint}
+          onCancelBufferPick={() => setBufferPickMode(false)}
+          onOpenBufferPanel={() => handleNavigateTab("buffer")}
+          onClearBuffer={() => {
+            setBufferPickMode(false);
+            setBufferZone(null);
+          }}
           selection={selection}
           focusCommand={focusCommand}
           scopedProvince={data.scopedProvince}
@@ -946,7 +1458,7 @@ export function MapWorkspace({
           provinceScopeActive={data.provinceScopeActive}
           onSelect={handleSelectFeature}
           onExitProvinceScope={handleExitProvinceScope}
-          onResetView={handleResetToVietnam}
+          onClearScope={handleClearAdminScope}
           expanded={expanded}
           onExpand={() => setExpanded((value) => !value)}
           h3ZoomHint={data.h3ZoomHint}
@@ -975,7 +1487,7 @@ export function MapWorkspace({
                     aria-pressed={isHistorical2024}
                     onClick={() => setReferenceDate(HISTORICAL_PRESET_DATE)}
                   >
-                    2024
+                    Trước 07/2025
                   </button>
                   {isCustomHistoricalDate && (
                     <button
@@ -1007,46 +1519,71 @@ export function MapWorkspace({
           }
         />
 
-        <aside className="gis-right" id="gis-inspector" aria-label="Tổng quan và chi tiết phân tích">
+        <aside ref={rightPanelRef} className="gis-right" id="gis-inspector" aria-label="Tổng quan và chi tiết phân tích">
+          {rightPanelOpen && (
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-controls="gis-inspector"
+              aria-label="Kéo để chỉnh chiều rộng bảng phân tích phải"
+              aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
+              aria-valuemax={RIGHT_PANEL_MAX_WIDTH}
+              aria-valuenow={rightPanelWidth ?? undefined}
+              tabIndex={0}
+              className="gis-resize-handle"
+              data-side="right"
+              title="Kéo để chỉnh chiều rộng · Nhấp đúp để đặt lại hoặc mở rộng"
+              onPointerDown={(event) => handlePanelResizeStart("right", event)}
+              onPointerMove={handlePanelResizeMove}
+              onPointerUp={handlePanelResizeEnd}
+              onPointerCancel={handlePanelResizeEnd}
+              onLostPointerCapture={handlePanelResizeEnd}
+              onDoubleClick={() => handleTogglePanelWidth("right")}
+              onKeyDown={(event) => handlePanelResizeKeyDown("right", event)}
+            />
+          )}
+
           <div className="gis-right-dock-header">
             <div className="gis-right-dock-title">
               <ChartBarIcon size={15} />
               <span>Phân tích thị trường</span>
             </div>
 
-            <button
-              type="button"
-              className="gis-icon gis-neutral-button gis-panel-toggle gis-dock-collapse"
-              title="Thu gọn bảng phân tích"
-              aria-label="Thu gọn bảng phân tích"
-              onClick={handleToggleRightPanel}
-            >
-              <PanelRightCloseIcon size={16} />
-            </button>
-            <button
-              type="button"
-              className="gis-icon gis-neutral-button gis-mobile-close"
-              title="Đóng bảng và quay lại bản đồ"
-              aria-label="Đóng bảng và quay lại bản đồ"
-              onClick={() => setMobilePanel("map")}
-            >
-              <CloseIcon size={16} />
-            </button>
+            <div className="gis-right-dock-actions">
+              <button
+                type="button"
+                className="gis-icon gis-neutral-button gis-panel-toggle gis-right-width-toggle"
+                aria-pressed={isRightWide}
+                title={isRightWide ? "Thu hẹp bảng phân tích" : "Mở rộng bảng phân tích theo chiều ngang"}
+                aria-label={isRightWide ? "Thu hẹp bảng phân tích" : "Mở rộng bảng phân tích theo chiều ngang"}
+                onClick={handleToggleRightWide}
+              >
+                {isRightWide ? <ExpandWidthIcon size={16} /> : <ShrinkWidthIcon size={16} />}
+              </button>
+              <button
+                type="button"
+                className="gis-icon gis-neutral-button gis-panel-toggle gis-dock-collapse"
+                title="Thu gọn bảng phân tích"
+                aria-label="Thu gọn bảng phân tích"
+                onClick={handleToggleRightPanel}
+              >
+                <PanelRightCloseIcon size={16} />
+              </button>
+              <button
+                type="button"
+                className="gis-icon gis-neutral-button gis-mobile-close"
+                title="Đóng bảng và quay lại bản đồ"
+                aria-label="Đóng bảng và quay lại bản đồ"
+                onClick={() => setMobilePanel("map")}
+              >
+                <CloseIcon size={16} />
+              </button>
+            </div>
           </div>
 
-          {/* Sticky View Switcher Row for Right Dock */}
+          {/* Sticky View Switcher Row for Right Dock (Fixed tab positions to prevent layout shift) */}
           <div className="gis-right-bar">
             <div className="gis-right-tabs" role="tablist" aria-label="Chế độ xem phân tích">
-              {hasContextDetail && (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={effectiveRightView === "detail"}
-                  onClick={() => setRequestedRightView("detail")}
-                >
-                  Chi tiết
-                </button>
-              )}
               <button
                 type="button"
                 role="tab"
@@ -1066,6 +1603,16 @@ export function MapWorkspace({
                   <span className="gis-tab-count">{number.format(totalVisibleObjects)}</span>
                 )}
               </button>
+              {hasContextDetail && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveRightView === "detail"}
+                  onClick={() => setRequestedRightView("detail")}
+                >
+                  Chi tiết
+                </button>
+              )}
             </div>
           </div>
 
@@ -1079,6 +1626,7 @@ export function MapWorkspace({
                       selection={selection}
                       layer={selectedLayer ?? undefined}
                       userId={userId}
+                      configured={configured}
                       selectedAdminUnit={selectedAdminUnit}
                       referenceDate={referenceDate}
                       onSelectAdminUnit={handleSelectAdminUnit}
@@ -1144,7 +1692,7 @@ export function MapWorkspace({
                         <div className="gis-layer-alert" role="status">
                           <span>
                             <AlertIcon size={14} style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
-                            Không có hiệu lực vào ngày <strong>{referenceDate}</strong>.
+                            Không có hiệu lực vào ngày <strong>{formatViDate(referenceDate)}</strong>.
                           </span>
                           {selectedAdminUnit.validFrom && (
                             <button
@@ -1160,7 +1708,7 @@ export function MapWorkspace({
                     </section>
                   )}
 
-                  {selectedAdminUnit && (
+                  {selectedAdminUnit && !detailAlreadyShowsDemographics && (
                     <section
                       ref={demographicsCardRef}
                       className="gis-right-section"
@@ -1169,9 +1717,30 @@ export function MapWorkspace({
                       <div className="gis-section-heading gis-card-heading">
                         <DemographicsIcon size={16} />
                         <h2 id="demographics-card-heading">Dân số &amp; Thu nhập</h2>
-                        <span className="gis-badge">{selectedAdminUnit.name}</span>
+                        {!selectionShowsSameAdmin && <span className="gis-badge">{selectedAdminUnit.name}</span>}
+                        {userId && (
+                          <button
+                            type="button"
+                            className="gis-inline-ai-chip"
+                            title={`Phân tích xu hướng nhân khẩu học tại ${selectedAdminUnit.name} bằng WebGIS AI`}
+                            onClick={() => {
+                              setAiPendingPrompt(
+                                `Phân tích xu hướng dân số, số hộ, thu nhập bình quân qua các năm và đánh giá tiềm năng thị trường tại ${selectedAdminUnit.name}`,
+                              );
+                              handleNavigateTab("ai");
+                            }}
+                          >
+                            <WebgisAiIcon size={13} />
+                            <span>Hỏi AI</span>
+                          </button>
+                        )}
                       </div>
-                      <DemographicsPanel {...sharedPanelProps} embedded />
+                      <DemographicsPanel
+                        userId={userId}
+                        configured={configured}
+                        selectedAdminUnit={selectedAdminUnit}
+                        hideAiCta
+                      />
                     </section>
                   )}
                 </>
@@ -1181,85 +1750,16 @@ export function MapWorkspace({
               {effectiveRightView === "overview" && (
                 <>
                   <section className="gis-right-section" aria-labelledby="analysis-heading">
-                    <div className="gis-section-heading gis-card-heading">
-                      <ChartBarIcon size={16} />
-                      <h2 id="analysis-heading" tabIndex={-1} ref={overviewHeading}>
-                        Tổng quan thị trường
-                      </h2>
-                    </div>
-                    <AnalyticsPanel userId={userId} configured={configured} />
-                  </section>
-
-                  <section className="gis-right-section" aria-labelledby="layer-guide-heading">
-                    <div className="gis-section-heading gis-card-heading">
-                      <LayersIcon size={16} />
-                      <h2 id="layer-guide-heading">Lớp dữ liệu bản đồ</h2>
-                      {data.authenticated && (
-                        <button
-                          type="button"
-                          className="gis-text-button gis-card-action-link"
-                          onClick={() => handleNavigateTab("layers")}
-                        >
-                          Tùy chỉnh
-                        </button>
-                      )}
-                    </div>
-                    <ul className="gis-guide-list">
-                      {data.layers.map(({ slug, name, kind, description }) => {
-                        const Icon = layerIcons[kind];
-                        const visible =
-                          data.authenticated && (layerSettings[slug] ?? defaultLayerSetting(slug)).visible;
-                        if (data.authenticated) {
-                          return (
-                            <li key={slug}>
-                              <button
-                                type="button"
-                                className="gis-guide-item gis-guide-toggle"
-                                data-visible={visible}
-                                aria-pressed={visible}
-                                onClick={() => setLayerSetting(slug, { visible: !visible })}
-                              >
-                                <span className="gis-layer-icon">
-                                  <Icon size={16} />
-                                  <i
-                                    className="gis-layer-swatch"
-                                    style={{ backgroundColor: layerColors[kind] }}
-                                    aria-hidden="true"
-                                  />
-                                </span>
-                                <div className="gis-guide-meta">
-                                  <div className="gis-guide-title-row">
-                                    <strong>{name}</strong>
-                                    <span className="gis-guide-state" data-active={visible}>
-                                      {visible ? "Đang bật" : "Đang tắt"}
-                                    </span>
-                                  </div>
-                                  <p>{description || "Lớp dữ liệu địa lý trên bản đồ."}</p>
-                                </div>
-                              </button>
-                            </li>
-                          );
-                        }
-                        return (
-                          <li key={slug} className="gis-guide-item" data-visible="false">
-                            <span className="gis-layer-icon">
-                              <Icon size={16} />
-                              <i
-                                className="gis-layer-swatch"
-                                style={{ backgroundColor: layerColors[kind] }}
-                                aria-hidden="true"
-                              />
-                            </span>
-                            <div className="gis-guide-meta">
-                              <div className="gis-guide-title-row">
-                                <strong>{name}</strong>
-                              </div>
-                              <p>{description || "Lớp dữ liệu địa lý trên bản đồ."}</p>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
+                    <h2 id="analysis-heading" className="sr-only" tabIndex={-1} ref={overviewHeading}>
+                      Tổng quan thị trường
+                    </h2>
+                    <AnalyticsPanel
+                      userId={userId}
+                      configured={configured}
+                      selectedAdminUnit={selectedAdminUnit}
+                      onOpenAdminDetail={openAdminHistory}
+                      onNavigateTab={handleNavigateTab}
+                    />
                   </section>
 
                   {data.authenticated && !hasContextDetail && (
@@ -1282,15 +1782,9 @@ export function MapWorkspace({
               {/* Mode 3: Objects in Current Viewport */}
               {effectiveRightView === "objects" && (
                 <section className="gis-right-section" aria-labelledby="objects-heading">
-                  <div className="gis-section-heading gis-card-heading">
-                    <ListIcon size={16} />
-                    <h2 id="objects-heading" tabIndex={-1} ref={overviewHeading}>
-                      Đối tượng trong khung nhìn
-                    </h2>
-                    {data.authenticated && (
-                      <span className="gis-counter">{number.format(totalVisibleObjects)}</span>
-                    )}
-                  </div>
+                  <h2 id="objects-heading" className="sr-only" tabIndex={-1} ref={overviewHeading}>
+                    Đối tượng trong khung nhìn
+                  </h2>
 
                   <div className="gis-feature-list">
                     {activeOverlays.length > 0 && totalVisibleObjects > 0 ? (

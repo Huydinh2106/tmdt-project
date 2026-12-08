@@ -1,4 +1,10 @@
+import type { Feature } from "geojson";
 import { create } from "zustand";
+import {
+  H3_DEFAULT_RESOLUTION,
+  H3_MIN_ZOOM,
+  stabilizeH3ResolutionForZoom,
+} from "@/features/h3/types";
 import { defaultLayerOrder } from "@/features/layers/catalog";
 import type {
   LngLatBoundsTuple,
@@ -15,26 +21,49 @@ import {
   type LeftWorkspaceTab,
   type MapFocusCommand,
   type SelectedAdminUnit,
-  type WorkspaceTab,
 } from "@/features/map/types/workspace-contracts";
+import type { PoiDisplayMode } from "@/features/poi/types";
 
 export type LayerSetting = { visible: boolean; opacity: number };
+
+export const ADMIN_COMMUNE_ENTER_ZOOM = 8.15;
+export const ADMIN_PROVINCE_EXIT_ZOOM = 7.88;
+export const H3_ACTIVE_EXIT_ZOOM = H3_MIN_ZOOM - 0.15;
+
+function nextAutoAdminLevel(zoom: number, previous: "province" | "commune"): "province" | "commune" {
+  if (zoom >= ADMIN_COMMUNE_ENTER_ZOOM) return "commune";
+  if (zoom <= ADMIN_PROVINCE_EXIT_ZOOM) return "province";
+  return previous;
+}
+
+function nextH3ZoomActive(zoom: number, previous: boolean): boolean {
+  if (zoom >= H3_MIN_ZOOM) return true;
+  if (zoom < H3_ACTIVE_EXIT_ZOOM) return false;
+  return previous;
+}
 
 type MapState = {
   layerSettings: Record<string, LayerSetting>;
   layerOrder: string[];
   layerChoropleths: Record<string, MapChoroplethScale | undefined>;
   viewport: MapViewport | null;
+  autoAdminLevel: "province" | "commune";
+  autoH3Resolution: number;
+  h3ZoomActive: boolean;
   selection: MapSelection | null;
+  hoveredFeature: Feature | null;
   selectedAdminUnit: SelectedAdminUnit | null;
   provinceDrilldownActive: boolean;
+  poiDisplayMode: PoiDisplayMode;
   bufferZone: MapBufferOverlay | null;
+  bufferPickMode: boolean;
   aiPendingPrompt: string | null;
-  aiPanelWidth: number | null;
+  requestedAiConversationId: string | null;
+  leftPanelWidth: number | null;
+  rightPanelWidth: number | null;
   referenceDate: string;
   adminLevelFilter: "auto" | AdminLevel;
   leftTab: LeftWorkspaceTab;
-  activeTab: WorkspaceTab;
   focusCommand: MapFocusCommand | null;
   leftPanelOpen: boolean;
   rightPanelOpen: boolean;
@@ -44,19 +73,21 @@ type MapState = {
   setLayerChoropleth: (slug: string, scale: MapChoroplethScale | undefined) => void;
   setViewport: (viewport: MapViewport | null) => void;
   setSelection: (selection: MapSelection | null) => void;
+  setHoveredFeature: (feature: Feature | null) => void;
   setSelectedAdminUnit: (unit: SelectedAdminUnit | null) => void;
   setProvinceDrilldownActive: (active: boolean) => void;
+  setPoiDisplayMode: (mode: PoiDisplayMode) => void;
   setBufferZone: (zone: MapBufferOverlay | null) => void;
+  setBufferPickMode: (active: boolean) => void;
   setAiPendingPrompt: (prompt: string | null) => void;
-  setAiPanelWidth: (width: number | null) => void;
+  setRequestedAiConversationId: (id: string | null) => void;
+  setLeftPanelWidth: (width: number | null) => void;
+  setRightPanelWidth: (width: number | null) => void;
   setReferenceDate: (date: string) => void;
   setAdminLevelFilter: (level: "auto" | AdminLevel) => void;
   setLeftTab: (tab: LeftWorkspaceTab) => void;
-  setActiveTab: (tab: WorkspaceTab) => void;
   setLeftPanelOpen: (open: boolean) => void;
   setRightPanelOpen: (open: boolean) => void;
-  toggleLeftPanel: () => void;
-  toggleRightPanel: () => void;
   setBasemapMode: (mode: MapBasemapMode) => void;
   focusPoint: (at: [number, number], zoom?: number) => void;
   focusBounds: (bounds: LngLatBoundsTuple, options?: { padding?: MapPadding; maxZoom?: number }) => void;
@@ -80,19 +111,26 @@ export const useMapStore = create<MapState>((set) => ({
   layerOrder: defaultLayerOrder,
   layerChoropleths: {},
   viewport: null,
+  autoAdminLevel: "province",
+  autoH3Resolution: H3_DEFAULT_RESOLUTION,
+  h3ZoomActive: false,
   selection: null,
+  hoveredFeature: null,
   selectedAdminUnit: null,
   provinceDrilldownActive: false,
+  poiDisplayMode: "points",
   bufferZone: null,
+  bufferPickMode: false,
   aiPendingPrompt: null,
-  aiPanelWidth: null,
+  requestedAiConversationId: null,
+  leftPanelWidth: null,
+  rightPanelWidth: null,
   referenceDate: todayIsoDate(),
   adminLevelFilter: "auto",
   leftTab: "admin",
-  activeTab: "overview",
   focusCommand: null,
   leftPanelOpen: true,
-  rightPanelOpen: true,
+  rightPanelOpen: false,
   basemapMode: "vector",
   setLayerSetting: (slug, change) =>
     set((state) => {
@@ -119,8 +157,25 @@ export const useMapStore = create<MapState>((set) => ({
     set((state) => ({
       layerChoropleths: { ...state.layerChoropleths, [slug]: scale },
     })),
-  setViewport: (viewport) => set({ viewport }),
+  setViewport: (viewport) =>
+    set((state) => {
+      if (!viewport) {
+        return {
+          viewport: null,
+          autoAdminLevel: "province",
+          autoH3Resolution: H3_DEFAULT_RESOLUTION,
+          h3ZoomActive: false,
+        };
+      }
+      return {
+        viewport,
+        autoAdminLevel: nextAutoAdminLevel(viewport.zoom, state.autoAdminLevel),
+        autoH3Resolution: stabilizeH3ResolutionForZoom(viewport.zoom, state.autoH3Resolution),
+        h3ZoomActive: nextH3ZoomActive(viewport.zoom, state.h3ZoomActive),
+      };
+    }),
   setSelection: (selection) => set({ selection }),
+  setHoveredFeature: (hoveredFeature) => set({ hoveredFeature }),
   setSelectedAdminUnit: (selectedAdminUnit) =>
     set((state) => ({
       selectedAdminUnit,
@@ -130,18 +185,30 @@ export const useMapStore = create<MapState>((set) => ({
           ? true
           : state.provinceDrilldownActive,
     })),
-  setProvinceDrilldownActive: (provinceDrilldownActive) => set({ provinceDrilldownActive }),
+  setProvinceDrilldownActive: (provinceDrilldownActive) =>
+    set((state) => ({
+      provinceDrilldownActive,
+      autoAdminLevel:
+        !provinceDrilldownActive && (state.viewport?.zoom ?? 5) < ADMIN_COMMUNE_ENTER_ZOOM
+          ? "province"
+          : state.autoAdminLevel,
+    })),
+  setPoiDisplayMode: (poiDisplayMode) => set({ poiDisplayMode }),
   setBufferZone: (bufferZone) => set({ bufferZone }),
+  setBufferPickMode: (bufferPickMode) => set({ bufferPickMode }),
   setAiPendingPrompt: (aiPendingPrompt) => set({ aiPendingPrompt }),
-  setAiPanelWidth: (aiPanelWidth) => set({ aiPanelWidth }),
+  setRequestedAiConversationId: (requestedAiConversationId) => set({ requestedAiConversationId }),
+  setLeftPanelWidth: (leftPanelWidth) => set({ leftPanelWidth }),
+  setRightPanelWidth: (rightPanelWidth) => set({ rightPanelWidth }),
   setReferenceDate: (referenceDate) => set({ referenceDate: referenceDate || todayIsoDate() }),
   setAdminLevelFilter: (adminLevelFilter) => set({ adminLevelFilter }),
-  setLeftTab: (leftTab) => set({ leftTab }),
-  setActiveTab: (activeTab) => set({ activeTab }),
+  setLeftTab: (leftTab) =>
+    set((state) => ({
+      leftTab,
+      bufferPickMode: leftTab === "buffer" ? state.bufferPickMode : false,
+    })),
   setLeftPanelOpen: (leftPanelOpen) => set({ leftPanelOpen }),
   setRightPanelOpen: (rightPanelOpen) => set({ rightPanelOpen }),
-  toggleLeftPanel: () => set((state) => ({ leftPanelOpen: !state.leftPanelOpen })),
-  toggleRightPanel: () => set((state) => ({ rightPanelOpen: !state.rightPanelOpen })),
   setBasemapMode: (basemapMode) => set({ basemapMode }),
   focusPoint: (at, zoom) => {
     focusNonce += 1;
@@ -164,16 +231,24 @@ export const useMapStore = create<MapState>((set) => ({
       layerSettings: {},
       layerOrder: defaultLayerOrder,
       layerChoropleths: {},
+      autoAdminLevel: "province",
+      autoH3Resolution: H3_DEFAULT_RESOLUTION,
+      h3ZoomActive: false,
       selection: null,
+      hoveredFeature: null,
       selectedAdminUnit: null,
       provinceDrilldownActive: false,
+      poiDisplayMode: "points",
       bufferZone: null,
+      bufferPickMode: false,
       aiPendingPrompt: null,
-      aiPanelWidth: null,
+      requestedAiConversationId: null,
+      leftPanelWidth: null,
+      rightPanelWidth: null,
+      rightPanelOpen: false,
       referenceDate: todayIsoDate(),
       adminLevelFilter: "auto",
       leftTab: "admin",
-      activeTab: "overview",
       focusCommand: null,
     }),
 }));

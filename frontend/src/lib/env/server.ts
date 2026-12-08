@@ -3,10 +3,14 @@ export function getWemapToken() {
   return process.env.WEMAP_WEB_TOKEN?.trim() || null;
 }
 
+export type AiReasoningEffort = "minimal" | "low" | "medium" | "high" | "xhigh";
+export type AiVerbosity = "low" | "medium" | "high";
+
 export type AiServerConfig = {
   provider: "codex-local" | "disabled";
   model?: string;
-  reasoningEffort: "minimal" | "low" | "medium" | "high";
+  reasoningEffort: AiReasoningEffort;
+  verbosity: AiVerbosity;
   timeoutMs: number;
 };
 
@@ -23,20 +27,31 @@ export function getAiServerConfig(): AiServerConfig {
   }
 
   const rawEffort = process.env.AI_REASONING_EFFORT?.trim().toLowerCase();
-  const reasoningEffort: AiServerConfig["reasoningEffort"] =
-    rawEffort === "minimal" || rawEffort === "low" || rawEffort === "medium" || rawEffort === "high"
+  const reasoningEffort: AiReasoningEffort =
+    rawEffort === "minimal" ||
+    rawEffort === "low" ||
+    rawEffort === "medium" ||
+    rawEffort === "high" ||
+    rawEffort === "xhigh"
       ? rawEffort
-      : "low";
+      : "high";
+
+  const rawVerbosity = process.env.AI_VERBOSITY?.trim().toLowerCase();
+  const verbosity: AiVerbosity =
+    rawVerbosity === "low" || rawVerbosity === "medium" || rawVerbosity === "high"
+      ? rawVerbosity
+      : "high";
 
   const parsedTimeout = Number(process.env.AI_TIMEOUT_MS);
   const timeoutMs = Number.isFinite(parsedTimeout)
-    ? Math.min(120_000, Math.max(10_000, Math.round(parsedTimeout)))
-    : 60_000;
+    ? Math.min(180_000, Math.max(15_000, Math.round(parsedTimeout)))
+    : 120_000;
 
   return {
     provider,
     model: process.env.AI_MODEL?.trim() || undefined,
     reasoningEffort,
+    verbosity,
     timeoutMs,
   };
 }

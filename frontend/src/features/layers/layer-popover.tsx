@@ -150,12 +150,8 @@ export function LayerPopover({
               pending={pending}
               error={error}
               retry={retry}
+              configured={configured}
               authenticated={authenticated}
-              onOpenCustomLayers={() => {
-                onOpenChange(false);
-                onOpenCustomLayers();
-              }}
-              hideHeading
             />
           </div>
 

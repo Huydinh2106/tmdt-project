@@ -22,7 +22,7 @@ function validatePayload(body: unknown): AiChatRequestPayload | null {
     if (typeof item.content !== "string") continue;
     const trimmed = item.content.trim();
     if (!trimmed) continue;
-    messages.push({ role: item.role, content: trimmed.slice(0, 1500) });
+    messages.push({ role: item.role, content: trimmed.slice(0, 4000) });
   }
   if (messages.length === 0 || messages[messages.length - 1]?.role !== "user") {
     return null;

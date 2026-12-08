@@ -30,6 +30,7 @@ frontend/
   src/features/              Auth, WeMap, lớp dữ liệu và tổng quan
   src/lib/                   Cấu hình và Supabase SSR
   src/stores/                Trạng thái lớp hiển thị
+mcp-server/                  Máy chủ MCP chỉ đọc theo RLS cấp công cụ dữ liệu cho WebGIS AI
 supabase/
   migrations/                PostGIS, schema, RLS, Storage và RPC
   tests/                     Kiểm thử quyền và truy vấn
@@ -51,4 +52,5 @@ Trong `frontend/`, chạy `npm run lint`, `npm run typecheck` và `npm run build
 - [Hướng dẫn phát triển](docs/DEVELOPMENT_GUIDE.md)
 - [Quy ước API](docs/API_CONVENTIONS.md)
 - [Tích hợp WeMap](docs/WEMAP_INTEGRATION.md)
+- [Tích hợp & mở rộng WebGIS AI](docs/WEBGIS_AI_INTEGRATION.md)
 - [Hướng dẫn cho AI agent](docs/AI_AGENT_GUIDE.md)

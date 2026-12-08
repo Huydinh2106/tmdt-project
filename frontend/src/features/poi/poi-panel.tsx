@@ -2,34 +2,39 @@
 
 import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import type { Feature } from "geojson";
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   ChartBarIcon,
   EyeIcon,
-  EyeOffIcon,
   ListIcon,
-  LoginIcon,
   PoiMarkerIcon,
   RefreshIcon,
-  ResetIcon,
   SearchIcon,
 } from "@/components/icons";
+import {
+  ContextualAiCta,
+  GuestPromptCard,
+  PanelScopeBar,
+  PanelSearchInput,
+  PanelShell,
+  PanelStatusBanner,
+  SegmentedControl,
+  type SegmentedOption,
+} from "@/components/workspace-panel/panel-primitives";
 import type { MapViewport } from "@/features/map/types/map-provider";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import styles from "./poi.module.css";
 import { getPoiStats, listPoiCategories, POI_PAGE_SIZE, searchPois } from "./repository";
-import type { PoiItem, PoiScopeArgs, PoiStats } from "./types";
+import { POI_MAP_LIMIT, poiCategoryColor, type PoiItem, type PoiScopeArgs, type PoiStats } from "./types";
 
 type PoiView = "list" | "stats";
 type Bounds = NonNullable<PoiScopeArgs["bounds"]>;
 
+const TOP_CHIP_CATEGORIES = 6;
 const number = new Intl.NumberFormat("vi-VN");
 const decimal = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
-/** The shared map draws at most this many points per layer request (DEFAULT_LAYER_LIMIT in use-workspace-data). */
-const POI_MAP_LIMIT = 250;
 
 function roundBounds(viewport: MapViewport): Bounds {
   const round = (value: number) => Math.round(value * 1000) / 1000;
@@ -60,19 +65,40 @@ function poiFeature(item: PoiItem): Feature {
   };
 }
 
-export function PoiPanel({ userId, configured, selectedAdminUnit, viewport, onSelectFeature }: FeaturePanelProps) {
+export function PoiPanel({
+  userId,
+  configured,
+  selectedAdminUnit,
+  viewport,
+  onSelectFeature,
+  onNavigateTab,
+}: FeaturePanelProps) {
   const poiFilter = useFilterStore((state) => state.poi);
   const setPoiFilter = useFilterStore((state) => state.setPoiFilter);
   const resetPoiFilter = useFilterStore((state) => state.resetPoiFilter);
   const poiLayerVisible = useMapStore((state) => (state.layerSettings.poi ?? defaultLayerSetting("poi")).visible);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
   const focusPoint = useMapStore((state) => state.focusPoint);
+  const mapSelection = useMapStore((state) => state.selection);
+  const setHoveredFeature = useMapStore((state) => state.setHoveredFeature);
+  const poiDisplayMode = useMapStore((state) => state.poiDisplayMode);
+  const setPoiDisplayMode = useMapStore((state) => state.setPoiDisplayMode);
 
   const [queryDraft, setQueryDraft] = useState<string | null>(null);
   const [view, setView] = useState<PoiView>("list");
   const [activeId, setActiveId] = useState<string | null>(null);
+  const selectedPoiId =
+    mapSelection?.layerId === "poi" && typeof mapSelection.feature.id === "string"
+      ? mapSelection.feature.id
+      : activeId;
   const queryValue = queryDraft ?? poiFilter.query;
   const canQuery = Boolean(userId && configured);
+
+  useEffect(() => {
+    return () => {
+      setHoveredFeature(null);
+    };
+  }, [setHoveredFeature]);
 
   useEffect(() => {
     if (queryDraft === null) return;
@@ -88,8 +114,6 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport, onSe
     poiFilter.scope === "admin" || (poiFilter.scope === "auto" && Boolean(selectedAdminUnit));
   const adminUnitId = usingAdminScope && selectedAdminUnit ? selectedAdminUnit.id : null;
 
-  // The list keeps the map area it was searched in, so panning or focusing a result does not reshuffle it.
-  // Changing the filters or pressing "Tìm trong khung nhìn này" takes the current map area again.
   const currentBounds = useMemo(() => (viewport ? roundBounds(viewport) : null), [viewport]);
   const [searchBounds, setSearchBounds] = useState<Bounds | null>(null);
   const filterKey = `${poiFilter.query}|${poiFilter.category}|${adminUnitId ?? ""}`;
@@ -109,7 +133,7 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport, onSe
     }),
     [adminUnitId, poiFilter.category, poiFilter.query, searchBounds],
   );
-  // Statistics summarise what the map is showing, so they follow the current map area like the POI layer does.
+
   const statsScope = useMemo<PoiScopeArgs>(
     () => ({
       query: poiFilter.query,
@@ -148,30 +172,56 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport, onSe
     staleTime: 60 * 1000,
   });
 
-  const scopeLabel =
-    usingAdminScope && selectedAdminUnit
-      ? `Phạm vi: Địa bàn ${selectedAdminUnit.name}`
-      : viewport
-        ? `Phạm vi: Khung nhìn bản đồ (zoom ${viewport.zoom.toFixed(1)})`
-        : "Phạm vi: Khung nhìn bản đồ";
+  const allCategories = categoriesQuery.data ?? [];
+  const quickChipCategories = allCategories.slice(0, TOP_CHIP_CATEGORIES);
+  const overflowCategories = allCategories.slice(TOP_CHIP_CATEGORIES);
+  const activeOverflowCategory = Boolean(
+    poiFilter.category && !quickChipCategories.some((c) => c.category === poiFilter.category),
+  );
+
   const scopeShort =
     usingAdminScope && selectedAdminUnit
       ? selectedAdminUnit.name
       : view === "list"
         ? "khung nhìn đã tìm"
         : "khung nhìn bản đồ";
+  const isScopedToCommune = Boolean(usingAdminScope && selectedAdminUnit?.level === "commune");
   const hasFilters = Boolean(queryValue.trim() || poiFilter.category || poiFilter.scope !== "auto");
   const items = listQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const total = listQuery.data?.pages[0]?.total ?? 0;
   const scopeTotal = view === "list" ? listQuery.data?.pages[0]?.total : statsQuery.data?.total;
   const mapLimited = poiLayerVisible && scopeTotal !== undefined && scopeTotal > POI_MAP_LIMIT;
 
+  const viewOptions = useMemo<SegmentedOption<PoiView>[]>(
+    () => [
+      {
+        id: "list",
+        label: "Danh sách",
+        icon: ListIcon,
+        badge: scopeTotal !== undefined ? number.format(scopeTotal) : null,
+      },
+      {
+        id: "stats",
+        label: "Thống kê",
+        icon: ChartBarIcon,
+      },
+    ],
+    [scopeTotal],
+  );
+
+  const aiAnalysisPrompt = useMemo(() => {
+    const targetArea =
+      usingAdminScope && selectedAdminUnit ? `tại ${selectedAdminUnit.name}` : "trong vùng bản đồ đang mở";
+    const catPart = poiFilter.category ? ` thuộc nhóm "${poiFilter.category}"` : "";
+    const queryPart = poiFilter.query.trim() ? ` khớp từ khóa "${poiFilter.query.trim()}"` : "";
+    return `Phân tích cơ cấu ngành hàng, mật độ tập trung điểm quan tâm${catPart}${queryPart} ${targetArea} và đánh giá mức độ cạnh tranh thị trường`;
+  }, [poiFilter.category, poiFilter.query, selectedAdminUnit, usingAdminScope]);
+
   function clearQuery() {
     setQueryDraft(null);
     setPoiFilter({ query: "" });
   }
 
-  // Offered when nothing matches: widen the area by switching between the selected unit and the map view.
   const scopeAction: { label: string; run: () => void } | null = adminUnitId
     ? { label: "Tìm theo khung nhìn bản đồ", run: () => setPoiFilter({ scope: "viewport" }) }
     : selectedAdminUnit
@@ -190,265 +240,365 @@ export function PoiPanel({ userId, configured, selectedAdminUnit, viewport, onSe
     onSelectFeature({ layerId: "poi", feature: poiFeature(item), at: item.coordinates });
   }
 
-  return (
-    <div className="gis-module-content">
-      <div className="gis-chart-scope">
-        <PoiMarkerIcon size={14} /> {scopeLabel}
-      </div>
+  if (!configured || !userId) {
+    return (
+      <PanelShell>
+        <GuestPromptCard
+          configured={configured}
+          icon={PoiMarkerIcon}
+          title="Điểm quan tâm & cơ sở kinh doanh"
+          description="Đăng nhập để tìm kiếm cửa hàng, lọc theo nhóm ngành, trực quan hóa bản đồ nhiệt và thống kê mật độ điểm bán."
+        />
+      </PanelShell>
+    );
+  }
 
-      {!configured ? (
-        <div className="gis-empty">
-          <PoiMarkerIcon size={20} />
-          <p>Dịch vụ dữ liệu hiện chưa kết nối.</p>
-        </div>
-      ) : !userId ? (
-        <div className="gis-empty">
-          <PoiMarkerIcon size={20} />
-          <p>Đăng nhập để tìm kiếm, lọc nhóm và xem thống kê điểm quan tâm (POI).</p>
-          <Link href="/login" className="gis-neutral-button gis-inline-cta">
-            <LoginIcon size={14} /> Đăng nhập
-          </Link>
-        </div>
-      ) : (
+  return (
+    <PanelShell
+      onScrollMouseLeave={() => setHoveredFeature(null)}
+      stickyTop={
         <>
+          <PanelScopeBar
+            selectedAdminUnit={selectedAdminUnit}
+            usingAdminScope={usingAdminScope}
+            zoom={viewport?.zoom ?? null}
+            onPickAdminTab={() => onNavigateTab("admin")}
+            onChangeMode={(mode) => setPoiFilter({ scope: mode })}
+          />
+
           <form
-            className="gis-filter-form"
             onSubmit={(event) => {
               event.preventDefault();
               const trimmed = queryValue.trim();
               setQueryDraft(null);
               setPoiFilter({ query: trimmed });
-              setLayerSetting("poi", { visible: true });
+              if (trimmed) setLayerSetting("poi", { visible: true });
             }}
           >
-            <div className="gis-search-row">
-              <label className="gis-search-grow">
-                <span className="sr-only">Tìm địa điểm theo tên</span>
-                <span className="gis-field">
-                  <SearchIcon size={14} />
-                  <input
-                    type="search"
-                    name="poi-query"
-                    autoComplete="off"
-                    placeholder="Tìm quán phở, cà phê, nhà hàng…"
-                    value={queryValue}
-                    onChange={(event) => setQueryDraft(event.target.value)}
-                    onBlur={() => {
-                      if (queryDraft !== null) {
-                        const trimmed = queryDraft.trim();
-                        setPoiFilter({ query: trimmed });
-                        setQueryDraft(null);
-                      }
-                    }}
-                  />
-                </span>
-              </label>
-              {hasFilters && (
-                <button
-                  type="button"
-                  className="gis-icon gis-neutral-button"
-                  title="Xóa bộ lọc POI"
-                  aria-label="Xóa bộ lọc POI"
-                  onClick={() => {
-                    setQueryDraft(null);
-                    resetPoiFilter();
-                  }}
-                >
-                  <ResetIcon size={14} />
-                </button>
-              )}
-            </div>
+            <PanelSearchInput
+              name="poi-query"
+              ariaLabel="Tìm địa điểm theo tên"
+              placeholder="Tìm quán phở, cà phê, nhà hàng…"
+              value={queryValue}
+              onChange={(next) => setQueryDraft(next)}
+              onClear={clearQuery}
+              onBlur={() => {
+                if (queryDraft !== null) {
+                  const trimmed = queryDraft.trim();
+                  setPoiFilter({ query: trimmed });
+                  setQueryDraft(null);
+                }
+              }}
+              showReset={hasFilters}
+              onReset={() => {
+                setQueryDraft(null);
+                resetPoiFilter();
+              }}
+            />
+          </form>
 
-            <label>
-              <span>Nhóm địa điểm</span>
-              <span className="gis-field">
+          {allCategories.length > 0 && (
+            <div className="gis-chip-strip" role="group" aria-label="Lọc nhanh nhóm địa điểm">
+              <button
+                type="button"
+                className="gis-filter-chip"
+                aria-pressed={poiFilter.category === ""}
+                onClick={() => pickCategory("")}
+              >
+                <span>Tất cả</span>
+              </button>
+
+              {quickChipCategories.map(({ category, count }) => {
+                const active = poiFilter.category === category;
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    className="gis-filter-chip"
+                    aria-pressed={active}
+                    onClick={() => pickCategory(active ? "" : category)}
+                  >
+                    <i
+                      className="gis-chip-dot"
+                      style={{ backgroundColor: poiCategoryColor(category) }}
+                      aria-hidden="true"
+                    />
+                    <span>{category}</span>
+                    <span className="gis-chip-count">{number.format(count)}</span>
+                  </button>
+                );
+              })}
+
+              {(overflowCategories.length > 0 || activeOverflowCategory) && (
                 <select
-                  name="poi-category"
-                  value={poiFilter.category}
+                  aria-label="Chọn nhóm địa điểm khác"
+                  className={styles.moreCategorySelect}
+                  data-active={activeOverflowCategory}
+                  value={activeOverflowCategory ? poiFilter.category : ""}
                   onChange={(event) => pickCategory(event.target.value)}
                 >
-                  <option value="">Tất cả nhóm</option>
-                  {(categoriesQuery.data ?? []).map(({ category, count }) => (
+                  <option value="">Nhóm khác ({overflowCategories.length})…</option>
+                  {overflowCategories.map(({ category, count }) => (
                     <option key={category} value={category}>
                       {category} ({number.format(count)})
                     </option>
                   ))}
-                  {poiFilter.category &&
-                    !(categoriesQuery.data ?? []).some(({ category }) => category === poiFilter.category) && (
+                  {activeOverflowCategory &&
+                    !overflowCategories.some((c) => c.category === poiFilter.category) && (
                       <option value={poiFilter.category}>{poiFilter.category}</option>
                     )}
                 </select>
-              </span>
-            </label>
+              )}
+            </div>
+          )}
 
-            <label>
-              <span>Chế độ phạm vi</span>
-              <span className="gis-field">
-                <select
-                  name="poi-scope"
-                  value={poiFilter.scope}
-                  onChange={(event) =>
-                    setPoiFilter({ scope: event.target.value as "auto" | "admin" | "viewport" })
-                  }
-                >
-                  <option value="auto">Tự động (ưu tiên địa bàn đang chọn)</option>
-                  <option value="admin" disabled={!selectedAdminUnit}>
-                    Trong địa bàn đang chọn
-                  </option>
-                  <option value="viewport">Theo khung nhìn bản đồ</option>
-                </select>
-              </span>
-            </label>
-
+          <SegmentedControl
+            options={viewOptions}
+            value={view}
+            onChange={setView}
+            ariaLabel="Chế độ xem điểm quan tâm"
+            asTabs
+          />
+        </>
+      }
+    >
+      {!poiLayerVisible ? (
+        <PanelStatusBanner
+          tone="info"
+          message="Lớp địa điểm đang tắt trên bản đồ."
+          actions={
             <button
               type="button"
-              className={poiLayerVisible ? "gis-neutral-button gis-compact-button" : "gis-primary-button"}
-              aria-pressed={poiLayerVisible}
-              onClick={() => setLayerSetting("poi", { visible: !poiLayerVisible })}
+              className="gis-neutral-button gis-compact-button"
+              style={{ minHeight: "1.82rem", padding: "0 0.68rem", fontSize: "0.68rem" }}
+              onClick={() => setLayerSetting("poi", { visible: true })}
             >
-              {poiLayerVisible ? <EyeOffIcon size={15} /> : <EyeIcon size={15} />}
-              {poiLayerVisible ? "Đang hiện lớp POI (Bấm để ẩn)" : "Hiện lớp POI trên bản đồ"}
+              <EyeIcon size={13} />
+              <span>Hiện trên bản đồ</span>
             </button>
-          </form>
+          }
+        />
+      ) : (
+        <div className={styles.toolbarRow}>
+          <span className={styles.toolbarCount}>
+            {view === "list" && total > 0 ? (
+              <>
+                Hiện {number.format(items.length)} / {number.format(total)} điểm
+                {listQuery.isFetching && !listQuery.isFetchingNextPage ? (
+                  <span className={styles.updatingTag}> · Đang cập nhật…</span>
+                ) : null}
+              </>
+            ) : (
+              "Kiểu hiển thị trên bản đồ"
+            )}
+          </span>
 
-          <div className="gis-segmented" role="group" aria-label="Chế độ xem điểm quan tâm">
-            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>
-              <ListIcon size={14} /> Danh sách
+          <div
+            className={styles.displayModeGroup}
+            role="group"
+            aria-label="Kiểu hiển thị điểm quan tâm trên bản đồ"
+          >
+            <button
+              type="button"
+              aria-pressed={poiDisplayMode === "points"}
+              onClick={() => setPoiDisplayMode("points")}
+            >
+              Điểm &amp; cụm
             </button>
-            <button type="button" aria-pressed={view === "stats"} onClick={() => setView("stats")}>
-              <ChartBarIcon size={14} /> Thống kê
+            <button
+              type="button"
+              aria-pressed={poiDisplayMode === "heatmap"}
+              onClick={() => setPoiDisplayMode("heatmap")}
+            >
+              Bản đồ nhiệt
             </button>
           </div>
+        </div>
+      )}
 
-          {mapLimited && (
-            <p className="gis-small-note" role="note">
-              Bản đồ chỉ vẽ tối đa {number.format(POI_MAP_LIMIT)} điểm mỗi lần; danh sách và thống kê vẫn tính đủ{" "}
-              {number.format(scopeTotal ?? 0)} điểm. Phóng to hoặc lọc thêm để xem đủ trên bản đồ.
-            </p>
-          )}
+      {view === "list" && boundsOutdated && (
+        <button
+          type="button"
+          className={styles.refreshPillBtn}
+          onClick={() => setSearchBounds(currentBounds)}
+        >
+          <RefreshIcon size={13} />
+          <span>Tìm trong khung nhìn này</span>
+        </button>
+      )}
 
-          {view === "list" && boundsOutdated && (
-            <div className={styles.refreshArea}>
-              <button
-                type="button"
-                className="gis-neutral-button gis-compact-button"
-                onClick={() => setSearchBounds(currentBounds)}
-              >
-                <RefreshIcon size={14} /> Tìm trong khung nhìn này
-              </button>
-            </div>
-          )}
+      {mapLimited && (
+        <PanelStatusBanner
+          tone="warning"
+          message={`Bản đồ vẽ tối đa ${number.format(POI_MAP_LIMIT)} điểm mỗi lần (danh sách & thống kê vẫn tính đủ ${number.format(scopeTotal ?? 0)} điểm).`}
+        />
+      )}
 
-          {view === "list" ? (
-            listQuery.isPending ? (
-              <div role="status" aria-label="Đang tìm địa điểm" className="gis-skeleton-stack">
-                <div className="gis-skeleton gis-skeleton-row" />
-                <div className="gis-skeleton gis-skeleton-row" />
-                <div className="gis-skeleton gis-skeleton-row" />
-                <div className="gis-skeleton gis-skeleton-row" />
-              </div>
-            ) : listQuery.isError && items.length === 0 ? (
-              <div role="alert" className="gis-layer-alert">
-                <span>Không thể tải danh sách địa điểm lúc này.</span>
-                <button type="button" className="gis-text-button" onClick={() => void listQuery.refetch()}>
-                  Thử lại
-                </button>
-              </div>
-            ) : items.length === 0 ? (
-              <EmptyResult
-                query={poiFilter.query}
-                category={poiFilter.category}
-                scopeName={scopeShort}
-                onClearQuery={clearQuery}
-                onClearCategory={() => pickCategory("")}
-                scopeAction={scopeAction}
-              />
-            ) : (
-              <>
-                <div className="gis-list-header">
-                  <span>
-                    {number.format(total)} địa điểm · đang hiện {number.format(items.length)}
-                  </span>
-                  {listQuery.isFetching && !listQuery.isFetchingNextPage && (
-                    <span className="gis-list-updating">Đang cập nhật…</span>
-                  )}
-                </div>
-                <ul className="gis-result-list" aria-label="Kết quả tìm địa điểm">
-                  {items.map((item) => (
-                    <li key={item.id}>
-                      <button
-                        type="button"
-                        className="gis-result-item"
-                        data-active={activeId === item.id}
-                        onClick={() => selectItem(item)}
-                      >
-                        <div className="gis-result-top">
-                          <strong>{item.name}</strong>
-                          <span className="gis-badge">{item.category}</span>
-                        </div>
-                        {item.address && <small>{item.address}</small>}
-                        <small>{item.adminUnitName ?? "Chưa gắn địa bàn"}</small>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {listQuery.isFetchNextPageError && (
-                  <div role="alert" className="gis-layer-alert">
-                    <span>Không tải thêm được địa điểm.</span>
-                    <button type="button" className="gis-text-button" onClick={() => void listQuery.fetchNextPage()}>
-                      Thử lại
-                    </button>
-                  </div>
-                )}
-                {listQuery.hasNextPage && (
-                  <button
-                    type="button"
-                    className={`gis-load-more-btn ${styles.loadMore}`}
-                    disabled={listQuery.isFetchingNextPage}
-                    onClick={() => void listQuery.fetchNextPage()}
-                  >
-                    {listQuery.isFetchingNextPage
-                      ? "Đang tải…"
-                      : `Xem thêm ${number.format(Math.min(POI_PAGE_SIZE, total - items.length))} địa điểm`}
-                  </button>
-                )}
-              </>
-            )
-          ) : statsQuery.isPending ? (
-            <div role="status" aria-label="Đang tải thống kê địa điểm" className="gis-skeleton-stack">
-              <div className="gis-kpis">
-                <div className="gis-skeleton gis-skeleton-kpi" />
-                <div className="gis-skeleton gis-skeleton-kpi" />
-              </div>
-              <div className="gis-skeleton gis-skeleton-chart" />
-            </div>
-          ) : statsQuery.isError ? (
-            <div role="alert" className="gis-layer-alert">
-              <span>Không thể tải thống kê địa điểm lúc này.</span>
-              <button type="button" className="gis-text-button" onClick={() => void statsQuery.refetch()}>
+      {view === "list" ? (
+        listQuery.isPending ? (
+          <div role="status" aria-label="Đang tìm địa điểm" className="gis-skeleton-stack">
+            <div className="gis-skeleton gis-skeleton-row" />
+            <div className="gis-skeleton gis-skeleton-row" />
+            <div className="gis-skeleton gis-skeleton-row" />
+            <div className="gis-skeleton gis-skeleton-row" />
+          </div>
+        ) : listQuery.isError && items.length === 0 ? (
+          <PanelStatusBanner
+            tone="danger"
+            message="Không thể tải danh sách địa điểm lúc này."
+            actions={
+              <button type="button" className="gis-text-button" onClick={() => void listQuery.refetch()}>
                 Thử lại
               </button>
-            </div>
-          ) : statsQuery.data.total === 0 ? (
-            <EmptyResult
-              query={poiFilter.query}
-              category={poiFilter.category}
-              scopeName={scopeShort}
-              onClearQuery={clearQuery}
-              onClearCategory={() => pickCategory("")}
-              scopeAction={scopeAction}
+            }
+          />
+        ) : items.length === 0 ? (
+          <EmptyResult
+            query={poiFilter.query}
+            category={poiFilter.category}
+            scopeName={scopeShort}
+            onClearQuery={clearQuery}
+            onClearCategory={() => pickCategory("")}
+            scopeAction={scopeAction}
+          />
+        ) : (
+          <>
+            {!poiLayerVisible && (
+              <div className="gis-list-header">
+                <span>
+                  Hiện {number.format(items.length)} / {number.format(total)} địa điểm
+                </span>
+                {listQuery.isFetching && !listQuery.isFetchingNextPage && (
+                  <span className="gis-list-updating">Đang cập nhật…</span>
+                )}
+              </div>
+            )}
+
+            <ul className={styles.poiCardList} aria-label="Kết quả tìm địa điểm">
+              {items.map((item) => {
+                const locationSubtitle = item.address
+                  ? isScopedToCommune || !item.adminUnitName
+                    ? item.address
+                    : `${item.address} · ${item.adminUnitName}`
+                  : isScopedToCommune
+                    ? null
+                    : (item.adminUnitName ?? "Chưa gắn địa bàn");
+
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={styles.poiCard}
+                      data-active={selectedPoiId === item.id}
+                      onMouseEnter={() => {
+                        if (poiLayerVisible) setHoveredFeature(poiFeature(item));
+                      }}
+                      onFocus={() => {
+                        if (poiLayerVisible) setHoveredFeature(poiFeature(item));
+                      }}
+                      onBlur={() => setHoveredFeature(null)}
+                      onClick={() => selectItem(item)}
+                    >
+                      <div className={styles.poiTitleRow}>
+                        <strong className={styles.poiTitle}>{item.name}</strong>
+                      </div>
+
+                      <div className={styles.poiMetaRow}>
+                        <span className={styles.poiCategoryTag}>
+                          <i
+                            className={styles.categoryDot}
+                            style={{ backgroundColor: poiCategoryColor(item.category) }}
+                            aria-hidden="true"
+                          />
+                          <span>{item.category}</span>
+                        </span>
+
+                        {locationSubtitle ? (
+                          <span className={styles.poiLocationText} title={locationSubtitle}>
+                            {locationSubtitle}
+                          </span>
+                        ) : null}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {listQuery.isFetchNextPageError && (
+              <PanelStatusBanner
+                tone="danger"
+                message="Không tải thêm được địa điểm."
+                actions={
+                  <button
+                    type="button"
+                    className="gis-text-button"
+                    onClick={() => void listQuery.fetchNextPage()}
+                  >
+                    Thử lại
+                  </button>
+                }
+              />
+            )}
+
+            {listQuery.hasNextPage && (
+              <button
+                type="button"
+                className={`gis-load-more-btn ${styles.loadMore}`}
+                disabled={listQuery.isFetchingNextPage}
+                onClick={() => void listQuery.fetchNextPage()}
+              >
+                {listQuery.isFetchingNextPage
+                  ? "Đang tải…"
+                  : `Xem thêm ${number.format(Math.min(POI_PAGE_SIZE, total - items.length))} địa điểm`}
+              </button>
+            )}
+
+            <ContextualAiCta
+              label="Phân tích mật độ địa điểm vùng này với AI"
+              prompt={aiAnalysisPrompt}
+              onNavigateTab={onNavigateTab}
             />
-          ) : (
-            <PoiStatsView
-              stats={statsQuery.data}
-              updating={statsQuery.isFetching}
-              activeCategory={poiFilter.category}
-              onPickCategory={(category) => pickCategory(category === poiFilter.category ? "" : category)}
-            />
-          )}
-        </>
+          </>
+        )
+      ) : statsQuery.isPending ? (
+        <div role="status" aria-label="Đang tải thống kê địa điểm" className="gis-skeleton-stack">
+          <div className="gis-kpis">
+            <div className="gis-skeleton gis-skeleton-kpi" />
+            <div className="gis-skeleton gis-skeleton-kpi" />
+          </div>
+          <div className="gis-skeleton gis-skeleton-chart" />
+        </div>
+      ) : statsQuery.isError ? (
+        <PanelStatusBanner
+          tone="danger"
+          message="Không thể tải thống kê địa điểm lúc này."
+          actions={
+            <button type="button" className="gis-text-button" onClick={() => void statsQuery.refetch()}>
+              Thử lại
+            </button>
+          }
+        />
+      ) : statsQuery.data.total === 0 ? (
+        <EmptyResult
+          query={poiFilter.query}
+          category={poiFilter.category}
+          scopeName={scopeShort}
+          onClearQuery={clearQuery}
+          onClearCategory={() => pickCategory("")}
+          scopeAction={scopeAction}
+        />
+      ) : (
+        <PoiStatsView
+          stats={statsQuery.data}
+          updating={statsQuery.isFetching}
+          activeCategory={poiFilter.category}
+          onPickCategory={(category) => pickCategory(category === poiFilter.category ? "" : category)}
+          aiPrompt={aiAnalysisPrompt}
+          onNavigateTab={onNavigateTab}
+        />
       )}
-    </div>
+    </PanelShell>
   );
 }
 
@@ -502,11 +652,15 @@ function PoiStatsView({
   updating,
   activeCategory,
   onPickCategory,
+  aiPrompt,
+  onNavigateTab,
 }: {
   stats: PoiStats;
   updating: boolean;
   activeCategory: string;
   onPickCategory: (category: string) => void;
+  aiPrompt: string;
+  onNavigateTab: FeaturePanelProps["onNavigateTab"];
 }) {
   const maxCategory = Math.max(1, ...stats.byCategory.map(({ count }) => count));
   const maxWard = Math.max(1, ...stats.byWard.map(({ count }) => count));
@@ -530,34 +684,49 @@ function PoiStatsView({
         </div>
       </dl>
 
+      <ContextualAiCta
+        label="Nhờ WebGIS AI phân tích cơ cấu ngành hàng này"
+        prompt={aiPrompt}
+        onNavigateTab={onNavigateTab}
+      />
+
       <section className="gis-chart-card" aria-labelledby="poi-stats-category">
         <div className="gis-chart-header">
           <h3 id="poi-stats-category">Cơ cấu theo nhóm</h3>
           <span className="gis-chart-meta">{updating ? "Đang cập nhật…" : `${stats.byCategory.length} nhóm`}</span>
         </div>
         <ul className={styles.barList}>
-          {stats.byCategory.map(({ category, count }) => (
-            <li key={category}>
-              <button
-                type="button"
-                className={styles.barButton}
-                aria-pressed={activeCategory === category}
-                title={activeCategory === category ? "Bỏ lọc nhóm này" : "Lọc theo nhóm này"}
-                onClick={() => onPickCategory(category)}
-              >
-                <span className={styles.barLabel}>
-                  <span>{category}</span>
-                  <b>
-                    {number.format(count)}{" "}
-                    <small>({decimal.format((count / Math.max(stats.total, 1)) * 100)}%)</small>
-                  </b>
-                </span>
-                <span className={styles.barTrack} aria-hidden="true">
-                  <span className={styles.barFill} style={{ width: `${(count / maxCategory) * 100}%` }} />
-                </span>
-              </button>
-            </li>
-          ))}
+          {stats.byCategory.map(({ category, count }) => {
+            const catColor = poiCategoryColor(category);
+            return (
+              <li key={category}>
+                <button
+                  type="button"
+                  className={styles.barButton}
+                  aria-pressed={activeCategory === category}
+                  title={activeCategory === category ? "Bỏ lọc nhóm này" : "Lọc theo nhóm này"}
+                  onClick={() => onPickCategory(category)}
+                >
+                  <span className={styles.barLabel}>
+                    <span className={styles.barName}>
+                      <i className={styles.categoryDot} style={{ backgroundColor: catColor }} aria-hidden="true" />
+                      <span>{category}</span>
+                    </span>
+                    <b>
+                      {number.format(count)}{" "}
+                      <small>({decimal.format((count / Math.max(stats.total, 1)) * 100)}%)</small>
+                    </b>
+                  </span>
+                  <span className={styles.barTrack} aria-hidden="true">
+                    <span
+                      className={styles.barFill}
+                      style={{ width: `${(count / maxCategory) * 100}%`, backgroundColor: catColor }}
+                    />
+                  </span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       </section>
 
@@ -573,7 +742,9 @@ function PoiStatsView({
                 <span className={styles.rankIndex}>{index + 1}</span>
                 <div className={styles.barButton}>
                   <span className={styles.barLabel}>
-                    <span>{ward.name}</span>
+                    <span className={styles.barName}>
+                      <span>{ward.name}</span>
+                    </span>
                     <b>
                       {number.format(ward.count)}
                       {ward.densityPerKm2 !== null && <small> · {decimal.format(ward.densityPerKm2)}/km²</small>}

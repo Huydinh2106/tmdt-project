@@ -1,22 +1,39 @@
 "use client";
 
-import { keepPreviousData, useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+  type UseQueryResult,
+} from "@tanstack/react-query";
 import type { FeatureCollection } from "geojson";
 import { useMemo } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { choroplethForH3Metric } from "@/features/h3/types";
+import {
+  choroplethScaleForAdminMetric,
+  getDemographicsMetricsByUnits,
+  getPoiCountsForProvinceCommunes,
+  getPoiCountsForProvinces,
+} from "@/features/admin-units/repository";
+import { useAdminExplorerStore } from "@/features/admin-units/store";
+import { choroplethForH3Metric, H3_MIN_ZOOM } from "@/features/h3/types";
 import { defaultCatalog, layerColors, type LayerDefinition } from "@/features/layers/catalog";
 import type { LayerStatus } from "@/features/layers/layer-panel";
 import { getLayerGeoJson, listLayers, type LayerQueryOptions } from "@/features/layers/repository";
 import { useFilterStore } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import type { MapOverlay, MapViewport } from "./types/map-provider";
+import type { AdminLevel } from "./types/workspace-contracts";
 
 const noLayers: LayerDefinition[] = [];
 const EMPTY_COLLECTION: FeatureCollection = { type: "FeatureCollection", features: [] };
-const H3_MIN_ZOOM = 8;
 const ADMIN_LAYER_LIMIT = 1500;
-const DEFAULT_LAYER_LIMIT = 250;
+const DEFAULT_LAYER_LIMIT = 2000;
+const CUSTOM_LAYER_LIMIT = 250;
+const LAYER_STALE_MS = 5 * 60_000;
+const LAYER_GC_MS = 15 * 60_000;
 
 const VIETNAM_PROVINCE_VIEWPORT: MapViewport = {
   west: 101.0,
@@ -24,31 +41,124 @@ const VIETNAM_PROVINCE_VIEWPORT: MapViewport = {
   east: 118.5,
   north: 24.5,
   zoom: 5,
-  center: [109.5, 15.5],
+  center: [109.75, 15.5],
 };
 
-function snapCoord(value: number, step: number) {
-  return Math.round(value / step) * step;
+function snapFloor(value: number, step: number): number {
+  return Math.floor(value / step) * step;
 }
 
-function stabilizeViewport(viewport: MapViewport | null): MapViewport | null {
-  if (!viewport) return null;
-  // Slightly buffer & snap viewport so minor pans reuse cache and avoid flickering refetches.
-  // Keep buffer tighter at commune/H3 zoom (>= 8) to avoid pulling excessive off-screen features.
-  const lonSpan = Math.max(viewport.east - viewport.west, 0.01);
-  const latSpan = Math.max(viewport.north - viewport.south, 0.01);
-  const bufferRatio = viewport.zoom >= 8 ? 0.06 : 0.15;
+function snapCeil(value: number, step: number): number {
+  return Math.ceil(value / step) * step;
+}
+
+function limitForLayerKind(kind: LayerDefinition["kind"]): number {
+  if (kind === "admin" || kind === "demographics") return ADMIN_LAYER_LIMIT;
+  if (kind === "custom") return CUSTOM_LAYER_LIMIT;
+  return DEFAULT_LAYER_LIMIT;
+}
+
+function quantizeViewport(viewport: MapViewport, canonicalZoom: number): MapViewport {
+  // Always expand & snap outward (floor for west/south, ceil for east/north) so the query bounds
+  // strictly contain the visible screen and minor pans/zooms reuse the same cache entry.
+  const lonSpan = Math.max(viewport.east - viewport.west, 0.008);
+  const latSpan = Math.max(viewport.north - viewport.south, 0.008);
+  const bufferRatio =
+    viewport.zoom >= 13
+      ? 0.28
+      : viewport.zoom >= 10.5
+        ? 0.18
+        : viewport.zoom >= 8
+          ? 0.1
+          : 0.18;
   const padLon = lonSpan * bufferRatio;
   const padLat = latSpan * bufferRatio;
-  const step = viewport.zoom >= 11 ? 0.005 : viewport.zoom >= 8 ? 0.02 : 0.1;
+  const step =
+    viewport.zoom >= 13
+      ? 0.005
+      : viewport.zoom >= 10.5
+        ? 0.01
+        : viewport.zoom >= 8
+          ? 0.02
+          : 0.1;
+
+  const west = Math.max(-180, Number(snapFloor(viewport.west - padLon, step).toFixed(4)));
+  const south = Math.max(-90, Number(snapFloor(viewport.south - padLat, step).toFixed(4)));
+  const east = Math.min(180, Number(snapCeil(viewport.east + padLon, step).toFixed(4)));
+  const north = Math.min(90, Number(snapCeil(viewport.north + padLat, step).toFixed(4)));
+
   return {
-    west: Math.max(-180, Number(snapCoord(viewport.west - padLon, step).toFixed(4))),
-    south: Math.max(-90, Number(snapCoord(viewport.south - padLat, step).toFixed(4))),
-    east: Math.min(180, Number(snapCoord(viewport.east + padLon, step).toFixed(4))),
-    north: Math.min(90, Number(snapCoord(viewport.north + padLat, step).toFixed(4))),
-    zoom: Math.floor(viewport.zoom * 2) / 2,
-    center: [Number(viewport.center[0].toFixed(3)), Number(viewport.center[1].toFixed(3))],
+    west,
+    south,
+    east,
+    north,
+    zoom: canonicalZoom,
+    center: [Number(((west + east) / 2).toFixed(4)), Number(((south + north) / 2).toFixed(4))],
   };
+}
+
+function viewportContains(outer: MapViewport, inner: MapViewport): boolean {
+  return (
+    outer.west <= inner.west &&
+    outer.south <= inner.south &&
+    outer.east >= inner.east &&
+    outer.north >= inner.north
+  );
+}
+
+function isMapViewport(value: unknown): value is MapViewport {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Record<string, unknown>;
+  return (
+    typeof candidate.west === "number" &&
+    typeof candidate.south === "number" &&
+    typeof candidate.east === "number" &&
+    typeof candidate.north === "number" &&
+    typeof candidate.zoom === "number"
+  );
+}
+
+function findCachedSupersetViewport(
+  queryClient: QueryClient,
+  userId: string,
+  slug: string,
+  options: LayerQueryOptions,
+  currentViewport: MapViewport,
+  canonicalZoom: number,
+  layerLimit: number,
+): MapViewport | null {
+  const matches = queryClient.getQueryCache().findAll({
+    queryKey: ["layer-geojson", userId, slug, options],
+  });
+  if (matches.length === 0) return null;
+
+  const now = Date.now();
+  let bestViewport: MapViewport | null = null;
+  let bestArea = -1;
+  let bestUpdatedAt = -1;
+
+  for (const entry of matches) {
+    if (entry.state.status !== "success" || entry.state.isInvalidated) continue;
+    if (now - entry.state.dataUpdatedAt >= LAYER_STALE_MS) continue;
+
+    const collection = entry.state.data as FeatureCollection | undefined;
+    if (!collection || !Array.isArray(collection.features)) continue;
+    if (collection.features.length >= layerLimit) continue;
+
+    const cachedViewport = entry.queryKey[4];
+    if (!isMapViewport(cachedViewport)) continue;
+    if (cachedViewport.zoom < 8 !== canonicalZoom < 8) continue;
+    if (!viewportContains(cachedViewport, currentViewport)) continue;
+
+    const area = (cachedViewport.east - cachedViewport.west) * (cachedViewport.north - cachedViewport.south);
+    if (area > bestArea || (area === bestArea && entry.state.dataUpdatedAt > bestUpdatedAt)) {
+      bestViewport = cachedViewport;
+      bestArea = area;
+      bestUpdatedAt = entry.state.dataUpdatedAt;
+    }
+  }
+
+  return bestViewport;
 }
 
 function hashTint(input: string): number {
@@ -94,8 +204,11 @@ function combine(queries: UseQueryResult<FeatureCollection>[]) {
 
 export function useWorkspaceData(userId: string | null, configured: boolean) {
   const authenticated = Boolean(userId && configured);
+  const queryClient = useQueryClient();
   const rawViewport = useMapStore((state) => state.viewport);
-  const viewport = useMemo(() => stabilizeViewport(rawViewport), [rawViewport]);
+  const autoAdminLevel = useMapStore((state) => state.autoAdminLevel);
+  const autoH3Resolution = useMapStore((state) => state.autoH3Resolution);
+  const h3ZoomActive = useMapStore((state) => state.h3ZoomActive);
   const settings = useMapStore((state) => state.layerSettings);
   const ordering = useMapStore((state) => state.layerOrder);
   const choropleths = useMapStore((state) => state.layerChoropleths);
@@ -103,6 +216,9 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   const adminLevelFilter = useMapStore((state) => state.adminLevelFilter);
   const selectedAdminUnit = useMapStore((state) => state.selectedAdminUnit);
   const provinceDrilldownActive = useMapStore((state) => state.provinceDrilldownActive);
+  const poiDisplayMode = useMapStore((state) => state.poiDisplayMode);
+  const adminChoroplethMode = useAdminExplorerStore((state) => state.choroplethMode);
+  const effectiveAdminLevel: AdminLevel = adminLevelFilter === "auto" ? autoAdminLevel : adminLevelFilter;
 
   const poiFilter = useFilterStore((state) => state.poi);
   const demographicsFilter = useFilterStore((state) => state.demographics);
@@ -112,6 +228,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     queryKey: ["layers", userId],
     queryFn: ({ signal }) => listLayers(signal),
     enabled: authenticated,
+    staleTime: LAYER_STALE_MS,
   });
 
   const available = authenticated ? catalog.data ?? noLayers : defaultCatalog;
@@ -132,10 +249,10 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   const queriedLayers = useMemo(
     () =>
       activeLayers.filter(({ kind }) => {
-        if (kind === "h3" && (!rawViewport || rawViewport.zoom < H3_MIN_ZOOM)) return false;
+        if (kind === "h3" && (!rawViewport || !h3ZoomActive)) return false;
         return true;
       }),
-    [activeLayers, rawViewport],
+    [activeLayers, h3ZoomActive, rawViewport],
   );
 
   const scopedProvinceId =
@@ -151,14 +268,14 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     if (layer.kind === "admin") {
       return {
         asOfDate: referenceDate,
-        adminLevel: adminLevelFilter,
+        adminLevel: scopedProvinceId ? adminLevelFilter : effectiveAdminLevel,
         filters: scopedProvinceId ? { parentId: scopedProvinceId } : undefined,
       };
     }
     if (layer.kind === "demographics") {
       return {
         asOfDate: referenceDate,
-        adminLevel: adminLevelFilter,
+        adminLevel: scopedProvinceId ? adminLevelFilter : effectiveAdminLevel,
         filters: {
           periodStart: demographicsFilter.periodStart,
           source: demographicsFilter.source,
@@ -181,45 +298,73 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       return {
         filters: {
           periodStart: h3Filter.periodStart,
-          resolution: h3Filter.resolution,
+          resolution: h3Filter.resolution ?? autoH3Resolution,
           source: h3Filter.source,
-          metric: h3Filter.metric || undefined,
+          metric: h3Filter.metric || "poiCount",
         },
       };
     }
     return {};
   }
 
-  function queryViewportForLayer(layer: LayerDefinition, currentViewport: MapViewport): MapViewport {
+  function canonicalZoomForLayer(layer: LayerDefinition): number {
+    if (layer.kind === "admin" || layer.kind === "demographics") {
+      if (scopedProvinceId || effectiveAdminLevel === "province") return VIETNAM_PROVINCE_VIEWPORT.zoom;
+      if (effectiveAdminLevel === "district") return 9;
+      return 10;
+    }
+    return 10;
+  }
+
+  function resolveTargetViewport(
+    layer: LayerDefinition,
+    currentRawViewport: MapViewport,
+    options: LayerQueryOptions,
+  ): MapViewport {
     // Only 34/63 provinces exist nationwide, and any single province has at most ~170 communes:
     // fetch them once at full-Vietnam bounds so panning/zooming never flickers or refetches unnecessarily.
     if (
-      layer.kind === "admin" &&
-      (Boolean(scopedProvinceId) ||
-        adminLevelFilter === "province" ||
-        (adminLevelFilter === "auto" && (rawViewport?.zoom ?? 5) < 8))
+      (layer.kind === "admin" || layer.kind === "demographics") &&
+      (Boolean(scopedProvinceId) || effectiveAdminLevel === "province")
     ) {
       return VIETNAM_PROVINCE_VIEWPORT;
     }
-    return currentViewport;
+
+    const canonicalZoom = canonicalZoomForLayer(layer);
+    if (userId) {
+      const cachedSuperset = findCachedSupersetViewport(
+        queryClient,
+        userId,
+        layer.slug,
+        options,
+        currentRawViewport,
+        canonicalZoom,
+        limitForLayerKind(layer.kind),
+      );
+      if (cachedSuperset) {
+        return cachedSuperset;
+      }
+    }
+
+    return quantizeViewport(currentRawViewport, canonicalZoom);
   }
 
   const queries = useQueries({
     queries:
-      authenticated && viewport
+      authenticated && rawViewport && userId
         ? queriedLayers.map((layer) => {
             const options = optionsForLayer(layer);
-            const targetViewport = queryViewportForLayer(layer, viewport);
-            const isFullProvinceFetch = targetViewport === VIETNAM_PROVINCE_VIEWPORT;
+            const targetViewport = resolveTargetViewport(layer, rawViewport, options);
             return {
-              queryKey: ["layer-geojson", userId, layer.slug, targetViewport, options],
+              queryKey: ["layer-geojson", userId, layer.slug, options, targetViewport],
               queryFn: async ({ signal }: { signal: AbortSignal }) => {
                 const raw = await getLayerGeoJson(layer.slug, targetViewport, options, signal);
                 return layer.kind === "admin" ? decorateAdminCollection(raw) : raw;
               },
               // Keep previous GeoJSON on screen while new viewport loads -> ZERO blue flash!
               placeholderData: keepPreviousData,
-              staleTime: isFullProvinceFetch ? 5 * 60_000 : 60_000,
+              staleTime: LAYER_STALE_MS,
+              gcTime: LAYER_GC_MS,
             };
           })
         : [],
@@ -250,7 +395,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         continue;
       }
 
-      if (layer.kind === "h3" && (!rawViewport || rawViewport.zoom < H3_MIN_ZOOM)) {
+      if (layer.kind === "h3" && (!rawViewport || !h3ZoomActive)) {
         statuses.set(layer.slug, { state: "zoom-required", minZoom: H3_MIN_ZOOM });
         continue;
       }
@@ -279,8 +424,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         settledLayers.add(layer.slug);
       }
 
-      const layerLimit =
-        layer.kind === "admin" || layer.kind === "demographics" ? ADMIN_LAYER_LIMIT : DEFAULT_LAYER_LIMIT;
+      const layerLimit = limitForLayerKind(layer.kind);
       const limited = collection.features.length >= layerLimit;
       if (limited) anyLimited = true;
       statuses.set(layer.slug, { state: "ready", count: collection.features.length, limited });
@@ -290,6 +434,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     return { statuses, results, settledLayers, limited: anyLimited };
   }, [
     configured,
+    h3ZoomActive,
     layers,
     queriedLayers,
     queries.data,
@@ -302,7 +447,147 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     userId,
   ]);
 
-  const defaultH3Choropleth = useMemo(() => choroplethForH3Metric(h3Filter.metric), [h3Filter.metric]);
+  const effectiveH3Resolution = h3Filter.resolution ?? autoH3Resolution;
+  const h3Layer = layers.find(({ kind }) => kind === "h3");
+  const h3Collection = h3Layer ? layerMetrics.results.get(h3Layer.slug) : undefined;
+  const resolvedH3Resolution =
+    typeof h3Collection?.features[0]?.properties?.resolution === "number"
+      ? h3Collection.features[0].properties.resolution
+      : effectiveH3Resolution;
+  const resolvedH3Period =
+    typeof h3Collection?.features[0]?.properties?.periodStart === "string"
+      ? h3Collection.features[0].properties.periodStart
+      : h3Filter.periodStart;
+
+  const defaultH3Choropleth = useMemo(
+    () =>
+      choroplethForH3Metric(h3Filter.metric, resolvedH3Resolution, {
+        periodStart: resolvedH3Period,
+      }),
+    [h3Filter.metric, resolvedH3Period, resolvedH3Resolution],
+  );
+
+  const adminLayer = layers.find(({ kind }) => kind === "admin");
+  const adminCollection = adminLayer ? layerMetrics.results.get(adminLayer.slug) : undefined;
+  const adminShowingCommunes =
+    adminCollection && adminCollection.features.length > 0
+      ? adminCollection.features.some((feature) => feature.properties?.level === "commune")
+      : null;
+
+  const adminVisible = activeLayers.some(({ kind }) => kind === "admin");
+  const adminChoroplethLevel: "province" | "commune" = adminShowingCommunes === true ? "commune" : "province";
+
+  const adminFeatureIds = useMemo(() => {
+    if (!adminCollection || adminChoroplethMode === "none") return [];
+    const ids = new Set<string>();
+    for (const feature of adminCollection.features) {
+      const id =
+        typeof feature.properties?.id === "string"
+          ? feature.properties.id
+          : typeof feature.id === "string"
+            ? feature.id
+            : null;
+      if (id) ids.add(id);
+    }
+    return Array.from(ids).sort();
+  }, [adminChoroplethMode, adminCollection]);
+
+  const adminDemoChoroplethQuery = useQuery({
+    queryKey: ["admin-browse-demographics", userId, adminFeatureIds],
+    queryFn: ({ signal }) => getDemographicsMetricsByUnits(adminFeatureIds, signal),
+    enabled:
+      authenticated &&
+      adminVisible &&
+      (adminChoroplethMode === "population" || adminChoroplethMode === "income") &&
+      adminFeatureIds.length > 0,
+    staleTime: 5 * 60_000,
+  });
+
+  const adminProvincePoiQuery = useQuery({
+    queryKey: ["admin-province-pois", userId, referenceDate],
+    queryFn: ({ signal }) => getPoiCountsForProvinces(referenceDate, signal),
+    enabled:
+      authenticated &&
+      adminVisible &&
+      adminChoroplethMode === "pois" &&
+      adminChoroplethLevel === "province",
+    staleTime: 5 * 60_000,
+  });
+
+  const adminCommunePoiQuery = useQuery({
+    queryKey: ["admin-drilled-province-pois", userId, scopedProvinceId],
+    queryFn: ({ signal }) => getPoiCountsForProvinceCommunes(scopedProvinceId!, signal),
+    enabled:
+      authenticated &&
+      adminVisible &&
+      adminChoroplethMode === "pois" &&
+      adminChoroplethLevel === "commune" &&
+      Boolean(scopedProvinceId),
+    staleTime: 5 * 60_000,
+  });
+
+  const adminChoroplethScale = useMemo(
+    () => choroplethScaleForAdminMetric(adminChoroplethMode, adminChoroplethLevel),
+    [adminChoroplethLevel, adminChoroplethMode],
+  );
+
+  const enrichedAdminCollection = useMemo<FeatureCollection | undefined>(() => {
+    if (!adminCollection || adminChoroplethMode === "none") return adminCollection;
+    const demoMap = adminDemoChoroplethQuery.data ?? {};
+    const provPoiMap = adminProvincePoiQuery.data ?? {};
+    const communePoiData = adminCommunePoiQuery.data;
+
+    return {
+      type: "FeatureCollection",
+      features: adminCollection.features.map((feature) => {
+        const id =
+          typeof feature.properties?.id === "string"
+            ? feature.properties.id
+            : typeof feature.id === "string"
+              ? feature.id
+              : null;
+        if (!id) return feature;
+
+        const demo = demoMap[id];
+        let poiCount: number | null = null;
+        if (adminChoroplethLevel === "province") {
+          poiCount = typeof provPoiMap[id] === "number" ? provPoiMap[id] : null;
+        } else if (communePoiData) {
+          const wardCount = communePoiData.communePoiCounts[id];
+          poiCount = typeof wardCount === "number" ? wardCount : communePoiData.exhaustive ? 0 : null;
+        }
+
+        return {
+          ...feature,
+          properties: {
+            ...feature.properties,
+            population: demo?.population ?? null,
+            households: demo?.households ?? null,
+            incomePerCapitaMonthlyVnd: demo?.incomePerCapitaMonthlyVnd ?? null,
+            poiCount,
+          },
+        };
+      }),
+    };
+  }, [
+    adminChoroplethLevel,
+    adminChoroplethMode,
+    adminCollection,
+    adminCommunePoiQuery.data,
+    adminDemoChoroplethQuery.data,
+    adminProvincePoiQuery.data,
+  ]);
+
+  const h3Visible = activeLayers.some(({ kind }) => kind === "h3");
+  const h3ZoomHint = authenticated && h3Visible && Boolean(rawViewport && !h3ZoomActive);
+  const h3Rendering = h3Visible && Boolean(rawViewport && h3ZoomActive);
+  const demographicsVisible = activeLayers.some(({ kind }) => kind === "demographics");
+  const suppressAdminTint = (h3Rendering || demographicsVisible) && !adminChoroplethScale;
+
+  const effectiveH3Scale =
+    h3Filter.resolution !== null && h3Layer && choropleths[h3Layer.slug]
+      ? choropleths[h3Layer.slug]!
+      : defaultH3Choropleth;
 
   const overlays = useMemo(() => {
     const next: MapOverlay[] = [];
@@ -310,21 +595,45 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       const { slug, kind } = layer;
       const setting = settings[slug] ?? defaultLayerSetting(slug);
       if (!setting.visible || setting.opacity <= 0) continue;
-      if (kind === "h3" && (!rawViewport || rawViewport.zoom < H3_MIN_ZOOM)) continue;
-      const entry = layerMetrics.results.get(slug);
+      if (kind === "h3" && (!rawViewport || !h3ZoomActive)) continue;
+      const entry = kind === "admin" ? enrichedAdminCollection : layerMetrics.results.get(slug);
       // Keep the WebGL source alive with EMPTY_COLLECTION rather than tearing down layers between updates.
       if (!entry && !authenticated) continue;
+      const status = layerMetrics.statuses.get(slug);
+      const isLayerLimited = status?.state === "ready" ? status.limited : false;
       next.push({
         id: slug,
         kind,
         data: entry ?? EMPTY_COLLECTION,
         color: layerColors[kind],
         opacity: setting.opacity,
-        choropleth: kind === "h3" ? (choropleths[slug] ?? defaultH3Choropleth) : choropleths[slug],
+        outlineOnly: kind === "admin" ? suppressAdminTint : undefined,
+        poiMode: kind === "poi" ? poiDisplayMode : undefined,
+        limited: isLayerLimited,
+        choropleth:
+          kind === "h3"
+            ? effectiveH3Scale
+            : kind === "admin"
+              ? (adminChoroplethScale ?? choropleths[slug])
+              : choropleths[slug],
       });
     }
     return next;
-  }, [authenticated, choropleths, defaultH3Choropleth, layerMetrics.results, layers, rawViewport, settings]);
+  }, [
+    adminChoroplethScale,
+    authenticated,
+    choropleths,
+    effectiveH3Scale,
+    enrichedAdminCollection,
+    h3ZoomActive,
+    layerMetrics.results,
+    layerMetrics.statuses,
+    layers,
+    poiDisplayMode,
+    rawViewport,
+    settings,
+    suppressAdminTint,
+  ]);
 
   const visibleLegendLayers = useMemo(
     () =>
@@ -337,31 +646,6 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     [layers, settings],
   );
 
-  const h3Visible = activeLayers.some(({ kind }) => kind === "h3");
-  const h3ZoomHint = authenticated && h3Visible && Boolean(rawViewport && rawViewport.zoom < H3_MIN_ZOOM);
-
-  const adminVisible = activeLayers.some(({ kind }) => kind === "admin");
-  const adminLevelHint =
-    authenticated && adminVisible && rawViewport
-      ? adminLevelFilter === "province"
-        ? "Cấp Tỉnh/TP"
-        : adminLevelFilter === "commune"
-          ? "Cấp Phường/Xã"
-          : adminLevelFilter === "district"
-            ? "Cấp Quận/Huyện"
-            : rawViewport.zoom >= 8
-              ? "Phường/Xã"
-              : "Tỉnh/TP"
-      : null;
-
-  const adminLayer = layers.find(({ kind }) => kind === "admin");
-  const adminCollection = adminLayer ? layerMetrics.results.get(adminLayer.slug) : undefined;
-  const adminShowingCommunes =
-    adminCollection && adminCollection.features.length > 0
-      ? adminCollection.features.some((feature) => feature.properties?.level === "commune")
-      : null;
-
-  const demographicsVisible = activeLayers.some(({ kind }) => kind === "demographics");
   const demographicsLayer = layers.find(({ kind }) => kind === "demographics");
   const demographicsCollection = demographicsLayer ? layerMetrics.results.get(demographicsLayer.slug) : undefined;
   const demographicsShowingCommunes =
@@ -393,12 +677,11 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         (demographicsVisible && demographicsShowingCommunes === true)),
   );
 
-  const h3Layer = layers.find(({ kind }) => kind === "h3");
-  const activeChoropleth = h3Visible
-    ? h3Layer
-      ? (choropleths[h3Layer.slug] ?? defaultH3Choropleth)
-      : defaultH3Choropleth
-    : null;
+  const activeChoropleth = h3Rendering
+    ? effectiveH3Scale
+    : adminVisible && adminChoroplethScale
+      ? adminChoroplethScale
+      : null;
   const anyLayerFetching = authenticated && queries.fetching.some(Boolean);
 
   return {
@@ -411,7 +694,6 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     limited: layerMetrics.limited,
     anyLayerFetching,
     h3ZoomHint,
-    adminLevelHint,
     adminShowingCommunes,
     scopedProvince,
     provinceScopeId,

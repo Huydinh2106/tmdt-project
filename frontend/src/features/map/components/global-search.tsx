@@ -1,19 +1,15 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { AdminBoundaryIcon, CloseIcon, LoginIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
-import { getAdminUnitDetail, searchAdminUnits } from "@/features/admin-units/repository";
+import { AdminBoundaryIcon, CloseIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
+import { adminUnitsSearchQueryKey, searchAdminUnits } from "@/features/admin-units/repository";
 import type { AdminSearchItem } from "@/features/admin-units/types";
-import type { LngLatBoundsTuple } from "@/features/map/types/map-provider";
-import { adminFocusMaxZoom, adminLevelLabel, type SelectedAdminUnit } from "@/features/map/types/workspace-contracts";
+import { usePickAdminUnit } from "@/features/admin-units/use-pick-admin-unit";
+import { adminLevelLabel, type SelectedAdminUnit } from "@/features/map/types/workspace-contracts";
 import { useMapStore } from "@/stores/map-store";
 
-function sameBounds(a: LngLatBoundsTuple | null, b: LngLatBoundsTuple | null): boolean {
-  if (!a || !b) return false;
-  return a.every((value, index) => Math.abs(value - b[index]!) < 1e-6);
-}
+const OMNIBOX_LIMIT = 12;
 
 type GlobalSearchProps = {
   userId: string | null;
@@ -27,25 +23,15 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [open, setOpen] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
-  const [pickingId, setPickingId] = useState<string | null>(null);
-  const [pickError, setPickError] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const pickAbortRef = useRef<AbortController | null>(null);
 
   const selectedAdminUnit = useMapStore((state) => state.selectedAdminUnit);
   const adminLevelFilter = useMapStore((state) => state.adminLevelFilter);
-  const setLayerSetting = useMapStore((state) => state.setLayerSetting);
-  const focusBounds = useMapStore((state) => state.focusBounds);
+  const { pickingId, pickError, clearPickError, pickUnit } = usePickAdminUnit(onSelectAdminUnit);
 
   const inputValue = draftValue ?? (selectedAdminUnit?.name ?? "");
-
-  useEffect(() => {
-    return () => {
-      pickAbortRef.current?.abort();
-    };
-  }, []);
 
   const authenticated = Boolean(userId && configured);
 
@@ -102,9 +88,12 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
   }, [open]);
 
   const searchQuery = useQuery({
-    queryKey: ["omnibox-admin-search", userId, debouncedQuery, referenceDate, adminLevelFilter],
+    queryKey: adminUnitsSearchQueryKey(userId, debouncedQuery, referenceDate, adminLevelFilter, OMNIBOX_LIMIT),
     queryFn: ({ signal }) =>
-      searchAdminUnits({ query: debouncedQuery, asOfDate: referenceDate, level: adminLevelFilter, limit: 8 }, signal),
+      searchAdminUnits(
+        { query: debouncedQuery, asOfDate: referenceDate, level: adminLevelFilter, limit: OMNIBOX_LIMIT },
+        signal,
+      ),
     enabled: authenticated && open,
     staleTime: 60_000,
   });
@@ -112,40 +101,11 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
   const items = searchQuery.data?.items ?? [];
   const activeIndex = items.length > 0 ? Math.min(highlightedIndex, items.length - 1) : -1;
 
-  async function selectItem(item: AdminSearchItem) {
-    pickAbortRef.current?.abort();
-    const controller = new AbortController();
-    pickAbortRef.current = controller;
-
-    setPickError(null);
-    setPickingId(item.id);
-    setLayerSetting("dia-gioi", { visible: true });
-    onSelectAdminUnit({ ...item, geometry: null });
-    if (item.bounds) {
-      focusBounds(item.bounds, { maxZoom: adminFocusMaxZoom(item.level) });
-    }
-    setOpen(false);
-    setDraftValue(null);
-
-    try {
-      const detail = await getAdminUnitDetail(item.id, controller.signal);
-      if (controller.signal.aborted || useMapStore.getState().selectedAdminUnit?.id !== item.id) return;
-      if (detail) {
-        onSelectAdminUnit(detail);
-        if (detail.bounds && !sameBounds(item.bounds, detail.bounds)) {
-          focusBounds(detail.bounds, { maxZoom: adminFocusMaxZoom(detail.level) });
-        }
-      }
-    } catch {
-      if (!controller.signal.aborted) {
-        setPickError("Đã chọn địa bàn nhưng chưa tải được ranh giới chi tiết.");
-      }
-    } finally {
-      if (pickAbortRef.current === controller) {
-        pickAbortRef.current = null;
-        setPickingId(null);
-      }
-    }
+  function selectItem(item: AdminSearchItem) {
+    void pickUnit(item, () => {
+      setOpen(false);
+      setDraftValue(null);
+    });
   }
 
   return (
@@ -224,7 +184,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
             type="button"
             className="gis-omnibox-clear"
             aria-label="Đóng thông báo lỗi"
-            onClick={() => setPickError(null)}
+            onClick={clearPickError}
           >
             <CloseIcon size={12} />
           </button>
@@ -236,12 +196,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           {!configured ? (
             <p className="gis-omnibox-empty">Dịch vụ tra cứu địa bàn hiện chưa sẵn sàng.</p>
           ) : !userId ? (
-            <div className="gis-omnibox-guest">
-              <span>Đăng nhập để tra cứu nhanh tỉnh, phường/xã trên bản đồ.</span>
-              <Link href="/login" className="gis-inline-chip" onClick={() => setOpen(false)}>
-                <LoginIcon size={14} /> Đăng nhập
-              </Link>
-            </div>
+            <p className="gis-omnibox-empty">Đăng nhập để tra cứu nhanh tỉnh, phường/xã trên bản đồ.</p>
           ) : searchQuery.isPending ? (
             <div className="gis-omnibox-skeletons" aria-busy="true">
               <div className="gis-skeleton gis-skeleton-row" />

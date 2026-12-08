@@ -14,8 +14,10 @@ Migrations theo thứ tự tạo PostGIS và bảng, áp dụng quyền cùng St
 | `layer_catalog` | Danh mục lớp dựng sẵn và lớp riêng của từng người dùng. Slug duy nhất. |
 | `custom_layer_features` | GeoJSON được lưu thành geometry và thuộc tính JSONB, liên kết với lớp do người dùng sở hữu. |
 | `sdss_scenarios` | Kịch bản cá nhân, tên mô hình và tham số có cấu trúc JSON. |
+| `ai_conversations` | Danh sách phiên hội thoại **WebGIS AI** riêng theo chủ sở hữu (`owner_id`), hỗ trợ ghim, tiêu đề, địa bàn ngữ cảnh và thống kê tin nhắn tự động qua trigger. |
+| `ai_messages` | Lịch sử tin nhắn chi tiết của từng phiên **WebGIS AI**, lưu nội dung Markdown kèm khối trực quan `visuals`, `citations`, `map_actions`, `suggested_follow_ups` và `tool_steps`. |
 | `audit_logs` | Dòng sự kiện từ writer được tin cậy. Chưa có luồng nghiệp vụ tạo audit tự động. |
 
 ETL cần kiểm tra hình học, quan hệ cha/con và tránh khoảng hiệu lực chồng lấn cho cùng mã. Dùng khoảng thời gian dạng `[bắt đầu, kết thúc)`. Bảng H3 lưu chỉ mục dạng chuỗi hex để đi qua PostgreSQL và JavaScript chính xác. Quy trình nạp xác thực ô H3 thật và độ phân giải bằng thư viện H3. Cơ sở dữ liệu hiện dùng PostGIS, chưa dùng h3-pg. Tìm kiếm danh mục hiện chuẩn hóa dấu ở frontend. Khi có tra cứu địa giới server-side, đánh giá `unaccent` và `pg_trgm` cùng chỉ mục phù hợp.
 
-RLS được bật cho 11 bảng. Người dùng đăng nhập có quyền đọc bảng tham chiếu, đọc/chỉnh sửa dữ liệu theo chủ sở hữu ở những bảng cho phép. `service_role` quản lý dữ liệu tham chiếu và audit. `gis-uploads` và `report-exports` là bucket riêng tư. Upload cho phép người dùng quản lý tệp của họ dưới tiền tố `<user-id>/`. Export do backend ghi và người dùng đọc trong tiền tố của mình.
+RLS được bật cho 13 bảng. Người dùng đăng nhập có quyền đọc bảng tham chiếu, đọc/chỉnh sửa dữ liệu theo chủ sở hữu ở những bảng cho phép. `service_role` quản lý dữ liệu tham chiếu và audit. `gis-uploads` và `report-exports` là bucket riêng tư. Upload cho phép người dùng quản lý tệp của họ dưới tiền tố `<user-id>/`. Export do backend ghi và người dùng đọc trong tiền tố của mình.

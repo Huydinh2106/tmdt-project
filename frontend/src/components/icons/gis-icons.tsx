@@ -109,6 +109,60 @@ export function H3GridIcon({ size = 16, stroke = DEFAULT_STROKE, ...props }: Ico
 }
 
 /**
+ * Concentric trade-area buffer rings with central survey node and range tick.
+ */
+export function BufferZoneIcon({ size = 16, stroke = DEFAULT_STROKE, ...props }: IconComponentProps) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="12" cy="12" r="8.75" strokeDasharray="3.1 2.4" />
+      <circle cx="12" cy="12" r="4.6" />
+      <circle cx="12" cy="12" r="1.45" fill="currentColor" stroke="none" />
+      <path d="M12 12L18.1 5.9" />
+    </svg>
+  );
+}
+
+/**
+ * Precision survey crosshair icon for interactive map point-picking mode.
+ */
+export function CrosshairIcon({ size = 16, stroke = DEFAULT_STROKE, ...props }: IconComponentProps) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...props}
+    >
+      <circle cx="12" cy="12" r="6.75" />
+      <path d="M12 2.75V6.25" />
+      <path d="M12 17.75V21.25" />
+      <path d="M2.75 12H6.25" />
+      <path d="M17.75 12H21.25" />
+      <circle cx="12" cy="12" r="1.35" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/**
  * Personal / custom GeoJSON map layer icon (stacked spatial planes + add mark).
  */
 export function CustomLayerIcon({ size = 16, stroke = DEFAULT_STROKE, ...props }: IconComponentProps) {

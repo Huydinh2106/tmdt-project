@@ -1,15 +1,74 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import Link from "next/link";
-import { CustomLayerIcon, EyeIcon, EyeOffIcon, LoginIcon } from "@/components/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import {
+  CheckIcon,
+  CloseIcon,
+  CustomLayerIcon,
+  LayersIcon,
+  PencilIcon,
+  SlidersIcon,
+  SpinnerIcon,
+  TrashIcon,
+  UploadIcon,
+} from "@/components/icons";
+import {
+  GuestPromptCard,
+  PanelSearchInput,
+  PanelShell,
+  PanelStatusBanner,
+} from "@/components/workspace-panel/panel-primitives";
+import { layerColors } from "@/features/layers/catalog";
+import { searchText } from "@/features/layers/geojson";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
+import type { Json } from "@/lib/supabase/database.types";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
-import { listOwnCustomLayers } from "./repository";
+import {
+  deleteOwnCustomLayer,
+  importOwnCustomLayer,
+  listOwnCustomLayers,
+  MAX_CUSTOM_GEOJSON_BYTES,
+  renameOwnCustomLayer,
+  validateGeoJsonCollectionText,
+} from "./repository";
 
-export function CustomLayersPanel({ userId, configured }: FeaturePanelProps) {
+const number = new Intl.NumberFormat("vi-VN");
+const dateFmt = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
+
+function defaultNameFromFilename(fileName: string): string {
+  return fileName
+    .replace(/\.(geo)?json$/i, "")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .slice(0, 80);
+}
+
+export function CustomLayersPanel({ userId, configured, onNavigateTab }: FeaturePanelProps) {
+  const queryClient = useQueryClient();
   const settings = useMapStore((state) => state.layerSettings);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
+  const focusBounds = useMapStore((state) => state.focusBounds);
+  const selection = useMapStore((state) => state.selection);
+  const setSelection = useMapStore((state) => state.setSelection);
+
+  const [filterQuery, setFilterQuery] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
+  const [layerName, setLayerName] = useState("");
+  const [stagedCollection, setStagedCollection] = useState<{
+    fileName: string;
+    featureCount: number;
+    collection: Json;
+  } | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [expandedSlug, setExpandedSlug] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyLayerId, setBusyLayerId] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ tone: "info" | "danger"; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const canQuery = Boolean(userId && configured);
 
   const ownLayers = useQuery({
@@ -18,68 +77,499 @@ export function CustomLayersPanel({ userId, configured }: FeaturePanelProps) {
     enabled: canQuery,
   });
 
-  return (
-    <div className="gis-module-content">
-      <div className="gis-chart-scope">
-        <CustomLayerIcon size={14} /> Lớp GeoJSON cá nhân (riêng theo tài khoản)
-      </div>
+  const layers = useMemo(() => ownLayers.data ?? [], [ownLayers.data]);
+  const filteredLayers = useMemo(() => {
+    const q = searchText(filterQuery.trim());
+    if (!q) return layers;
+    return layers.filter(
+      (layer) => searchText(layer.name).includes(q) || searchText(layer.description).includes(q),
+    );
+  }, [filterQuery, layers]);
 
-      {!configured ? (
-        <div className="gis-empty">
-          <CustomLayerIcon size={20} />
-          <p>Dịch vụ dữ liệu hiện chưa kết nối.</p>
-        </div>
-      ) : !userId ? (
-        <div className="gis-empty">
-          <CustomLayerIcon size={20} />
-          <p>Đăng nhập để nhập tệp GeoJSON, đổi tên, bật/tắt và quản lý lớp riêng của tài khoản.</p>
-          <Link href="/login" className="gis-neutral-button gis-inline-cta">
-            <LoginIcon size={14} /> Đăng nhập
-          </Link>
-        </div>
-      ) : ownLayers.isPending ? (
+  async function refreshLayerQueries() {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["custom-layers", userId] }),
+      queryClient.invalidateQueries({ queryKey: ["layers", userId] }),
+      queryClient.invalidateQueries({ queryKey: ["layer-geojson", userId] }),
+    ]);
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    setFeedback(null);
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    if (file.size > MAX_CUSTOM_GEOJSON_BYTES) {
+      setStagedCollection(null);
+      setFeedback({ tone: "danger", text: "Tệp vượt quá giới hạn 5 MB. Hãy rút gọn dữ liệu trước khi tải lên." });
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      const rawText = await file.text();
+      const { collection, featureCount } = validateGeoJsonCollectionText(rawText);
+      setStagedCollection({ fileName: file.name, featureCount, collection });
+      if (!layerName.trim()) {
+        setLayerName(defaultNameFromFilename(file.name) || "Lớp dữ liệu riêng");
+      }
+    } catch (err) {
+      setStagedCollection(null);
+      setFeedback({
+        tone: "danger",
+        text: err instanceof Error ? err.message : "Không đọc được tệp GeoJSON đã chọn.",
+      });
+      event.target.value = "";
+    }
+  }
+
+  async function handleImportSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (importing || !stagedCollection) return;
+    setFeedback(null);
+    setImporting(true);
+    try {
+      const created = await importOwnCustomLayer(layerName, stagedCollection.collection);
+      setLayerSetting(created.slug, { visible: true, opacity: 1 });
+      await refreshLayerQueries();
+      if (created.bbox) {
+        focusBounds(created.bbox, { maxZoom: 15 });
+      }
+      setStagedCollection(null);
+      setLayerName("");
+      setImportOpen(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setFeedback({
+        tone: "info",
+        text: `Đã nhập lớp "${created.name}" (${number.format(created.features)} đối tượng).`,
+      });
+    } catch (err) {
+      setFeedback({
+        tone: "danger",
+        text: err instanceof Error ? err.message : "Nhập lớp GeoJSON thất bại.",
+      });
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  async function handleSaveRename(layerId: string) {
+    if (busyLayerId) return;
+    const clean = renameDraft.trim();
+    if (!clean) return;
+    setFeedback(null);
+    setBusyLayerId(layerId);
+    try {
+      await renameOwnCustomLayer(layerId, clean);
+      setRenamingId(null);
+      await refreshLayerQueries();
+    } catch (err) {
+      setFeedback({
+        tone: "danger",
+        text: err instanceof Error ? err.message : "Đổi tên lớp thất bại.",
+      });
+    } finally {
+      setBusyLayerId(null);
+    }
+  }
+
+  async function handleConfirmDelete(layerId: string, slug: string) {
+    if (busyLayerId) return;
+    setFeedback(null);
+    setBusyLayerId(layerId);
+    try {
+      await deleteOwnCustomLayer(layerId);
+      if (selection?.layerId === slug) {
+        setSelection(null);
+      }
+      setConfirmDeleteId(null);
+      await refreshLayerQueries();
+    } catch (err) {
+      setFeedback({
+        tone: "danger",
+        text: err instanceof Error ? err.message : "Xóa lớp cá nhân thất bại.",
+      });
+    } finally {
+      setBusyLayerId(null);
+    }
+  }
+
+  if (!configured || !userId) {
+    return (
+      <PanelShell>
+        <GuestPromptCard
+          configured={configured}
+          icon={CustomLayerIcon}
+          title="Lớp dữ liệu GeoJSON cá nhân"
+          description="Đăng nhập để tải lên tệp GeoJSON riêng (điểm, tuyến, vùng), bật/tắt hiển thị và quản lý cô lập theo tài khoản."
+        />
+      </PanelShell>
+    );
+  }
+
+  return (
+    <PanelShell
+      stickyTop={
+        <>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.36rem", minWidth: 0 }}>
+            <button
+              type="button"
+              className="gis-primary-button gis-compact-button"
+              style={{ flex: "1 1 9.5rem", minWidth: 0, minHeight: "2.02rem", padding: "0 0.68rem", whiteSpace: "nowrap" }}
+              aria-expanded={importOpen}
+              onClick={() => {
+                setFeedback(null);
+                setImportOpen((prev) => !prev);
+              }}
+            >
+              <UploadIcon size={14} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
+                {importOpen ? "Đóng khung nhập tệp" : "Tải lên tệp GeoJSON"}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              className="gis-neutral-button gis-compact-button"
+              style={{ flex: "0 0 auto", minHeight: "2.02rem", padding: "0 0.64rem", whiteSpace: "nowrap" }}
+              title="Mở bảng xếp thứ tự toàn bộ lớp bản đồ"
+              onClick={() => onNavigateTab("layers")}
+            >
+              <LayersIcon size={14} />
+              <span>Thứ tự lớp</span>
+            </button>
+          </div>
+
+          {layers.length > 3 && (
+            <PanelSearchInput
+              name="custom-layer-filter"
+              ariaLabel="Lọc lớp cá nhân theo tên"
+              placeholder="Lọc nhanh lớp cá nhân…"
+              value={filterQuery}
+              onChange={setFilterQuery}
+              onClear={() => setFilterQuery("")}
+            />
+          )}
+        </>
+      }
+    >
+      {feedback && (
+        <PanelStatusBanner
+          tone={feedback.tone}
+          message={feedback.text}
+          actions={
+            <button type="button" className="gis-text-button" onClick={() => setFeedback(null)}>
+              Đóng
+            </button>
+          }
+        />
+      )}
+
+      {importOpen && (
+        <form
+          onSubmit={(event) => void handleImportSubmit(event)}
+          className="gis-chart-card"
+          style={{ display: "grid", gap: "0.56rem" }}
+        >
+          <div className="gis-filter-form">
+            <label>
+              <span>Tệp GeoJSON (WGS84 · tối đa 5 MB)</span>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".geojson,.json,application/geo+json,application/json"
+                onChange={(event) => void handleFileChange(event)}
+                style={{ width: "100%", minWidth: 0, fontSize: "0.7rem", color: "var(--gis-text)" }}
+              />
+            </label>
+
+            {stagedCollection && (
+              <p className="gis-small-note" style={{ color: "var(--gis-accent)", fontWeight: 600 }}>
+                Đã đọc hợp lệ {number.format(stagedCollection.featureCount)} đối tượng từ {stagedCollection.fileName}.
+              </p>
+            )}
+
+            <label>
+              <span>Tên hiển thị của lớp</span>
+              <span className="gis-field">
+                <input
+                  type="text"
+                  maxLength={80}
+                  required
+                  placeholder="Ví dụ: Mặt bằng khảo sát Q1…"
+                  value={layerName}
+                  onChange={(event) => setLayerName(event.target.value)}
+                />
+              </span>
+            </label>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.4rem" }}>
+            <button
+              type="button"
+              className="gis-neutral-button gis-compact-button"
+              style={{ minHeight: "1.94rem", padding: "0 0.72rem" }}
+              disabled={importing}
+              onClick={() => {
+                setImportOpen(false);
+                setStagedCollection(null);
+                setLayerName("");
+              }}
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              className="gis-primary-button gis-compact-button"
+              style={{ flex: "none", minHeight: "1.94rem", padding: "0 0.84rem" }}
+              disabled={importing || !stagedCollection || !layerName.trim()}
+            >
+              {importing ? <SpinnerIcon size={14} className="gis-spin" /> : <UploadIcon size={14} />}
+              <span>{importing ? "Đang nhập…" : "Nhập & hiển thị"}</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {ownLayers.isPending ? (
         <div role="status" aria-label="Đang tải danh sách lớp cá nhân" className="gis-skeleton-stack">
           <div className="gis-skeleton gis-skeleton-row" />
           <div className="gis-skeleton gis-skeleton-row" />
         </div>
       ) : ownLayers.isError ? (
-        <div role="alert" className="gis-layer-alert">
-          <span>Không thể tải danh sách lớp cá nhân.</span>
-          <button type="button" className="gis-text-button" onClick={() => void ownLayers.refetch()}>
-            Thử lại
-          </button>
-        </div>
-      ) : ownLayers.data.length === 0 ? (
+        <PanelStatusBanner
+          tone="danger"
+          message="Không thể tải danh sách lớp cá nhân."
+          actions={
+            <button type="button" className="gis-text-button" onClick={() => void ownLayers.refetch()}>
+              Thử lại
+            </button>
+          }
+        />
+      ) : layers.length === 0 ? (
         <div className="gis-empty">
           <CustomLayerIcon size={20} />
-          <p>Tài khoản chưa có lớp GeoJSON cá nhân nào.</p>
+          <p>
+            Tài khoản chưa có lớp dữ liệu riêng nào. Tải lên tệp GeoJSON để đối chiếu mặt bằng, tuyến đường hoặc vùng
+            nghiên cứu trực tiếp trên bản đồ.
+          </p>
+          {!importOpen && (
+            <button
+              type="button"
+              className="gis-neutral-button gis-inline-cta"
+              onClick={() => setImportOpen(true)}
+            >
+              <UploadIcon size={14} />
+              <span>Chọn tệp GeoJSON</span>
+            </button>
+          )}
+        </div>
+      ) : filteredLayers.length === 0 ? (
+        <div className="gis-empty">
+          <CustomLayerIcon size={20} />
+          <p>Không tìm thấy lớp cá nhân khớp với &ldquo;{filterQuery.trim()}&rdquo;.</p>
         </div>
       ) : (
-        <ul className="gis-result-list" aria-label="Danh sách lớp cá nhân">
-          {ownLayers.data.map((layer) => {
+        <ul className="gis-layer-items" aria-label="Danh sách lớp cá nhân">
+          {filteredLayers.map((layer) => {
             const setting = settings[layer.slug] ?? defaultLayerSetting(layer.slug);
+            const isExpanded = expandedSlug === layer.slug;
+            const isRenaming = renamingId === layer.id;
+            const isConfirmingDelete = confirmDeleteId === layer.id;
+            const isBusy = busyLayerId === layer.id;
+            const createdDate = new Date(layer.createdAt);
+            const createdText = !Number.isNaN(createdDate.getTime()) ? dateFmt.format(createdDate) : null;
+
             return (
-              <li key={layer.id} className="gis-selected-card">
-                <div className="gis-selected-header">
-                  <div>
-                    <strong>{layer.name}</strong>
-                    <small>{layer.description || layer.slug}</small>
+              <li
+                key={layer.id}
+                className="gis-layer"
+                data-visible={setting.visible}
+                data-expanded={isExpanded}
+                style={{ padding: "0.32rem 0.48rem" }}
+              >
+                {isRenaming ? (
+                  <div style={{ display: "flex", alignItems: "center", gap: "0.32rem", padding: "0.18rem 0.1rem" }}>
+                    <span className="gis-field" style={{ flex: 1, minHeight: "1.86rem" }}>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(event) => setRenameDraft(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            void handleSaveRename(layer.id);
+                          } else if (event.key === "Escape") {
+                            setRenamingId(null);
+                          }
+                        }}
+                      />
+                    </span>
+                    <button
+                      type="button"
+                      className="gis-icon gis-neutral-button"
+                      style={{ width: "1.72rem", height: "1.72rem" }}
+                      title="Lưu tên mới"
+                      aria-label="Lưu tên mới"
+                      disabled={isBusy || !renameDraft.trim()}
+                      onClick={() => void handleSaveRename(layer.id)}
+                    >
+                      <CheckIcon size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="gis-icon"
+                      style={{ width: "1.72rem", height: "1.72rem" }}
+                      title="Hủy đổi tên"
+                      aria-label="Hủy đổi tên"
+                      onClick={() => setRenamingId(null)}
+                    >
+                      <CloseIcon size={14} />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="gis-icon"
-                    aria-pressed={setting.visible}
-                    aria-label={setting.visible ? `Ẩn lớp ${layer.name}` : `Hiện lớp ${layer.name}`}
-                    onClick={() => setLayerSetting(layer.slug, { visible: !setting.visible })}
-                  >
-                    {setting.visible ? <EyeIcon size={16} /> : <EyeOffIcon size={16} />}
-                  </button>
-                </div>
+                ) : (
+                  <div className="gis-layer-row" style={{ gap: "0.38rem" }}>
+                    <span className="gis-layer-icon">
+                      <CustomLayerIcon size={15} />
+                      <i
+                        className="gis-layer-swatch"
+                        style={{ backgroundColor: layerColors.custom }}
+                        aria-hidden="true"
+                      />
+                    </span>
+
+                    <button
+                      type="button"
+                      className="gis-layer-name"
+                      aria-expanded={isExpanded}
+                      title="Bấm để chỉnh độ mờ hoặc xóa lớp"
+                      onClick={() => setExpandedSlug(isExpanded ? null : layer.slug)}
+                    >
+                      <span className="gis-layer-title-line">
+                        <span className="gis-layer-title">{layer.name}</span>
+                      </span>
+                      <span className="gis-layer-meta">
+                        <span className="gis-layer-pill" data-tone={setting.visible ? "ready" : "muted"}>
+                          {setting.visible ? "Đang hiển thị" : "Đang ẩn"}
+                          {createdText ? ` · ${createdText}` : ""}
+                        </span>
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      className="gis-icon"
+                      style={{ width: "1.68rem", height: "1.68rem" }}
+                      title={`Đổi tên lớp ${layer.name}`}
+                      aria-label={`Đổi tên lớp ${layer.name}`}
+                      onClick={() => {
+                        setRenamingId(layer.id);
+                        setRenameDraft(layer.name);
+                      }}
+                    >
+                      <PencilIcon size={13} />
+                    </button>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      className="gis-switch"
+                      title={setting.visible ? `Ẩn ${layer.name}` : `Hiện ${layer.name}`}
+                      aria-label={`Hiển thị lớp ${layer.name}`}
+                      aria-checked={setting.visible}
+                      onClick={() => setLayerSetting(layer.slug, { visible: !setting.visible })}
+                    >
+                      <span aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+
+                {isExpanded && !isRenaming && (
+                  <div className="gis-layer-controls">
+                    <div className="gis-layer-controls-bar">
+                      <label className="gis-opacity">
+                        <span>
+                          <SlidersIcon size={13} /> Độ mờ hiển thị
+                          <b>{Math.round(setting.opacity * 100)}%</b>
+                        </span>
+                        <input
+                          type="range"
+                          min="10"
+                          max="100"
+                          step="5"
+                          aria-label={`Độ mờ lớp ${layer.name}`}
+                          value={Math.max(10, Math.round(setting.opacity * 100))}
+                          onChange={(event) =>
+                            setLayerSetting(layer.slug, { opacity: Number(event.target.value) / 100 })
+                          }
+                        />
+                      </label>
+
+                      {!isConfirmingDelete && (
+                        <button
+                          type="button"
+                          className="gis-icon"
+                          style={{ width: "1.78rem", height: "1.78rem", color: "var(--gis-danger)" }}
+                          title={`Xóa lớp ${layer.name}`}
+                          aria-label={`Xóa lớp ${layer.name}`}
+                          onClick={() => setConfirmDeleteId(layer.id)}
+                        >
+                          <TrashIcon size={14} />
+                        </button>
+                      )}
+                    </div>
+
+                    {isConfirmingDelete && (
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          gap: "0.4rem",
+                          paddingTop: "0.35rem",
+                          borderTop: "1px solid var(--gis-border-subtle)",
+                          fontSize: "0.69rem",
+                          fontWeight: 600,
+                        }}
+                      >
+                        <span>Xóa vĩnh viễn lớp này?</span>
+                        <div style={{ display: "inline-flex", gap: "0.3rem" }}>
+                          <button
+                            type="button"
+                            className="gis-neutral-button"
+                            style={{ padding: "0.18rem 0.56rem", fontSize: "0.67rem" }}
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteId(null)}
+                          >
+                            Hủy
+                          </button>
+                          <button
+                            type="button"
+                            style={{
+                              padding: "0.18rem 0.58rem",
+                              borderRadius: "var(--gis-radius-pill)",
+                              background: "var(--gis-danger)",
+                              color: "#ffffff",
+                              fontSize: "0.67rem",
+                              fontWeight: 650,
+                            }}
+                            disabled={isBusy}
+                            onClick={() => void handleConfirmDelete(layer.id, layer.slug)}
+                          >
+                            {isBusy ? "Đang xóa…" : "Xóa"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
               </li>
             );
           })}
         </ul>
       )}
-    </div>
+    </PanelShell>
   );
 }
