@@ -158,5 +158,7 @@ select ok(
   'rank_market_units resolves non-null income and population simultaneously'
 );
 
+reset role;
+
 select * from finish();
 rollback;

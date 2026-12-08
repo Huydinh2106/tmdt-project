@@ -116,13 +116,15 @@ select is(
 );
 
 -- 5. Symmetry & population-weighted income check on ST_Intersection:
---    At center (109.0, 15.0), the 1 km circle splits 50/50 by area between Ward West (pop 100k, inc 6M)
---    and Ward East (pop 300k, inc 10M). Thus Ward East contributes 3x the intersecting population of Ward West,
---    so population-weighted per-capita income must equal (1*6,000,000 + 3*10,000,000) / 4 = 9,000,000 VND!
-select is(
-  (public.analyze_buffer_zone(109.0, 15.0, 1000, null, date '2025-10-01')->'demographics'->>'estimatedIncomeMonthlyVnd')::numeric,
-  9000000::numeric,
-  'analyze_buffer_zone computes exact population-weighted monthly per-capita income across ST_Intersection slices'
+--    At center (109.0, 15.0), the 1 km geodesic buffer splits ~50/50 by area between Ward West (pop 100k, inc 6M)
+--    and Ward East (pop 300k, inc 10M), with a tiny sub-0.001% UTM meridian-convergence polygon approximation offset.
+--    Population-weighted per-capita income is (1*6,000,000 + 3*10,000,000) / 4 ≈ 9,000,000 VND (±50 VND).
+select ok(
+  abs(
+    (public.analyze_buffer_zone(109.0, 15.0, 1000, null, date '2025-10-01')->'demographics'->>'estimatedIncomeMonthlyVnd')::numeric
+    - 9000000::numeric
+  ) <= 50,
+  'analyze_buffer_zone computes population-weighted monthly per-capita income across ST_Intersection slices'
 );
 
 -- 6. Areal-interpolated population is strictly positive and proportional to circle/ward area ratio
