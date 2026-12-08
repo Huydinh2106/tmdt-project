@@ -23,6 +23,8 @@
     "site_url": "http://localhost:3000",
     "additional_redirect_urls": ["http://localhost:3000/callback", "http://127.0.0.1:3000/callback"],
     "enable_signup": true,
+    "minimum_password_length": 8,
+    "password_requirements": "letters_digits",
     "external": {
       "google": {
         "enabled": true,
@@ -37,8 +39,12 @@
       "otp_length": 6,
       "template": {
         "confirmation": {
-          "subject": "Mã đăng nhập WebGIS",
-          "content_path": "./supabase/templates/magic-link.html"
+          "subject": "Mã xác minh đăng ký WebGIS",
+          "content_path": "./supabase/templates/confirmation.html"
+        },
+        "recovery": {
+          "subject": "Đặt lại mật khẩu WebGIS",
+          "content_path": "./supabase/templates/recovery.html"
         },
         "magic_link": {
           "subject": "Mã đăng nhập WebGIS",
