@@ -19,7 +19,7 @@ import {
 } from "@/features/admin-units/repository";
 import { useAdminExplorerStore } from "@/features/admin-units/store";
 import { choroplethForH3Metric, H3_MIN_ZOOM } from "@/features/h3/types";
-import { defaultCatalog, layerColors, type LayerDefinition } from "@/features/layers/catalog";
+import { defaultCatalog, layerColorOf, type LayerDefinition } from "@/features/layers/catalog";
 import type { LayerStatus } from "@/features/layers/layer-panel";
 import { getLayerGeoJson, listLayers, type LayerQueryOptions } from "@/features/layers/repository";
 import { useFilterStore } from "@/stores/filter-store";
@@ -605,7 +605,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         id: slug,
         kind,
         data: entry ?? EMPTY_COLLECTION,
-        color: layerColors[kind],
+        color: layerColorOf(layer),
         opacity: setting.opacity,
         outlineOnly: kind === "admin" ? suppressAdminTint : undefined,
         poiMode: kind === "poi" ? poiDisplayMode : undefined,
@@ -642,7 +642,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
           const setting = settings[slug] ?? defaultLayerSetting(slug);
           return setting.visible && setting.opacity > 0;
         })
-        .map(({ slug, name, kind }) => ({ slug, name, kind, color: layerColors[kind] })),
+        .map((layer) => ({ slug: layer.slug, name: layer.name, kind: layer.kind, color: layerColorOf(layer) })),
     [layers, settings],
   );
 

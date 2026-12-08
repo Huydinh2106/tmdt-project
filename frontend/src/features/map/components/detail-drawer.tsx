@@ -28,7 +28,7 @@ import {
 import { CustomLayerDetail } from "@/features/custom-layers/custom-layer-detail";
 import { DemographicsDetail } from "@/features/demographics/demographics-detail";
 import { H3Detail } from "@/features/h3/h3-detail";
-import { layerColors } from "@/features/layers/catalog";
+import { layerColorOf } from "@/features/layers/catalog";
 import { featureBoundsTuple, featureName } from "@/features/layers/geojson";
 import { PoiDetail } from "@/features/poi/poi-detail";
 import { useMapStore } from "@/stores/map-store";
@@ -200,7 +200,7 @@ export function DetailDrawer(props: FeatureDetailProps) {
     onNavigateTab("buffer");
   }
 
-  const layerColor = layer ? layerColors[layer.kind] : "var(--gis-accent)";
+  const layerColor = layer ? layerColorOf(layer) : "var(--gis-accent)";
   const geometryType = selection.feature.geometry?.type;
   const poiCategory =
     layer?.kind === "poi" && typeof selection.feature.properties?.category === "string"

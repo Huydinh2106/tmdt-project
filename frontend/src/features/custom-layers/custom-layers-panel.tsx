@@ -1,11 +1,12 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   CheckIcon,
   CloseIcon,
   CustomLayerIcon,
+  DownloadIcon,
   LayersIcon,
   PencilIcon,
   SlidersIcon,
@@ -24,21 +25,33 @@ import { searchText } from "@/features/layers/geojson";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import type { Json } from "@/lib/supabase/database.types";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
+import { LayerColorPicker } from "./color-picker";
+import { csvTextToPointCollection, decodeTextFile } from "./csv-import";
 import {
   deleteOwnCustomLayer,
+  downloadGeoJson,
+  exportOwnCustomLayer,
   importOwnCustomLayer,
   listOwnCustomLayers,
   MAX_CUSTOM_GEOJSON_BYTES,
+  MAX_CUSTOM_GEOJSON_FEATURES,
   renameOwnCustomLayer,
+  setOwnCustomLayerColor,
   validateGeoJsonCollectionText,
 } from "./repository";
 
 const number = new Intl.NumberFormat("vi-VN");
 const dateFmt = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });
 
+const defaultCustomColor = layerColors.custom;
+
+function isCsvFile(file: File) {
+  return /\.csv$/i.test(file.name) || file.type === "text/csv";
+}
+
 function defaultNameFromFilename(fileName: string): string {
   return fileName
-    .replace(/\.(geo)?json$/i, "")
+    .replace(/\.((geo)?json|csv)$/i, "")
     .replace(/[_-]+/g, " ")
     .trim()
     .slice(0, 80);
@@ -59,7 +72,13 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
     fileName: string;
     featureCount: number;
     collection: Json;
+    note?: string;
   } | null>(null);
+  const [importColor, setImportColor] = useState(defaultCustomColor);
+  const [colorDrafts, setColorDrafts] = useState<Record<string, string>>({});
+  const colorTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const [exportingId, setExportingId] = useState<string | null>(null);
+  const [dragOver, setDragOver] = useState(false);
   const [importing, setImporting] = useState(false);
   const [expandedSlug, setExpandedSlug] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -70,6 +89,11 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const canQuery = Boolean(userId && configured);
+
+  useEffect(() => {
+    const timers = colorTimers.current;
+    return () => Object.values(timers).forEach(clearTimeout);
+  }, []);
 
   const ownLayers = useQuery({
     queryKey: ["custom-layers", userId],
@@ -95,21 +119,37 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
-    setFeedback(null);
     const file = event.target.files?.[0];
-    if (!file) return;
+    if (file) await processFile(file);
+  }
+
+  async function processFile(file: File) {
+    setFeedback(null);
+    const resetPicker = () => {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    };
 
     if (file.size > MAX_CUSTOM_GEOJSON_BYTES) {
       setStagedCollection(null);
       setFeedback({ tone: "danger", text: "Tệp vượt quá giới hạn 5 MB. Hãy rút gọn dữ liệu trước khi tải lên." });
-      event.target.value = "";
+      resetPicker();
       return;
     }
 
     try {
-      const rawText = await file.text();
-      const { collection, featureCount } = validateGeoJsonCollectionText(rawText);
-      setStagedCollection({ fileName: file.name, featureCount, collection });
+      const rawText = decodeTextFile(await file.arrayBuffer());
+      if (isCsvFile(file)) {
+        const csv = csvTextToPointCollection(rawText, MAX_CUSTOM_GEOJSON_FEATURES);
+        setStagedCollection({
+          fileName: file.name,
+          featureCount: csv.featureCount,
+          collection: csv.collection as unknown as Json,
+          note: `cột kinh độ “${csv.longitudeColumn}”, vĩ độ “${csv.latitudeColumn}”`,
+        });
+      } else {
+        const { collection, featureCount } = validateGeoJsonCollectionText(rawText);
+        setStagedCollection({ fileName: file.name, featureCount, collection });
+      }
       if (!layerName.trim()) {
         setLayerName(defaultNameFromFilename(file.name) || "Lớp dữ liệu riêng");
       }
@@ -117,9 +157,9 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
       setStagedCollection(null);
       setFeedback({
         tone: "danger",
-        text: err instanceof Error ? err.message : "Không đọc được tệp GeoJSON đã chọn.",
+        text: err instanceof Error ? err.message : "Không đọc được tệp đã chọn.",
       });
-      event.target.value = "";
+      resetPicker();
     }
   }
 
@@ -130,6 +170,14 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
     setImporting(true);
     try {
       const created = await importOwnCustomLayer(layerName, stagedCollection.collection);
+      let colorFailed = false;
+      if (importColor !== defaultCustomColor) {
+        try {
+          await setOwnCustomLayerColor(created.id, importColor);
+        } catch {
+          colorFailed = true;
+        }
+      }
       setLayerSetting(created.slug, { visible: true, opacity: 1 });
       await refreshLayerQueries();
       if (created.bbox) {
@@ -137,19 +185,55 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
       }
       setStagedCollection(null);
       setLayerName("");
+      setImportColor(defaultCustomColor);
       setImportOpen(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
       setFeedback({
-        tone: "info",
-        text: `Đã nhập lớp "${created.name}" (${number.format(created.features)} đối tượng).`,
+        tone: colorFailed ? "danger" : "info",
+        text: `Đã nhập lớp "${created.name}" (${number.format(created.features)} đối tượng).${colorFailed ? " Chưa lưu được màu, hãy đổi màu lại trong phần chi tiết của lớp." : ""}`,
       });
     } catch (err) {
       setFeedback({
         tone: "danger",
-        text: err instanceof Error ? err.message : "Nhập lớp GeoJSON thất bại.",
+        text: err instanceof Error ? err.message : "Nhập lớp dữ liệu thất bại.",
       });
     } finally {
       setImporting(false);
+    }
+  }
+
+  // Xem trước màu ngay, lưu lên server sau khi người dùng ngừng kéo bảng màu một chút.
+  function handleColorChange(layerId: string, color: string) {
+    setColorDrafts((prev) => ({ ...prev, [layerId]: color }));
+    clearTimeout(colorTimers.current[layerId]);
+    colorTimers.current[layerId] = setTimeout(() => {
+      void (async () => {
+        try {
+          await setOwnCustomLayerColor(layerId, color === defaultCustomColor ? null : color);
+          await refreshLayerQueries();
+        } catch (err) {
+          setFeedback({ tone: "danger", text: err instanceof Error ? err.message : "Đổi màu lớp thất bại." });
+        } finally {
+          setColorDrafts((prev) => {
+            const next = { ...prev };
+            if (next[layerId] === color) delete next[layerId];
+            return next;
+          });
+        }
+      })();
+    }, 400);
+  }
+
+  async function handleExport(layerId: string, name: string) {
+    if (exportingId) return;
+    setFeedback(null);
+    setExportingId(layerId);
+    try {
+      downloadGeoJson(await exportOwnCustomLayer(layerId), name);
+    } catch (err) {
+      setFeedback({ tone: "danger", text: err instanceof Error ? err.message : "Xuất lớp thất bại." });
+    } finally {
+      setExportingId(null);
     }
   }
 
@@ -224,7 +308,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
             >
               <UploadIcon size={14} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-                {importOpen ? "Đóng khung nhập tệp" : "Tải lên tệp GeoJSON"}
+                {importOpen ? "Đóng khung nhập tệp" : "Tải lên tệp"}
               </span>
             </button>
 
@@ -272,20 +356,56 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
           style={{ display: "grid", gap: "0.56rem" }}
         >
           <div className="gis-filter-form">
-            <label>
-              <span>Tệp GeoJSON (WGS84 · tối đa 5 MB)</span>
+            <label
+              className="focus-within:ring-2 focus-within:ring-[var(--gis-accent)]"
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragOver(true);
+              }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragOver(false);
+                const file = event.dataTransfer.files?.[0];
+                if (file) void processFile(file);
+              }}
+              style={{
+                display: "grid",
+                justifyItems: "center",
+                gap: "0.28rem",
+                padding: "0.85rem 0.6rem",
+                borderRadius: "0.75rem",
+                border: `1.5px dashed ${dragOver || stagedCollection ? "var(--gis-accent)" : "var(--gis-border, rgb(0 0 0 / 0.18))"}`,
+                background: dragOver ? "color-mix(in srgb, var(--gis-accent) 8%, transparent)" : "transparent",
+                textAlign: "center",
+                cursor: "pointer",
+              }}
+            >
+              <UploadIcon size={20} style={{ color: "var(--gis-accent)" }} />
+              <span style={{ fontSize: "0.78rem", fontWeight: 650, color: "var(--gis-text)" }}>
+                {stagedCollection ? stagedCollection.fileName : "Bấm để chọn tệp hoặc kéo thả vào đây"}
+              </span>
+              <span style={{ fontSize: "0.66rem", color: "var(--gis-muted)" }}>
+                {stagedCollection ? "Bấm để chọn tệp khác" : "GeoJSON hoặc CSV điểm · WGS84 · tối đa 5 MB"}
+              </span>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".geojson,.json,application/geo+json,application/json"
+                className="sr-only"
+                accept=".geojson,.json,.csv,application/geo+json,application/json,text/csv"
                 onChange={(event) => void handleFileChange(event)}
-                style={{ width: "100%", minWidth: 0, fontSize: "0.7rem", color: "var(--gis-text)" }}
               />
             </label>
 
-            {stagedCollection && (
+            {stagedCollection ? (
               <p className="gis-small-note" style={{ color: "var(--gis-accent)", fontWeight: 600 }}>
-                Đã đọc hợp lệ {number.format(stagedCollection.featureCount)} đối tượng từ {stagedCollection.fileName}.
+                Đã đọc hợp lệ {number.format(stagedCollection.featureCount)} đối tượng từ {stagedCollection.fileName}
+                {stagedCollection.note ? ` (${stagedCollection.note})` : ""}.
+              </p>
+            ) : (
+              <p className="gis-small-note">
+                CSV cần cột kinh độ (<code>longitude</code>, <code>lon</code>, <code>kinh độ</code>) và vĩ độ
+                (<code>latitude</code>, <code>lat</code>, <code>vĩ độ</code>); các cột khác thành thuộc tính của điểm.
               </p>
             )}
 
@@ -302,6 +422,11 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
                 />
               </span>
             </label>
+
+            <div style={{ display: "grid", gap: "0.3rem" }}>
+              <span style={{ fontSize: "0.7rem", fontWeight: 600, color: "var(--gis-muted)" }}>Màu hiển thị</span>
+              <LayerColorPicker label="Màu hiển thị của lớp mới" value={importColor} onChange={setImportColor} disabled={importing} />
+            </div>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: "0.4rem" }}>
@@ -314,6 +439,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
                 setImportOpen(false);
                 setStagedCollection(null);
                 setLayerName("");
+                setImportColor(defaultCustomColor);
               }}
             >
               Hủy
@@ -350,8 +476,8 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
         <div className="gis-empty">
           <CustomLayerIcon size={20} />
           <p>
-            Tài khoản chưa có lớp dữ liệu riêng nào. Tải lên tệp GeoJSON để đối chiếu mặt bằng, tuyến đường hoặc vùng
-            nghiên cứu trực tiếp trên bản đồ.
+            Tài khoản chưa có lớp dữ liệu riêng nào. Tải lên tệp GeoJSON hoặc CSV toạ độ để đối chiếu mặt bằng, tuyến
+            đường hoặc vùng nghiên cứu trực tiếp trên bản đồ.
           </p>
           {!importOpen && (
             <button
@@ -360,7 +486,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
               onClick={() => setImportOpen(true)}
             >
               <UploadIcon size={14} />
-              <span>Chọn tệp GeoJSON</span>
+              <span>Chọn tệp GeoJSON / CSV</span>
             </button>
           )}
         </div>
@@ -379,6 +505,8 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
             const isBusy = busyLayerId === layer.id;
             const createdDate = new Date(layer.createdAt);
             const createdText = !Number.isNaN(createdDate.getTime()) ? dateFmt.format(createdDate) : null;
+            const layerColor = colorDrafts[layer.id] ?? layer.color ?? defaultCustomColor;
+            const isExporting = exportingId === layer.id;
 
             return (
               <li
@@ -435,7 +563,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
                       <CustomLayerIcon size={15} />
                       <i
                         className="gis-layer-swatch"
-                        style={{ backgroundColor: layerColors.custom }}
+                        style={{ backgroundColor: layerColor }}
                         aria-hidden="true"
                       />
                     </span>
@@ -444,7 +572,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
                       type="button"
                       className="gis-layer-name"
                       aria-expanded={isExpanded}
-                      title="Bấm để chỉnh độ mờ hoặc xóa lớp"
+                      title="Bấm để chỉnh màu, độ mờ, xuất hoặc xóa lớp"
                       onClick={() => setExpandedSlug(isExpanded ? null : layer.slug)}
                     >
                       <span className="gis-layer-title-line">
@@ -488,6 +616,14 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
 
                 {isExpanded && !isRenaming && (
                   <div className="gis-layer-controls">
+                    <div style={{ display: "grid", gap: "0.3rem", paddingBottom: "0.3rem" }}>
+                      <span style={{ fontSize: "0.68rem", fontWeight: 600, color: "var(--gis-muted)" }}>Màu lớp</span>
+                      <LayerColorPicker
+                        label={`Màu của lớp ${layer.name}`}
+                        value={layerColor}
+                        onChange={(color) => handleColorChange(layer.id, color)}
+                      />
+                    </div>
                     <div className="gis-layer-controls-bar">
                       <label className="gis-opacity">
                         <span>
@@ -506,6 +642,18 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
                           }
                         />
                       </label>
+
+                      <button
+                        type="button"
+                        className="gis-icon"
+                        style={{ width: "1.78rem", height: "1.78rem" }}
+                        title={`Xuất lớp ${layer.name} ra tệp GeoJSON`}
+                        aria-label={`Xuất lớp ${layer.name} ra tệp GeoJSON`}
+                        disabled={isExporting}
+                        onClick={() => void handleExport(layer.id, layer.name)}
+                      >
+                        {isExporting ? <SpinnerIcon size={14} className="gis-spin" /> : <DownloadIcon size={14} />}
+                      </button>
 
                       {!isConfirmingDelete && (
                         <button

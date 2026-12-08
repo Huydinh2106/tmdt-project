@@ -16,7 +16,7 @@ import {
   SpinnerIcon,
 } from "@/components/icons";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
-import { layerColors, type LayerDefinition } from "./catalog";
+import { layerColorOf, type LayerDefinition } from "./catalog";
 import { searchText } from "./geojson";
 
 export const layerIcons = {
@@ -114,7 +114,9 @@ export function LayerPanel({
         )}
 
         <ol className="gis-layer-items">
-          {filteredLayers.map(({ slug, name, kind, description }) => {
+          {filteredLayers.map((layer) => {
+            const { slug, name, kind, description } = layer;
+            const swatchColor = layerColorOf(layer);
             const Icon = layerIcons[kind];
             const setting = settings[slug] ?? defaultLayerSetting(slug);
             const status = statuses.get(slug);
@@ -127,7 +129,7 @@ export function LayerPanel({
                       <Icon size={16} />
                       <i
                         className="gis-layer-swatch"
-                        style={{ backgroundColor: layerColors[kind] }}
+                        style={{ backgroundColor: swatchColor }}
                         aria-hidden="true"
                       />
                     </span>
@@ -194,7 +196,7 @@ export function LayerPanel({
 
                   <span className="gis-layer-icon">
                     <Icon size={16} />
-                    <i className="gis-layer-swatch" style={{ backgroundColor: layerColors[kind] }} aria-hidden="true" />
+                    <i className="gis-layer-swatch" style={{ backgroundColor: swatchColor }} aria-hidden="true" />
                   </span>
 
                   <button
