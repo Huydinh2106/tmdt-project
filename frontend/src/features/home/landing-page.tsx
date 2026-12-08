@@ -66,9 +66,7 @@ export function LandingPage({
       <header className={styles.topbarWrap}>
         <div className={`${styles.container} ${styles.topbar}`}>
           <Link href="/" className={styles.brand}>
-            <span className={styles.brandMark}>
-              <AppLogo size={24} tone="brand" />
-            </span>
+            <AppLogo size={36} tone="brand" className={styles.brandLogo} />
             <span className={styles.brandText}>
               <strong>WebGIS</strong>
               <small>Thị trường Việt Nam</small>

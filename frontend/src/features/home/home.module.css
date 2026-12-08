@@ -56,15 +56,9 @@
   flex: none;
 }
 
-.brandMark {
-  display: grid;
-  place-items: center;
-  width: 2.2rem;
-  height: 2.2rem;
-  border-radius: 0.7rem;
-  background: #ffffff;
-  border: 1px solid rgba(15, 46, 72, 0.08);
-  box-shadow: 0 6px 16px -8px rgba(13, 39, 62, 0.25);
+.brandLogo {
+  display: block;
+  flex: none;
 }
 
 .brandText strong {

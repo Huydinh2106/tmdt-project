@@ -5,18 +5,18 @@ export default function LoadingHome() {
       aria-label="Đang tải trang chủ WebGIS"
       className="min-h-dvh bg-[#eef5f9] text-[#0f2536]"
     >
-      <header className="border-b border-[#dbe6ee] bg-white/85 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-[1220px] items-center justify-between px-5">
-          <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 animate-pulse rounded-xl bg-[#cdeee3]" />
+      <header className="border-b border-[#0f2c44]/10 bg-[#f4fafe]/80 backdrop-blur-xl">
+        <div className="flex h-[60px] w-full items-center justify-between px-5">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 animate-pulse rounded-lg bg-[#cdeee3]" />
             <div className="space-y-1.5">
-              <div className="h-3.5 w-20 animate-pulse rounded-full bg-[#dce7f0]" />
-              <div className="h-2.5 w-28 animate-pulse rounded-full bg-[#e8eff5]" />
+              <div className="h-3.5 w-20 animate-pulse rounded-md bg-[#dce7f0]" />
+              <div className="h-2.5 w-28 animate-pulse rounded-md bg-[#e8eff5]" />
             </div>
           </div>
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-28 animate-pulse rounded-full bg-[#e6eef4]" />
-            <div className="h-9 w-36 animate-pulse rounded-full bg-[#cdeee3]" />
+            <div className="h-9 w-44 animate-pulse rounded-full bg-white/80" />
+            <div className="h-9 w-28 animate-pulse rounded-full bg-[#cdeee3]" />
           </div>
         </div>
       </header>

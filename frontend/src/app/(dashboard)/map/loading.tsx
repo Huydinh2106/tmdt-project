@@ -33,7 +33,7 @@ export default function LoadingMapWorkspace() {
       >
         <div className="flex h-[3.1rem] items-center justify-between border-b border-[#dbe6ee] px-4">
           <div className="flex items-center gap-2.5">
-            <div className="h-7 w-7 animate-pulse rounded-lg bg-[#cdeee3]" />
+            <div className="h-8 w-8 animate-pulse rounded-lg bg-[#cdeee3]" />
             <div className="space-y-1">
               <div className="h-3.5 w-16 animate-pulse rounded-full bg-[#dce7f0]" />
               <div className="h-2.5 w-24 animate-pulse rounded-full bg-[#ebf2f7]" />

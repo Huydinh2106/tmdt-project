@@ -76,6 +76,14 @@ const HERO_PROMPT_SUGGESTIONS = [
 ] as const;
 
 type DockTabId = "sessions" | "pinned" | "layers";
+type HubSectionId = "tong-quan" | "tinh-nang" | "tro-ly-ai" | "cua-ban";
+
+const HUB_NAV_ITEMS: readonly { id: HubSectionId; label: string }[] = [
+  { id: "tong-quan", label: "Tổng quan" },
+  { id: "tinh-nang", label: "Tính năng" },
+  { id: "tro-ly-ai", label: "WebGIS AI" },
+  { id: "cua-ban", label: "Của bạn" },
+];
 
 function cleanSnippet(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -131,6 +139,8 @@ export function WorkspaceHub({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [aiDraft, setAiDraft] = useState("");
   const [dockTab, setDockTab] = useState<DockTabId>("sessions");
+  const [isScrolled, setIsScrolled] = useState(false);
+  const [activeSection, setActiveSection] = useState<HubSectionId>("tong-quan");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const shouldAutoRedirect = !forceHub && preferDirectMap;
@@ -140,6 +150,48 @@ export function WorkspaceHub({
       router.replace("/map");
     }
   }, [router, shouldAutoRedirect]);
+
+  useEffect(() => {
+    if (shouldAutoRedirect) return;
+
+    let rafId = 0;
+    function syncScrollState() {
+      rafId = 0;
+      const y = window.scrollY;
+      setIsScrolled(y > 8);
+
+      const nearBottom =
+        window.innerHeight + y >= document.documentElement.scrollHeight - 48;
+      if (nearBottom) {
+        setActiveSection("cua-ban");
+        return;
+      }
+
+      let current: HubSectionId = "tong-quan";
+      for (const item of HUB_NAV_ITEMS) {
+        const el = document.getElementById(item.id);
+        if (el && el.getBoundingClientRect().top <= 148) {
+          current = item.id;
+        }
+      }
+      setActiveSection(current);
+    }
+
+    function onScroll() {
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(syncScrollState);
+      }
+    }
+
+    syncScrollState();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [shouldAutoRedirect]);
 
   const canQuery = Boolean(userId && configured && !shouldAutoRedirect);
 
@@ -217,49 +269,59 @@ export function WorkspaceHub({
     <div className={styles.page}>
       <div className={styles.ambientBackdrop} aria-hidden="true" />
 
-      {/* ==================== STICKY FLOATING LIQUID GLASS TOP BAR ==================== */}
-      <header className={styles.topbarSticky}>
-        <div className={styles.topbarCapsule}>
-          <Link href="/?hub=1" className={styles.brandLink}>
-            <span className={styles.brandMark}>
-              <AppLogo size={19} tone="brand" />
-            </span>
-            <span className={styles.brandText}>
-              <strong>WebGIS</strong>
-              <small>Thị trường Việt Nam</small>
-            </span>
-          </Link>
+      {/* ==================== STICKY LIQUID GLASS TOP BAR ==================== */}
+      <header className={styles.topbarSticky} data-scrolled={isScrolled}>
+        <div className={styles.topbarInner}>
+          <div className={styles.topLeftCluster}>
+            <Link href="/?hub=1" className={styles.brandLink}>
+              <AppLogo size={36} tone="brand" className={styles.brandLogo} />
+              <span className={styles.brandText}>
+                <strong>WebGIS</strong>
+                <small>Thị trường Việt Nam</small>
+              </span>
+            </Link>
 
-          <nav className={styles.topNavLinks} aria-label="Điều hướng trang chủ">
-            <a href="#tong-quan" className={styles.topNavLink}>
-              Tổng quan
-            </a>
-            <a href="#tinh-nang" className={styles.topNavLink}>
-              Tính năng
-            </a>
-            <a href="#tro-ly-ai" className={styles.topNavLink}>
-              WebGIS AI
-            </a>
-            <a href="#cua-ban" className={styles.topNavLink}>
-              Của bạn
-            </a>
-          </nav>
+            <span className={`${styles.topDivider} ${styles.topNavDivider}`} aria-hidden="true" />
+
+            <nav className={styles.topNavLinks} aria-label="Điều hướng trang chủ">
+              {HUB_NAV_ITEMS.map((item) => {
+                const isActive = activeSection === item.id;
+                return (
+                  <a
+                    key={item.id}
+                    href={`#${item.id}`}
+                    data-active={isActive}
+                    aria-current={isActive ? "location" : undefined}
+                    className={styles.topNavLink}
+                    onClick={() => setActiveSection(item.id)}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })}
+            </nav>
+          </div>
 
           <div className={styles.topRightCluster}>
             <button
               type="button"
               className={styles.topSearchPill}
+              aria-label="Tìm nhanh địa bàn và lệnh (Ctrl K)"
               onClick={() => setPaletteOpen(true)}
             >
-              <SearchIcon size={14} />
-              <span>Tìm…</span>
+              <span className={styles.topSearchLead}>
+                <SearchIcon size={14} />
+                <span className={styles.topSearchLabel}>Tìm địa bàn, lệnh…</span>
+              </span>
               <kbd className={styles.glassKbd}>Ctrl K</kbd>
             </button>
 
-            <Link href="/map" className={styles.btnAccent}>
+            <Link href="/map" className={styles.topMapCta}>
               <MapViewIcon size={15} />
               <span>Mở Bản đồ</span>
             </Link>
+
+            <span className={`${styles.topDivider} ${styles.topAccountDivider}`} aria-hidden="true" />
 
             <HubAccountMenu
               userEmail={userEmail}
@@ -284,9 +346,9 @@ export function WorkspaceHub({
         <section id="tong-quan" className={styles.showcaseSection} aria-labelledby="hero-showcase-heading">
           <div className={styles.heroGrid}>
             <div className={`${styles.glassPanel} ${styles.heroLeft}`}>
-              <div>
+              <div className={styles.heroHeadGroup}>
                 <span className={styles.welcomeTag}>
-                  <WebgisAiIcon size={14} />
+                  <WebgisAiIcon size={13} />
                   <span>Xin chào, {userName}</span>
                 </span>
 
@@ -295,7 +357,7 @@ export function WorkspaceHub({
                 </h1>
               </div>
 
-              <div>
+              <div className={styles.heroComposerBlock}>
                 <form onSubmit={handleHeroPromptSubmit} className={styles.heroPromptWell}>
                   <label htmlFor="hero-ai-input" className="sr-only">
                     Đặt câu hỏi phân tích thị trường cùng WebGIS AI
@@ -310,17 +372,20 @@ export function WorkspaceHub({
                     onChange={(event) => {
                       setAiDraft(event.target.value);
                       event.currentTarget.style.height = "auto";
-                      event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 96)}px`;
+                      event.currentTarget.style.height = `${Math.min(event.currentTarget.scrollHeight, 88)}px`;
                     }}
                     onKeyDown={handleHeroPromptKeyDown}
                   />
 
                   <div className={styles.heroPromptBar}>
-                    <span style={{ fontSize: "0.7rem", color: "#516d81" }}>Enter để chạy</span>
+                    <span className={styles.heroPromptHint}>
+                      <kbd className={styles.glassKbd}>Enter</kbd>
+                      <span>để phân tích nhanh</span>
+                    </span>
 
-                    <button type="submit" className={styles.btnAccent}>
+                    <button type="submit" className={styles.heroSubmitBtn}>
                       <span>Phân tích</span>
-                      <ArrowUpIcon size={14} />
+                      <ArrowUpIcon size={13} />
                     </button>
                   </div>
                 </form>
@@ -333,7 +398,8 @@ export function WorkspaceHub({
                       className={styles.promptChip}
                       onClick={() => launchAiPrompt(item.full)}
                     >
-                      {item.short}
+                      <span>{item.short}</span>
+                      <ArrowRightIcon size={12} className={styles.promptChipArrow} />
                     </button>
                   ))}
                 </div>
@@ -352,7 +418,7 @@ export function WorkspaceHub({
 
                 <Link href="/map?tab=admin" className={styles.heroKpiItem}>
                   <strong>{summary ? numberFmt.format(summary.demographics) : "2020 - 2025"}</strong>
-                  <small>Nhân khẩu</small>
+                  <small>Bản ghi dân cư</small>
                 </Link>
 
                 <Link
@@ -362,9 +428,12 @@ export function WorkspaceHub({
                       : "/map?preset=h3-hotspot"
                   }
                   className={styles.heroKpiItem}
+                  title={topCategory ? `Ngành dẫn đầu: ${topCategory.category}` : undefined}
                 >
-                  <strong title={topCategory?.category}>{topCategory?.category ?? "16 cấp H3"}</strong>
-                  <small>Ngành dẫn đầu</small>
+                  <strong>
+                    {topCategory ? numberFmt.format(topCategory.count) : "16 cấp"}
+                  </strong>
+                  <small>{topCategory?.category ?? "Lưới nhiệt H3"}</small>
                 </Link>
               </div>
             </div>

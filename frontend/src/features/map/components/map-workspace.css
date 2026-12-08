@@ -241,7 +241,7 @@
   gap: 0.42rem;
   flex: none;
   height: var(--gis-header-h);
-  padding: 0.24rem 0.88rem 0.24rem 0.42rem;
+  padding: 0.24rem 0.88rem 0.24rem 0.56rem;
   border-radius: var(--gis-radius-pill);
   background: var(--gis-glass-header);
   backdrop-filter: var(--gis-blur);
@@ -268,11 +268,15 @@
 .gis-brand-mark {
   display: grid;
   place-items: center;
-  width: 1.8rem;
-  height: 1.8rem;
+  width: 1.75rem;
+  height: 1.75rem;
   flex: none;
-  border-radius: 0.4rem;
   background: transparent;
+}
+.gis-brand-mark svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 .gis-brand-text {
   min-width: 0;
@@ -968,7 +972,7 @@
   justify-content: space-between;
   gap: 0.5rem;
   min-height: 3.1rem;
-  padding: 0.44rem 0.62rem 0.44rem calc((var(--gis-rail-w) - 2px - 1.9rem) / 2);
+  padding: 0.44rem 0.62rem 0.44rem calc((var(--gis-rail-w) - 2px - 2rem) / 2);
   border-bottom: 1px solid var(--gis-border-subtle);
   border-top-left-radius: inherit;
   border-top-right-radius: inherit;
@@ -978,12 +982,12 @@
 }
 .gis-dock-header .gis-brand {
   min-width: 0;
-  gap: 0.56rem;
+  gap: 0.58rem;
   transition: gap 220ms var(--gis-ease-liquid);
 }
 .gis-dock-header .gis-brand-mark {
-  width: 1.9rem;
-  height: 1.9rem;
+  width: 2rem;
+  height: 2rem;
 }
 .gis-dock-header .gis-brand-text {
   max-width: 14rem;
@@ -2699,7 +2703,7 @@
   color: var(--gis-text);
   border-color: var(--gis-border-strong);
   border-radius: 0 0 0.5rem 0.5rem;
-  font: 600 0.6875rem/1.15 "Be Vietnam Pro", sans-serif;
+  font: 600 0.6875rem/1.15 var(--font-sans);
   padding: 0.2rem 0.4rem;
   text-align: center;
 }
@@ -2722,7 +2726,7 @@
   pointer-events: none;
   color: #2d474f;
   white-space: nowrap;
-  font: 600 10px/1 "Be Vietnam Pro", system-ui, sans-serif;
+  font: 600 10px/1 var(--font-sans);
   text-shadow: 0 0 4px #edf4eb, 0 1px 3px #edf4eb, 0 -1px 3px #edf4eb;
   letter-spacing: 0.055em;
 }
@@ -2766,7 +2770,7 @@
   border: 1px solid var(--gis-border);
   padding: 0.48rem 0.8rem;
   border-radius: 0.95rem;
-  font: 600 0.74rem/1.4 "Be Vietnam Pro", sans-serif;
+  font: 600 0.74rem/1.4 var(--font-sans);
   box-shadow: var(--gis-specular-top), var(--gis-shadow-sm);
 }
 .gis-hover-popup .mapboxgl-popup-content {
@@ -4252,8 +4256,8 @@
     max-width: 24rem;
   }
   .gis-brand-mark {
-    width: 1.66rem;
-    height: 1.66rem;
+    width: 1.68rem;
+    height: 1.68rem;
   }
   .gis-omnibox-field {
     padding: 0 0.46rem 0 0.75rem;

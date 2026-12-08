@@ -7,7 +7,7 @@ export function Brand({ tone = "brand" }: { tone?: AppLogoTone }) {
       href="/"
       className="inline-flex w-fit items-center gap-3 rounded-md focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary"
     >
-      <AppLogo size={34} tone={tone} className="shrink-0" />
+      <AppLogo size={36} tone={tone} className="shrink-0" />
       <span className="flex flex-col leading-none">
         <span className="text-base font-bold tracking-tight">WebGIS</span>
         <span

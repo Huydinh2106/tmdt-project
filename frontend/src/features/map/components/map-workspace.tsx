@@ -1164,7 +1164,7 @@ export function MapWorkspace({
 
       <header className="gis-header">
         <div className="gis-header-left">
-          <WorkspaceBrand size={26} />
+          <WorkspaceBrand size={28} />
         </div>
 
         <div className="gis-header-center">
@@ -1207,7 +1207,7 @@ export function MapWorkspace({
       >
         <div ref={leftDockRef} className="gis-left-dock" id="gis-left-dock">
           <div className="gis-dock-header">
-            <WorkspaceBrand size={28} title="WebGIS — Thị trường Việt Nam" />
+            <WorkspaceBrand size={32} title="WebGIS — Thị trường Việt Nam" />
             <button
               type="button"
               className="gis-icon gis-neutral-button gis-panel-toggle gis-dock-collapse"

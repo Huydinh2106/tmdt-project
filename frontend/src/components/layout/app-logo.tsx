@@ -24,7 +24,7 @@ export function AppLogo({ size = 32, tone = "brand", className, ...props }: AppL
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 64 64"
+      viewBox="4 4 56 56"
       width={size}
       height={size}
       fill="none"

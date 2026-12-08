@@ -72,7 +72,7 @@ export function HubAccountMenu({
           {initial ?? <UserIcon size={14} />}
         </span>
         <span className={styles.accountNameText}>{displayName}</span>
-        <ChevronDownIcon size={14} style={{ color: "#516d81", flex: "none" }} />
+        <ChevronDownIcon size={13} className={styles.accountChevron} />
       </button>
 
       {open && (
