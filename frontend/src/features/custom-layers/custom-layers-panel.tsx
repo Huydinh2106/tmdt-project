@@ -20,7 +20,7 @@ import {
   PanelShell,
   PanelStatusBanner,
 } from "@/components/workspace-panel/panel-primitives";
-import { layerColors } from "@/features/layers/catalog";
+import { layerColors, type LayerDefinition } from "@/features/layers/catalog";
 import { searchText } from "@/features/layers/geojson";
 import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts";
 import type { Json } from "@/lib/supabase/database.types";
@@ -203,8 +203,16 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
   }
 
   // Xem trước màu ngay, lưu lên server sau khi người dùng ngừng kéo bảng màu một chút.
-  function handleColorChange(layerId: string, color: string) {
+  /** Đổi màu ngay trên bản đồ (cache danh mục lớp) trước khi lưu xong vào DB. */
+  function previewLayerColor(slug: string, color: string | null) {
+    queryClient.setQueryData<LayerDefinition[]>(["layers", userId], (prev) =>
+      prev?.map((item) => (item.slug === slug ? { ...item, color } : item)),
+    );
+  }
+
+  function handleColorChange(layerId: string, slug: string, color: string) {
     setColorDrafts((prev) => ({ ...prev, [layerId]: color }));
+    previewLayerColor(slug, color === defaultCustomColor ? null : color);
     clearTimeout(colorTimers.current[layerId]);
     colorTimers.current[layerId] = setTimeout(() => {
       void (async () => {
@@ -212,6 +220,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
           await setOwnCustomLayerColor(layerId, color === defaultCustomColor ? null : color);
           await refreshLayerQueries();
         } catch (err) {
+          await refreshLayerQueries();
           setFeedback({ tone: "danger", text: err instanceof Error ? err.message : "Đổi màu lớp thất bại." });
         } finally {
           setColorDrafts((prev) => {
@@ -621,7 +630,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
                       <LayerColorPicker
                         label={`Màu của lớp ${layer.name}`}
                         value={layerColor}
-                        onChange={(color) => handleColorChange(layer.id, color)}
+                        onChange={(color) => handleColorChange(layer.id, layer.slug, color)}
                       />
                     </div>
                     <div className="gis-layer-controls-bar">
