@@ -40,6 +40,7 @@ const SHAPE_NAMES = [
   "cluster",
   "cluster-count",
   "point",
+  "pin",
   "poi-symbol",
 ] as const;
 const clusterNumberFormat = new Intl.NumberFormat("vi-VN");
@@ -325,6 +326,15 @@ function buildFillColor(overlay: MapOverlay): string | ExpressionSpecification {
   return overlay.color;
 }
 
+/** Lớp cá nhân: điểm to, viền trắng và vùng/đường đậm để nổi bật khi chồng nhiều lớp. */
+// Điểm của lớp cá nhân vẽ bằng ghim bản đồ; chấm nhỏ bên dưới đánh dấu đúng toạ độ.
+const CUSTOM_POINT_RADIUS = 2.5;
+const CUSTOM_POINT_STROKE_WIDTH = 1;
+const CUSTOM_PIN_SIZE = ["interpolate", ["linear"], ["zoom"], 4, 1, 8, 1.12, 13, 1.28] as unknown as ExpressionSpecification;
+const CUSTOM_FILL_OPACITY = 0.4;
+const CUSTOM_EDGE_WIDTH = 2.4;
+const CUSTOM_LINE_WIDTH = 3.4;
+
 function adminFillOpacity(opacity: number): ExpressionSpecification {
   return [
     "interpolate",
@@ -604,6 +614,57 @@ function drawPoiGlyph(ctx: CanvasRenderingContext2D, kindIndex: number) {
     }
   }
   ctx.restore();
+}
+
+const customPinId = (color: string) => `webgis-custom-pin-${color}`;
+
+/** Ghim hình giọt nước theo màu lớp; icon-offset kéo đầu nhọn xuống đúng toạ độ. */
+function ensureCustomPinIcon(map: WeMap, color: string) {
+  if (typeof document === "undefined") return;
+  const id = customPinId(color);
+  if (map.hasImage(id)) return;
+  const width = 60;
+  const height = 80;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const cx = width / 2;
+  const cy = 27;
+  const r = 20;
+  const tipY = 76;
+  const pinPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(cx, tipY);
+    ctx.bezierCurveTo(cx - 5, tipY - 14, cx - r, cy + 14, cx - r, cy);
+    ctx.arc(cx, cy, r, Math.PI, 0);
+    ctx.bezierCurveTo(cx + r, cy + 14, cx + 5, tipY - 14, cx, tipY);
+    ctx.closePath();
+  };
+
+  ctx.save();
+  ctx.shadowColor = "rgba(15, 23, 42, 0.35)";
+  ctx.shadowBlur = 4;
+  ctx.shadowOffsetY = 1.5;
+  pinPath();
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.restore();
+
+  pinPath();
+  ctx.lineWidth = 3;
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "#ffffff";
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
+  ctx.fillStyle = "#ffffff";
+  ctx.fill();
+
+  map.addImage(id, ctx.getImageData(0, 0, width, height), { pixelRatio: 2 });
 }
 
 function ensurePoiCategoryIcons(map: WeMap) {
@@ -1095,6 +1156,7 @@ function makeController(
       return adminFillOpacity(opacity);
     }
     if (kind === "h3") return (isSatellite ? 0.36 : 0.46) * opacity;
+    if (kind === "custom") return CUSTOM_FILL_OPACITY * opacity;
     if (choropleth) return (isSatellite ? 0.001 : 0.46) * opacity;
     return (isSatellite ? 0.04 : 0.28) * opacity;
   }
@@ -1183,7 +1245,7 @@ function makeController(
       map.setPaintProperty(layerId(id, "fill"), "fill-opacity", overlayFillOpacity(overlay, isSatellite));
       map.setPaintProperty(layerId(id, "casing"), "line-opacity", 0);
       map.setPaintProperty(layerId(id, "edge"), "line-color", color);
-      map.setPaintProperty(layerId(id, "edge"), "line-opacity", 0.78 * opacity);
+      map.setPaintProperty(layerId(id, "edge"), "line-opacity", (kind === "custom" ? 1 : 0.78) * opacity);
     }
     map.setPaintProperty(layerId(id, "line"), "line-opacity", opacity);
     if (map.getLayer(layerId(id, "heatmap"))) {
@@ -1209,6 +1271,9 @@ function makeController(
     if (map.getLayer(layerId(id, "cluster-count"))) {
       map.setPaintProperty(layerId(id, "cluster-count"), "text-opacity", opacity);
     }
+    if (map.getLayer(layerId(id, "pin"))) {
+      map.setPaintProperty(layerId(id, "pin"), "icon-opacity", opacity);
+    }
     map.setPaintProperty(
       layerId(id, "point"),
       "circle-opacity",
@@ -1218,6 +1283,9 @@ function makeController(
     );
     if (kind === "poi") {
       map.setPaintProperty(layerId(id, "point"), "circle-stroke-width", isSatellite ? 1.8 : 1.5);
+      map.setPaintProperty(layerId(id, "point"), "circle-stroke-color", "#ffffff");
+    } else if (kind === "custom") {
+      map.setPaintProperty(layerId(id, "point"), "circle-stroke-width", CUSTOM_POINT_STROKE_WIDTH);
       map.setPaintProperty(layerId(id, "point"), "circle-stroke-color", "#ffffff");
     } else {
       map.setPaintProperty(layerId(id, "point"), "circle-stroke-width", isSatellite ? 1.6 : 1);
@@ -1876,9 +1944,10 @@ function makeController(
                         ? "rgba(255, 255, 255, 0.55)"
                         : "#0d7a64"
                       : color,
-                "line-width": kind === "admin" ? adminEdgeWidth() : kind === "h3" ? h3EdgeWidth() : 1.3,
+                "line-width":
+                  kind === "admin" ? adminEdgeWidth() : kind === "h3" ? h3EdgeWidth() : kind === "custom" ? CUSTOM_EDGE_WIDTH : 1.3,
                 "line-opacity":
-                  (kind === "admin" ? 0.92 : kind === "h3" ? (isSatellite ? 0.46 : 0.34) : 0.78) * opacity,
+                  (kind === "admin" ? 0.92 : kind === "h3" ? (isSatellite ? 0.46 : 0.34) : kind === "custom" ? 1 : 0.78) * opacity,
                 "line-opacity-transition": NO_TRANSITION,
               },
             },
@@ -1892,7 +1961,7 @@ function makeController(
               filter: ["==", "$type", "LineString"],
               paint: {
                 "line-color": color,
-                "line-width": 2.2,
+                "line-width": kind === "custom" ? CUSTOM_LINE_WIDTH : 2.2,
                 "line-opacity": opacity,
                 "line-opacity-transition": NO_TRANSITION,
               },
@@ -2021,13 +2090,19 @@ function makeController(
                 "circle-color": isPoi ? buildPoiCircleColor(color) : color,
                 "circle-radius": isPoi
                   ? (["interpolate", ["linear"], ["zoom"], 6, 3.8, 11, 4.9, 15, 5.8, 18, 6.4] as unknown as ExpressionSpecification)
-                  : (["interpolate", ["linear"], ["zoom"], 4, 3, 8, 4.5, 13, 7] as unknown as ExpressionSpecification),
+                  : kind === "custom"
+                    ? CUSTOM_POINT_RADIUS
+                    : (["interpolate", ["linear"], ["zoom"], 4, 3, 8, 4.5, 13, 7] as unknown as ExpressionSpecification),
                 "circle-opacity": isPoiHeatmap
                   ? (["interpolate", ["linear"], ["zoom"], 13.8, 0, 15.2, opacity] as unknown as ExpressionSpecification)
                   : opacity,
                 "circle-opacity-transition": NO_TRANSITION,
-                "circle-stroke-width": isPoi ? (isSatellite ? 1.8 : 1.5) : isSatellite ? 1.6 : 1,
-                "circle-stroke-color": isPoi ? "#ffffff" : isSatellite ? "#ffffff" : "#1a2233",
+                "circle-stroke-width": isPoi
+                  ? (isSatellite ? 1.8 : 1.5)
+                  : kind === "custom"
+                    ? CUSTOM_POINT_STROKE_WIDTH
+                    : isSatellite ? 1.6 : 1,
+                "circle-stroke-color": isPoi || kind === "custom" ? "#ffffff" : isSatellite ? "#ffffff" : "#1a2233",
                 "circle-stroke-opacity": isPoiHeatmap
                   ? (["interpolate", ["linear"], ["zoom"], 13.8, 0, 15.2, opacity] as unknown as ExpressionSpecification)
                   : opacity,
@@ -2036,6 +2111,31 @@ function makeController(
             },
             labelLayer,
           );
+
+          if (kind === "custom") {
+            ensureCustomPinIcon(map, color);
+            map.addLayer(
+              {
+                id: layerId(id, "pin"),
+                source,
+                type: "symbol",
+                filter: ["==", "$type", "Point"],
+                layout: {
+                  "icon-image": customPinId(color),
+                  "icon-size": CUSTOM_PIN_SIZE,
+                  "icon-anchor": "bottom",
+                  "icon-offset": [0, 4.5],
+                  "icon-allow-overlap": true,
+                  "icon-ignore-placement": true,
+                },
+                paint: {
+                  "icon-opacity": opacity,
+                  "icon-opacity-transition": NO_TRANSITION,
+                },
+              },
+              labelLayer,
+            );
+          }
 
           if (isPoi) {
             ensurePoiCategoryIcons(map);

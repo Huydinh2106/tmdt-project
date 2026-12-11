@@ -15,7 +15,7 @@ export type LayerQueryOptions = {
 export async function listLayers(signal: AbortSignal): Promise<LayerDefinition[]> {
   const { data, error } = await getSupabaseBrowser()
     .from("layer_catalog")
-    .select("slug, name, description, kind")
+    .select("slug, name, description, kind, color")
     .order("sort_order")
     .order("slug")
     .abortSignal(signal);

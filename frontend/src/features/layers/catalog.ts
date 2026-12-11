@@ -11,7 +11,14 @@ export type LayerDefinition = {
   name: string;
   description: string;
   kind: keyof typeof layerColors;
+  /** Màu riêng của lớp (lớp cá nhân); bỏ trống thì dùng màu mặc định theo `kind`. */
+  color?: string | null;
 };
+
+/** Màu hiển thị của một lớp: ưu tiên màu riêng, nếu không có thì theo loại lớp. */
+export function layerColorOf(layer: Pick<LayerDefinition, "kind" | "color">): string {
+  return layer.color ?? layerColors[layer.kind];
+}
 
 export const defaultCatalog: LayerDefinition[] = [
   { slug: "dia-gioi", name: "Địa giới hành chính", description: "Ranh giới tỉnh và xã theo thời kỳ.", kind: "admin" },

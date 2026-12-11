@@ -390,6 +390,7 @@ export type Database = {
       };
       layer_catalog: {
         Row: {
+          color: string | null;
           created_at: string;
           description: string;
           id: string;
@@ -402,6 +403,7 @@ export type Database = {
         };
         ComputedFields: never;
         Insert: {
+          color?: string | null;
           created_at?: string;
           description?: string;
           id?: string;
@@ -413,6 +415,7 @@ export type Database = {
           updated_at?: string;
         };
         Update: {
+          color?: string | null;
           created_at?: string;
           description?: string;
           id?: string;
@@ -554,6 +557,7 @@ export type Database = {
         };
         Returns: Json;
       };
+      export_custom_layer: { Args: { target_layer_id: string }; Returns: Json };
       get_admin_unit_detail: { Args: { unit_id: string }; Returns: Json };
       get_layer_geojson: {
         Args: {

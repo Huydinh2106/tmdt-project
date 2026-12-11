@@ -1,6 +1,7 @@
 import type { LngLatBoundsTuple } from "@/features/map/types/map-provider";
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
 import type { Json } from "@/lib/supabase/database.types";
+import type { FeatureCollection } from "geojson";
 import type { CustomLayerItem, ImportedCustomLayerResult } from "./types";
 
 export const MAX_CUSTOM_GEOJSON_BYTES = 5 * 1024 * 1024;
@@ -52,7 +53,7 @@ export function validateGeoJsonCollectionText(rawText: string): {
 export async function listOwnCustomLayers(userId: string, signal: AbortSignal): Promise<CustomLayerItem[]> {
   const { data, error } = await getSupabaseBrowser()
     .from("layer_catalog")
-    .select("id, slug, name, description, created_at, updated_at")
+    .select("id, slug, name, description, color, created_at, updated_at")
     .eq("kind", "custom")
     .eq("owner_id", userId)
     .order("created_at", { ascending: false })
@@ -65,6 +66,7 @@ export async function listOwnCustomLayers(userId: string, signal: AbortSignal): 
     slug: row.slug,
     name: row.name,
     description: row.description,
+    color: row.color,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
@@ -134,4 +136,51 @@ export async function deleteOwnCustomLayer(layerId: string): Promise<void> {
   if (error) {
     throw new Error("Không thể xóa lớp cá nhân lúc này.");
   }
+}
+
+/** Bảng màu gợi ý cho lớp cá nhân; màu đầu tiên trùng màu mặc định của lớp cá nhân. */
+export const CUSTOM_LAYER_PALETTE = ["#7c4d6f", "#c2410c", "#ca8a04", "#15803d", "#0e7490", "#2563eb", "#7c3aed", "#db2777"];
+
+const hexColor = /^#[0-9a-f]{6}$/;
+
+export function normalizeLayerColor(value: string): string {
+  const color = value.trim().toLowerCase();
+  if (!hexColor.test(color)) throw new Error("Màu cần ở dạng #rrggbb.");
+  return color;
+}
+
+export async function setOwnCustomLayerColor(layerId: string, color: string | null): Promise<void> {
+  const { error } = await getSupabaseBrowser()
+    .from("layer_catalog")
+    .update({ color: color === null ? null : normalizeLayerColor(color) })
+    .eq("id", layerId)
+    .eq("kind", "custom");
+
+  if (error) {
+    throw new Error("Không thể đổi màu lớp lúc này.");
+  }
+}
+
+/** Lấy toàn bộ đối tượng của lớp (không giới hạn theo khung nhìn) để tải về dạng GeoJSON. */
+export async function exportOwnCustomLayer(layerId: string): Promise<FeatureCollection> {
+  const { data, error } = await getSupabaseBrowser().rpc("export_custom_layer", { target_layer_id: layerId });
+  if (error) throw new Error("Không thể xuất lớp lúc này.");
+  if (!isRecord(data) || data.type !== "FeatureCollection" || !Array.isArray(data.features)) {
+    throw new Error("Không tìm thấy lớp hoặc bạn không có quyền xuất lớp này.");
+  }
+  return data as unknown as FeatureCollection;
+}
+
+/** Tải một FeatureCollection về máy dưới dạng tệp .geojson. */
+export function downloadGeoJson(collection: FeatureCollection, layerName: string) {
+  const safeName = layerName.normalize("NFC").replace(/[\\/:*?"<>|]+/g, " ").trim() || "lop-ca-nhan";
+  const blob = new Blob([JSON.stringify(collection, null, 2)], { type: "application/geo+json" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `${safeName}.geojson`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
