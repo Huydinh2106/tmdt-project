@@ -37,6 +37,10 @@ import {
 } from "@/features/map/types/workspace-contracts";
 import { listPoiCategories } from "@/features/poi/repository";
 import { poiCategoryColor } from "@/features/poi/types";
+import { buildScenarioDraft } from "@/features/site-scenarios/format";
+import { ScenarioSaveButton, ScenarioSaveForm } from "@/features/site-scenarios/scenario-save";
+import { SavedScenariosCard } from "@/features/site-scenarios/scenario-list";
+import type { SiteScenario } from "@/features/site-scenarios/types";
 import { useFilterStore } from "@/stores/filter-store";
 import { useMapStore } from "@/stores/map-store";
 import styles from "./buffer.module.css";
@@ -477,6 +481,32 @@ export function BufferPanel({
     onNavigateTab("ai");
   }
 
+  // Saved scenarios (site-scenarios module): restore a survey exactly as it was saved.
+  function handleOpenSavedScenario(scenario: SiteScenario) {
+    const [lng, lat] = scenario.center;
+    const radii = [...scenario.radiiMeters].sort((a, b) => a - b);
+    const outer = radii[radii.length - 1] ?? DEFAULT_SINGLE_BUFFER_RADIUS;
+    const label = scenario.placeLabel ?? scenario.name;
+    setBufferPickMode(false);
+    setCategoryFilter(scenario.category ?? "");
+    if (scenario.mode === "multi") {
+      setDraftMode("multi");
+      setDraftMultiRadii(radii);
+      setMultiMetricMode(scenario.ringMetricMode);
+      setBufferZone({ lng, lat, radiusMeters: outer, radiiMeters: radii, label, categoryFilter: scenario.category });
+    } else {
+      setDraftMode("single");
+      setDraftSingleRadius(outer);
+      setBufferZone({ lng, lat, radiusMeters: outer, label, categoryFilter: scenario.category });
+    }
+    fitZoneCamera(lng, lat, outer);
+  }
+
+  function handleAskAiPrompt(prompt: string) {
+    setAiPendingPrompt(prompt);
+    onNavigateTab("ai");
+  }
+
   if (!configured || !userId) {
     return (
       <PanelShell>
@@ -492,6 +522,16 @@ export function BufferPanel({
 
   const singleData = singleQuery.data;
   const multiData = multiQuery.data;
+  const scenarioDraft = buildScenarioDraft({
+    zone: bufferZone,
+    mode: effectiveMode,
+    radiiMeters: effectiveMode === "multi" ? effectiveMultiRadii : [effectiveSingleRadius],
+    ringMetricMode: multiMetricMode,
+    category: categoryFilter,
+    asOfDate: referenceDate,
+    singleData,
+    multiData,
+  });
 
   return (
     <PanelShell
@@ -601,6 +641,7 @@ export function BufferPanel({
                 >
                   {copiedCoords ? <CheckIcon size={13} /> : <CopyIcon size={13} />}
                 </button>
+                <ScenarioSaveButton userId={userId} draft={scenarioDraft} />
                 <button
                   type="button"
                   className={styles.microIconBtn}
@@ -614,6 +655,8 @@ export function BufferPanel({
               </div>
             </div>
           )}
+
+          <ScenarioSaveForm userId={userId} draft={scenarioDraft} />
 
           <SegmentedControl
             options={modeOptions}
@@ -727,6 +770,7 @@ export function BufferPanel({
       }
     >
       {!hasActiveCenter ? (
+        <div className={styles.stack}>
         <div className={styles.emptyHeroCard}>
           <div className={styles.emptyOrb} aria-hidden="true">
             <BufferZoneIcon size={24} />
@@ -758,6 +802,13 @@ export function BufferPanel({
               </button>
             )}
           </div>
+        </div>
+        <SavedScenariosCard
+          userId={userId}
+          referenceDate={referenceDate}
+          onOpenScenario={handleOpenSavedScenario}
+          onAskAi={handleAskAiPrompt}
+        />
         </div>
       ) : (
         <div className={styles.stack}>
@@ -882,6 +933,13 @@ export function BufferPanel({
               onPickUnit={handlePickIntersectingUnit}
             />
           ) : null}
+
+          <SavedScenariosCard
+            userId={userId}
+            referenceDate={referenceDate}
+            onOpenScenario={handleOpenSavedScenario}
+            onAskAi={handleAskAiPrompt}
+          />
         </div>
       )}
     </PanelShell>
