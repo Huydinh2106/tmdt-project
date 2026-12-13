@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(30);
+select plan(34);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000001', 'owner@example.test'),
@@ -52,6 +52,13 @@ insert into public.admin_lineage (from_unit_id, to_unit_id, effective_on, change
 insert into public.layer_catalog (slug, name, kind, owner_id) values
   ('owner-layer', 'Owner layer', 'custom', '00000000-0000-4000-8000-000000000001'),
   ('other-layer', 'Other layer', 'custom', '00000000-0000-4000-8000-000000000002');
+insert into public.pois (name, category, source, external_id, geom)
+select 'Test POI', 'Report category ' || n, 'Test source', 'report-test-' || n,
+       st_setsrid(st_makepoint(105.7, 21), 4326)
+from generate_series(1, 16) as n;
+insert into public.pois (name, category, admin_unit_id, source, external_id, geom)
+values ('Outside scope', 'Outside scope', '10000000-0000-4000-8000-000000000002',
+        'Test source', 'report-test-outside', st_setsrid(st_makepoint(107, 22), 4326));
 insert into public.custom_layer_features (layer_id, geom)
 select id, st_setsrid(st_makepoint(106, 16), 4326)
 from public.layer_catalog where slug in ('owner-layer', 'other-layer');
@@ -77,6 +84,8 @@ select throws_ok('select public.analyze_buffer_zone(105.8, 21.0, 1000)',
   '42501', null, 'Anonymous sessions cannot call buffer analysis RPC');
 select throws_ok('select public.rank_market_units()',
   '42501', null, 'Anonymous sessions cannot call market ranking RPC');
+select throws_ok('select public.get_area_report_poi()',
+  '42501', null, 'Anonymous sessions cannot call the area report RPC');
 reset role;
 
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-000000000001', true);
@@ -146,6 +155,20 @@ select is(
   public.rank_market_units(date '1996-01-01', 'province', null, null, null, null, 'population_desc', 5)->'items'->0->>'id',
   '10000000-0000-4000-8000-000000000002',
   'Authenticated sessions can rank market admin units by reference date'
+);
+select is(
+  jsonb_array_length(public.get_area_report_poi('10000000-0000-4000-8000-000000000002', date '1996-01-01')),
+  16,
+  'Administrative report keeps every category and excludes points outside the boundary'
+);
+select is(
+  jsonb_array_length(public.get_area_report_poi(p_lng => 105.7, p_lat => 21, p_radius_meters => 100)),
+  16,
+  'Radius report counts points within the actual distance'
+);
+select throws_ok(
+  $q$select public.get_area_report_poi('10000000-0000-4000-8000-000000000002', date '1992-06-01')$q$,
+  '22023', null, 'Area reports reject inactive boundary versions'
 );
 reset role;
 
