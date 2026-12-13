@@ -118,6 +118,10 @@ npm run lint; npm run typecheck; npm run build
 - [ ] Báo Huy: ngày 2026-12-05 đã đưa lên Cloud migration `20261205092950_poi_fnb_attributes` (thêm 2 cột, không xoá gì) và `20261205105654_poi_search_stats_detail` (chỉ thêm hàm RPC mới).
 - [ ] Đề nghị Huy (vỏ chung, POI không tự sửa): thêm "© OpenStreetMap contributors" vào thanh attribution bản đồ, vì dữ liệu POI của WeMap có nguồn từ OSM (ODbL). Chi tiết POI đã bỏ dòng "Nguồn" và "Mã nguồn ngoài" theo quy tắc không đưa tên nhà cung cấp vào UI.
 - [ ] Báo Huy (vỏ chung, POI không tự sửa): lỗi hydration ở tab Địa giới sau nửa đêm. `map-store.ts` gán `referenceDate: todayIsoDate()` lúc nạp module. Trên server, store được dùng chung và giữ ngày lúc server khởi động. Sang ngày mới, `admin-unit-panel.tsx` thấy `referenceDate !== todayIsoDate()` nên server vẽ thêm nút "Đặt lại bộ lọc" mà client không vẽ. Gặp ngày 2026-12-06 lúc 01:04; khởi động lại dev server thì hết. Hướng sửa đề xuất: không so `referenceDate` với ngày tính lúc render khi SSR (ví dụ để `referenceDate` rỗng nghĩa là "hiện hành", hoặc tính `today` sau khi mount).
+- [ ] Báo Huy: lỗi hydration ở khung WebGIS AI (gặp 2026-12-11; phần chung, POI không tự sửa).
+  - Nguyên nhân: `use-ai-chat.ts` dòng 166 khởi tạo `useState(() => readInitialThreadChoice(userId))`. Hàm này đọc `localStorage` ngay lúc render.
+  - Trên server không có `localStorage` nên trạng thái là `auto` và tiêu đề hiện "WebGIS AI". Trình duyệt có lưu cuộc trò chuyện gần nhất nên tiêu đề hiện "Đang tải…" (`ai-panel.tsx` dòng 437). Hai bên lệch nhau.
+  - Hướng sửa đề xuất: khởi tạo `{ kind: "auto" }`, rồi đọc `localStorage` trong `useEffect` sau khi mount.
 - [ ] Thế đăng nhập web và thử tab POI: tìm "phở", lọc nhóm, xem thống kê, bấm một kết quả để mở chi tiết.
 - [x] Thế đã tạo `python-services/.env` với `DATABASE_URL`. Host Session pooler của project là `aws-1-ap-south-1.pooler.supabase.com:5432`, user `postgres.ttimfsuhvwvojklwrtbm`.
 - [ ] Nên đổi mật khẩu CSDL sau khi nạp xong: ngày 2026-12-05 một lỗi cmd.exe đã in một phần mật khẩu ra output của phiên làm việc.

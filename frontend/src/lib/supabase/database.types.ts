@@ -532,6 +532,64 @@ export type Database = {
         };
         Relationships: [];
       };
+      site_survey_scenarios: {
+        Row: {
+          as_of_date: string;
+          category: string | null;
+          created_at: string;
+          geom: unknown;
+          id: string;
+          lat: number;
+          lng: number;
+          mode: string;
+          name: string;
+          note: string | null;
+          owner_id: string;
+          place_label: string | null;
+          radii_m: number[];
+          ring_metric_mode: string;
+          summary: NonNullable<Json>;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          as_of_date?: string;
+          category?: string | null;
+          created_at?: string;
+          geom?: never;
+          id?: string;
+          lat: number;
+          lng: number;
+          mode: string;
+          name: string;
+          note?: string | null;
+          owner_id?: string;
+          place_label?: string | null;
+          radii_m: number[];
+          ring_metric_mode?: string;
+          summary?: NonNullable<Json>;
+          updated_at?: string;
+        };
+        Update: {
+          as_of_date?: string;
+          category?: string | null;
+          created_at?: string;
+          geom?: never;
+          id?: string;
+          lat?: number;
+          lng?: number;
+          mode?: string;
+          name?: string;
+          note?: string | null;
+          owner_id?: string;
+          place_label?: string | null;
+          radii_m?: number[];
+          ring_metric_mode?: string;
+          summary?: NonNullable<Json>;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
