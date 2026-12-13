@@ -1,6 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { ReportDownloads } from "@/features/area-reports/report-downloads";
+import { useFilterStore } from "@/stores/filter-store";
 import { useMemo, useState } from "react";
 import {
   AdminBoundaryIcon,
@@ -178,6 +180,7 @@ export function AdminUnitPanel({
   onSelectAdminUnit,
   onNavigateTab,
 }: FeaturePanelProps) {
+  const { periodStart, source } = useFilterStore((state) => state.demographics);
   const adminLevelFilter = useMapStore((state) => state.adminLevelFilter);
   const setAdminLevelFilter = useMapStore((state) => state.setAdminLevelFilter);
   const setReferenceDate = useMapStore((state) => state.setReferenceDate);
@@ -661,6 +664,25 @@ export function AdminUnitPanel({
                 </button>
               )}
             </div>
+          )}
+
+          {selectedAdminUnit && isUnitValidOnDate(selectedAdminUnit.validFrom, selectedAdminUnit.validTo, referenceDate) && (
+            <section aria-label="Báo cáo địa bàn">
+              <strong>{selectedAdminUnit.name}</strong>
+              <ReportDownloads
+                key={JSON.stringify([userId, selectedAdminUnit.id, referenceDate, periodStart, source])}
+                scope={{
+                  kind: "admin",
+                  id: selectedAdminUnit.id,
+                  name: selectedAdminUnit.name,
+                  code: selectedAdminUnit.code,
+                  referenceDate,
+                  period: periodStart,
+                  source,
+                }}
+                userId={userId}
+              />
+            </section>
           )}
 
           {view !== "compare" ? (

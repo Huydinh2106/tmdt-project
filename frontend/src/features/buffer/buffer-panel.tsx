@@ -27,6 +27,7 @@ import {
   type SegmentedOption,
 } from "@/components/workspace-panel/panel-primitives";
 import { usePickAdminUnit } from "@/features/admin-units/use-pick-admin-unit";
+import { ReportDownloads } from "@/features/area-reports/report-downloads";
 import { shortDemographicSourceLabel } from "@/features/demographics/demographics-panel";
 import { H3_FOCUS_ZOOM } from "@/features/h3/types";
 import {
@@ -654,6 +655,25 @@ export function BufferPanel({
                 </button>
               </div>
             </div>
+          )}
+
+          {bufferZone && (
+            <section aria-label="Báo cáo khảo sát bán kính">
+              {isZoneMulti && (
+                <p className="gis-small-note">Báo cáo toàn vùng trong bán kính ngoài cùng.</p>
+              )}
+              <ReportDownloads
+                key={JSON.stringify([userId, bufferZone.lng, bufferZone.lat, bufferZone.radiusMeters, bufferZone.label])}
+                scope={{
+                  kind: "radius",
+                  lng: bufferZone.lng,
+                  lat: bufferZone.lat,
+                  radiusMeters: bufferZone.radiusMeters,
+                  label: bufferZone.label,
+                }}
+                userId={userId}
+              />
+            </section>
           )}
 
           <ScenarioSaveForm userId={userId} draft={scenarioDraft} />

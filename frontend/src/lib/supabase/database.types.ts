@@ -617,6 +617,20 @@ export type Database = {
       };
       export_custom_layer: { Args: { target_layer_id: string }; Returns: Json };
       get_admin_unit_detail: { Args: { unit_id: string }; Returns: Json };
+      get_area_report_poi: {
+        Args: {
+          p_admin_unit_id?: string;
+          p_lat?: number;
+          p_lng?: number;
+          p_radius_meters?: number;
+          p_reference_date?: string;
+        };
+        Returns: Json;
+      };
+      get_area_report_radius_estimates: {
+        Args: { p_lat: number; p_lng: number; p_radius_meters: number };
+        Returns: Json;
+      };
       get_layer_geojson: {
         Args: {
           admin_level?: string;

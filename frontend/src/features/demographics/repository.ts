@@ -196,7 +196,10 @@ export async function getUnitDemographicsBundle(
 export async function listDemographicsForUnit(
   adminUnitId: string,
   signal: AbortSignal,
+  options?: { useFixture: false },
 ): Promise<DemographicRecord[]> {
-  const bundle = await getUnitDemographicsBundle(adminUnitId, signal);
+  const bundle = options?.useFixture === false
+    ? await fetchDirectTableFallback(adminUnitId, signal)
+    : await getUnitDemographicsBundle(adminUnitId, signal);
   return bundle.records;
 }
