@@ -1,0 +1,20 @@
+﻿Nhóm,Chỉ tiêu,Giá trị,Đơn vị,Kỳ dữ liệu,Nguồn,Ghi chú
+Phạm vi,Loại phạm vi,Địa bàn,,,,Dữ liệu giả lập để duyệt mẫu báo cáo.
+Phạm vi,Tên khu vực,Thành phố Đà Nẵng,,,,
+Phạm vi,Mã địa bàn,48,,,,
+Phạm vi,Ngày tham chiếu địa giới,31/12/2024,,,,
+Phạm vi,Ngày lập báo cáo,2026-12-12,,,,
+Tổng quan,Dân số,1250000,người,01/01/2024 - 31/12/2024,Dữ liệu giả lập,
+Tổng quan,Thu nhập bình quân,6500000,VND/người/tháng,01/01/2024 - 31/12/2024,Dữ liệu giả lập,
+Tổng quan,Tổng điểm quan tâm,1200,điểm,,Dữ liệu giả lập,Chưa có kỳ quan sát cụ thể
+Cơ cấu POI,Ăn uống,420,điểm,,Dữ liệu giả lập,
+Tỷ trọng POI,Ăn uống,35.0,%,,Dữ liệu giả lập,
+Cơ cấu POI,Mua sắm,330,điểm,,Dữ liệu giả lập,
+Tỷ trọng POI,Mua sắm,27.5,%,,Dữ liệu giả lập,
+Cơ cấu POI,Giáo dục,200,điểm,,Dữ liệu giả lập,
+Tỷ trọng POI,Giáo dục,16.7,%,,Dữ liệu giả lập,
+Cơ cấu POI,Y tế,150,điểm,,Dữ liệu giả lập,
+Tỷ trọng POI,Y tế,12.5,%,,Dữ liệu giả lập,
+Cơ cấu POI,Dịch vụ,100,điểm,,Dữ liệu giả lập,
+Tỷ trọng POI,Dịch vụ,8.3,%,,Dữ liệu giả lập,
+Phương pháp,Phạm vi đếm POI,,,,,POI được minh họa theo ranh giới địa bàn.
