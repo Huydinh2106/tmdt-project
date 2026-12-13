@@ -330,9 +330,9 @@ function buildFillColor(overlay: MapOverlay): string | ExpressionSpecification {
 // Điểm của lớp cá nhân vẽ bằng ghim bản đồ; chấm nhỏ bên dưới đánh dấu đúng toạ độ.
 const CUSTOM_POINT_RADIUS = 2.5;
 const CUSTOM_POINT_STROKE_WIDTH = 1;
-const CUSTOM_PIN_SIZE = ["interpolate", ["linear"], ["zoom"], 4, 1, 8, 1.12, 13, 1.28] as unknown as ExpressionSpecification;
-const CUSTOM_FILL_OPACITY = 0.4;
-const CUSTOM_EDGE_WIDTH = 2.4;
+const CUSTOM_PIN_SIZE = ["interpolate", ["linear"], ["zoom"], 4, 0.78, 8, 0.92, 13, 1.15] as unknown as ExpressionSpecification;
+const CUSTOM_FILL_OPACITY = 0.14;
+const CUSTOM_EDGE_WIDTH = 2;
 const CUSTOM_LINE_WIDTH = 3.4;
 
 function adminFillOpacity(opacity: number): ExpressionSpecification {
@@ -1933,6 +1933,7 @@ function makeController(
               source,
               type: "line",
               filter: ["==", "$type", "Polygon"],
+              layout: kind === "custom" ? { "line-join": "round", "line-cap": "round" } : {},
               paint: {
                 "line-color":
                   kind === "admin"
@@ -1959,6 +1960,7 @@ function makeController(
               source,
               type: "line",
               filter: ["==", "$type", "LineString"],
+              layout: kind === "custom" ? { "line-join": "round", "line-cap": "round" } : {},
               paint: {
                 "line-color": color,
                 "line-width": kind === "custom" ? CUSTOM_LINE_WIDTH : 2.2,
