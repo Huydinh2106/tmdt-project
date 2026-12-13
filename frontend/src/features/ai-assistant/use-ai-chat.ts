@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAdminExplorerStore } from "@/features/admin-units/store";
 import { recommendedH3ResolutionForZoom } from "@/features/h3/types";
 import type { SelectedAdminUnit } from "@/features/map/types/workspace-contracts";
@@ -48,29 +48,79 @@ function generateUuid(): string {
   });
 }
 
-function threadStorageKey(userId: string): string {
-  return `webgis-ai-active-thread:${userId}`;
+const THREAD_STORAGE_PREFIX = "webgis-ai-active-thread:";
+const threadChoiceListeners = new Set<() => void>();
+const memoryThreadChoices = new Map<string, string>();
+
+function notifyThreadChoiceListeners(): void {
+  for (const listener of threadChoiceListeners) listener();
 }
 
-function readInitialThreadChoice(userId: string | null): ThreadChoice {
-  if (!userId || typeof window === "undefined") return { kind: "auto" };
+function subscribeThreadChoice(listener: () => void): () => void {
+  threadChoiceListeners.add(listener);
+  if (typeof window !== "undefined") {
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key) {
+        memoryThreadChoices.clear();
+        listener();
+      } else if (event.key.startsWith(THREAD_STORAGE_PREFIX)) {
+        memoryThreadChoices.delete(event.key);
+        listener();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      threadChoiceListeners.delete(listener);
+      window.removeEventListener("storage", onStorage);
+    };
+  }
+  return () => {
+    threadChoiceListeners.delete(listener);
+  };
+}
+
+function threadStorageKey(userId: string): string {
+  return `${THREAD_STORAGE_PREFIX}${userId}`;
+}
+
+function normalizeStoredThreadValue(raw: string | null): string | null {
+  if (raw === NEW_THREAD_SENTINEL) return NEW_THREAD_SENTINEL;
+  if (raw && isUuid(raw)) return raw;
+  return null;
+}
+
+function readStoredThreadValue(userId: string | null): string | null {
+  if (!userId || typeof window === "undefined") return null;
+  const key = threadStorageKey(userId);
+  if (memoryThreadChoices.has(key)) {
+    return memoryThreadChoices.get(key) ?? null;
+  }
   try {
-    const raw = window.localStorage.getItem(threadStorageKey(userId));
-    if (raw === NEW_THREAD_SENTINEL) return { kind: "new" };
-    if (raw && isUuid(raw)) return { kind: "thread", id: raw };
+    return normalizeStoredThreadValue(window.localStorage.getItem(key));
   } catch {
     // Ignore storage restriction in strict private browsing modes
+    return null;
   }
+}
+
+function parseThreadChoice(raw: string | null): ThreadChoice {
+  if (raw === NEW_THREAD_SENTINEL) return { kind: "new" };
+  if (raw && isUuid(raw)) return { kind: "thread", id: raw };
   return { kind: "auto" };
 }
 
 function writeStoredThreadChoice(userId: string | null, value: string): void {
   if (!userId || typeof window === "undefined") return;
+  const normalized = normalizeStoredThreadValue(value);
+  if (!normalized) return;
+  const key = threadStorageKey(userId);
+  memoryThreadChoices.set(key, normalized);
   try {
-    window.localStorage.setItem(threadStorageKey(userId), value);
+    window.localStorage.setItem(key, normalized);
   } catch {
     // Ignore storage quota / private mode restriction
   }
+  notifyThreadChoiceListeners();
 }
 
 function sortConversations(items: AiConversationSummary[]): AiConversationSummary[] {
@@ -163,7 +213,17 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
   const requestedAiConversationId = useMapStore((state) => state.requestedAiConversationId);
   const setRequestedAiConversationId = useMapStore((state) => state.setRequestedAiConversationId);
 
-  const [threadChoice, setThreadChoice] = useState<ThreadChoice>(() => readInitialThreadChoice(userId));
+  const getThreadSnapshot = useCallback(() => readStoredThreadValue(userId), [userId]);
+  const getServerThreadSnapshot = useCallback(() => null, []);
+  const storedThreadValue = useSyncExternalStore(
+    subscribeThreadChoice,
+    getThreadSnapshot,
+    getServerThreadSnapshot,
+  );
+  const threadChoice = useMemo<ThreadChoice>(
+    () => parseThreadChoice(storedThreadValue),
+    [storedThreadValue],
+  );
   const [streamingConversationId, setStreamingConversationId] = useState<string | null>(null);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [liveSteps, setLiveSteps] = useState<AiToolStep[]>([]);
@@ -254,14 +314,12 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
   }, []);
 
   const startNewConversation = useCallback(() => {
-    setThreadChoice({ kind: "new" });
     writeStoredThreadChoice(userId, NEW_THREAD_SENTINEL);
     setSyncError(null);
   }, [userId]);
 
   const selectConversation = useCallback(
     (conversationId: string) => {
-      setThreadChoice({ kind: "thread", id: conversationId });
       writeStoredThreadChoice(userId, conversationId);
       setSyncError(null);
     },
@@ -558,7 +616,6 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
           sortConversations([optimisticConv, ...prev.filter((item) => item.id !== targetConversationId)]),
         );
         activeConversationIdRef.current = targetConversationId;
-        setThreadChoice({ kind: "thread", id: targetConversationId });
         writeStoredThreadChoice(userId, targetConversationId);
       } else {
         queryClient.setQueryData<AiConversationSummary[]>(conversationsKey, (prev = []) =>
@@ -713,7 +770,6 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
       queryClient.removeQueries({ queryKey: ["ai-messages", conversationId] });
 
       if (activeConversationId === conversationId) {
-        setThreadChoice({ kind: "new" });
         writeStoredThreadChoice(userId, NEW_THREAD_SENTINEL);
       }
 
@@ -737,7 +793,6 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
     const previous = queryClient.getQueryData<AiConversationSummary[]>(conversationsKey);
     queryClient.setQueryData<AiConversationSummary[]>(conversationsKey, []);
     queryClient.removeQueries({ queryKey: ["ai-messages"] });
-    setThreadChoice({ kind: "new" });
     writeStoredThreadChoice(userId, NEW_THREAD_SENTINEL);
 
     try {
