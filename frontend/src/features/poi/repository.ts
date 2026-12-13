@@ -5,6 +5,7 @@ import type {
   PoiItem,
   PoiScopeArgs,
   PoiSearchPage,
+  PoiSectorCount,
   PoiStats,
   PoiWardCount,
 } from "./types";
@@ -34,6 +35,7 @@ function asCoordinates(lng: unknown, lat: unknown): [number, number] | null {
 function scopeParams(scope: PoiScopeArgs) {
   return {
     p_query: scope.query.trim() || undefined,
+    p_sector: scope.sector?.trim() || undefined,
     p_category: scope.category || undefined,
     p_admin_unit_id: scope.adminUnitId ?? undefined,
     p_west: scope.adminUnitId ? undefined : scope.bounds?.west,
@@ -67,6 +69,13 @@ function parseCategory(raw: unknown): PoiCategoryCount | null {
   const category = asString(raw.category);
   const count = asNumber(raw.count);
   return category && count !== null ? { category, count } : null;
+}
+
+function parseSector(raw: unknown): PoiSectorCount | null {
+  if (!isRecord(raw)) return null;
+  const sector = asString(raw.sector);
+  const count = asNumber(raw.count);
+  return sector && count !== null ? { sector, count } : null;
 }
 
 function parseWard(raw: unknown): PoiWardCount | null {
@@ -109,13 +118,30 @@ export async function getPoiStats(scope: PoiScopeArgs, signal: AbortSignal): Pro
     scopeAreaKm2: asNumber(data.scopeAreaKm2),
     densityPerKm2: asNumber(data.densityPerKm2),
     byCategory: parseList(data.byCategory, parseCategory),
+    bySector: parseList(data.bySector, parseSector),
     byWard: parseList(data.byWard, parseWard),
   };
 }
 
-/** Category counts over every venue, independent of the current scope (used for the category picker). */
+/** Category & sector counts over every venue, independent of the current scope (used for pickers). */
+export async function listPoiCatalog(
+  signal: AbortSignal,
+  sector?: string,
+): Promise<{ byCategory: PoiCategoryCount[]; bySector: PoiSectorCount[] }> {
+  const [scopedStats, allStats] = await Promise.all([
+    getPoiStats({ query: "", sector: sector || "", category: "", adminUnitId: null, bounds: null }, signal),
+    sector
+      ? getPoiStats({ query: "", sector: "", category: "", adminUnitId: null, bounds: null }, signal)
+      : Promise.resolve(null),
+  ]);
+  return {
+    byCategory: scopedStats.byCategory,
+    bySector: allStats ? allStats.bySector : scopedStats.bySector,
+  };
+}
+
 export async function listPoiCategories(signal: AbortSignal): Promise<PoiCategoryCount[]> {
-  const stats = await getPoiStats({ query: "", category: "", adminUnitId: null, bounds: null }, signal);
+  const stats = await getPoiStats({ query: "", sector: "", category: "", adminUnitId: null, bounds: null }, signal);
   return stats.byCategory;
 }
 

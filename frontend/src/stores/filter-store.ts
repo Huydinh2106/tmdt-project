@@ -12,6 +12,7 @@ export type DemographicsFilterState = {
 
 export type PoiFilterState = {
   query: string;
+  sector: string;
   category: string;
   scope: "auto" | "admin" | "viewport";
 };
@@ -31,6 +32,7 @@ export const emptyDemographicsFilter: DemographicsFilterState = {
 
 export const emptyPoiFilter: PoiFilterState = {
   query: "",
+  sector: "",
   category: "",
   scope: "auto",
 };

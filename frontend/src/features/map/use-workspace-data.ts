@@ -288,6 +288,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         poiFilter.scope === "admin" || (poiFilter.scope === "auto" && Boolean(selectedAdminUnit));
       return {
         filters: {
+          sector: poiFilter.sector || undefined,
           category: poiFilter.category || undefined,
           query: poiFilter.query.trim() || undefined,
           adminUnitId: useAdminScope ? selectedAdminUnit?.id : undefined,

@@ -12,12 +12,15 @@ Usage of the CLI wrapper (from python-services/):
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote, unquote
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +70,66 @@ def _npx_command() -> list[str]:
         if npx_cli.exists():
             return [node, str(npx_cli)]
     return [shutil.which(SUPABASE_CLI[0]) or SUPABASE_CLI[0]]
+
+
+def has_linked_supabase_cli() -> bool:
+    """Return True when this workspace is linked to Supabase Cloud via Supabase CLI."""
+    return (REPO_ROOT / "supabase" / ".temp" / "project-ref").exists()
+
+
+def sql_literal(value: Any) -> str:
+    """Format a Python scalar/dict safely as a PostgreSQL SQL literal."""
+    if value is None:
+        return "NULL"
+    if isinstance(value, bool):
+        return "TRUE" if value else "FALSE"
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, (dict, list)):
+        text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    else:
+        text = str(value)
+    return "'" + text.replace("'", "''") + "'"
+
+
+def exec_linked_sql_file(sql_path: Path, *, read_only: bool = False, output_json: bool = False) -> str:
+    """Execute a SQL file against the linked Supabase Cloud project via official Supabase CLI."""
+    if not has_linked_supabase_cli():
+        raise RuntimeError("Dự án chưa được link với Supabase CLI (thiếu supabase/.temp/project-ref).")
+    cmd = [*_npx_command(), *SUPABASE_CLI[1:], "db", "query", "--remote"]
+    cmd.append("--read-only" if read_only else "--yes")
+    if output_json:
+        cmd.extend(["--output", "json"])
+    cmd.extend(["--file", str(sql_path)])
+    completed = subprocess.run(cmd, cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8")
+    if completed.returncode != 0:
+        detail = (completed.stderr or completed.stdout or "").strip()
+        raise RuntimeError(f"Supabase CLI db query thất bại (exit {completed.returncode}): {detail[:1000]}")
+    return completed.stdout
+
+
+def query_linked_rows(sql: str) -> list[dict[str, Any]]:
+    """Run a read-only SQL query via linked Supabase CLI and parse returned JSON rows."""
+    cache_dir = SERVICE_ROOT / ".cache"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(
+        mode="w", suffix=".sql", prefix="_cli_q_", dir=cache_dir, encoding="utf-8", delete=False
+    ) as tmp:
+        tmp.write(sql)
+        tmp_path = Path(tmp.name)
+    try:
+        stdout = exec_linked_sql_file(tmp_path, read_only=True, output_json=True)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+
+    # CLI output may contain target/update lines before/after the JSON payload; extract the JSON object cleanly.
+    start = stdout.find("{")
+    end = stdout.rfind("}")
+    if start < 0 or end < start:
+        raise RuntimeError(f"Không đọc được JSON từ Supabase CLI: {stdout[:400]}")
+    payload = json.loads(stdout[start : end + 1])
+    rows = payload.get("rows")
+    return rows if isinstance(rows, list) else []
 
 
 def run_cli(args: list[str], secret: str, *, capture_to: Path | None = None) -> int:

@@ -15,7 +15,6 @@ import {
   ChevronRightIcon,
   CloseIcon,
   CopyIcon,
-  ExpandWidthIcon,
   FocusIcon,
   HistoryIcon,
   LoginIcon,
@@ -345,7 +344,7 @@ export function AiPanel({
           aria-label={isWide ? "Thu hẹp khung chat" : "Mở rộng khung chat theo chiều ngang"}
           onClick={onToggleWide}
         >
-          {isWide ? <ShrinkWidthIcon size={15} /> : <ExpandWidthIcon size={15} />}
+          {isWide ? <ShrinkWidthIcon size={15} /> : <SwapIcon size={15} />}
         </button>
       )}
       {onMobileClose && (

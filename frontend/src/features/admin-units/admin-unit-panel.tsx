@@ -1,18 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ReportDownloads } from "@/features/area-reports/report-downloads";
-import { useFilterStore } from "@/stores/filter-store";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import {
   AdminBoundaryIcon,
   BookmarkFilledIcon,
   BookmarkIcon,
   CalendarIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   CloseIcon,
   DownloadIcon,
+  FocusIcon,
   PlusIcon,
   ResetIcon,
   SwapIcon,
@@ -25,8 +25,10 @@ import {
   PanelStatusBanner,
   SegmentedControl,
 } from "@/components/workspace-panel/panel-primitives";
+import { ReportDownloads } from "@/features/area-reports/report-downloads";
 import { searchText } from "@/features/layers/geojson";
 import {
+  adminFocusMaxZoom,
   adminLevelLabel,
   HISTORICAL_PRESET_DATE,
   isUnitValidOnDate,
@@ -35,6 +37,7 @@ import {
   type FeaturePanelProps,
 } from "@/features/map/types/workspace-contracts";
 import { listPoiCategories } from "@/features/poi/repository";
+import { useFilterStore } from "@/stores/filter-store";
 import { useMapStore } from "@/stores/map-store";
 import styles from "./admin-units.module.css";
 import {
@@ -58,9 +61,12 @@ import type {
 } from "./types";
 import { usePickAdminUnit } from "./use-pick-admin-unit";
 
-const INITIAL_VISIBLE_CARDS = 12;
-const PAGE_STEP = 16;
-const COMPARE_COLORS = ["#08876a", "#2563a8", "#c27422", "#b44c3a"] as const;
+const INITIAL_PROVINCE_CARDS = 70;
+const INITIAL_DRILLED_CARDS = 24;
+const PAGE_STEP = 24;
+const COMPARE_COLORS = ["#1d1d1f", "#0f6b5e", "#476c9b", "#9b6b3e"] as const;
+
+type AdminBrowseSortBy = "name" | "population" | "income" | "households" | "pois";
 
 const intFmt = new Intl.NumberFormat("vi-VN");
 const dec1Fmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
@@ -151,7 +157,15 @@ const COLOR_MODES: { id: AdminChoroplethMode; label: string }[] = [
   { id: "none", label: "Mặc định" },
   { id: "population", label: "Dân số" },
   { id: "income", label: "Thu nhập" },
-  { id: "pois", label: "POI" },
+  { id: "pois", label: "Điểm POI" },
+];
+
+const SORT_OPTIONS: { id: AdminBrowseSortBy; label: string }[] = [
+  { id: "name", label: "Tên A–Z" },
+  { id: "population", label: "Dân số ↓" },
+  { id: "pois", label: "Điểm POI ↓" },
+  { id: "households", label: "Số hộ ↓" },
+  { id: "income", label: "Thu nhập ↓" },
 ];
 
 const RANK_GOALS: { id: AdminRankGoal; title: string; desc: string }[] = [
@@ -187,6 +201,7 @@ export function AdminUnitPanel({
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
   const setProvinceDrilldownActive = useMapStore((state) => state.setProvinceDrilldownActive);
   const setAiPendingPrompt = useMapStore((state) => state.setAiPendingPrompt);
+  const focusBounds = useMapStore((state) => state.focusBounds);
 
   const view = useAdminExplorerStore((state) => state.view);
   const previousView = useAdminExplorerStore((state) => state.previousView);
@@ -207,8 +222,15 @@ export function AdminUnitPanel({
   const [dateOpen, setDateOpen] = useState(false);
   const [localQuery, setLocalQuery] = useState("");
   const [regionChip, setRegionChip] = useState<string>("all");
-  const [visibleLimit, setVisibleLimit] = useState(INITIAL_VISIBLE_CARDS);
+  const [sortBy, setSortBy] = useState<AdminBrowseSortBy>("name");
+  const [visibleLimit, setVisibleLimit] = useState(INITIAL_PROVINCE_CARDS);
   const [compareNotice, setCompareNotice] = useState<string | null>(null);
+  const [reportErrorKey, setReportErrorKey] = useState<string | null>(null);
+  const [canScrollChipsRight, setCanScrollChipsRight] = useState(false);
+
+  const datePopoverRef = useRef<HTMLDivElement>(null);
+  const periodTriggerRef = useRef<HTMLButtonElement>(null);
+  const chipStripRef = useRef<HTMLDivElement>(null);
 
   // Potential Finder ("Tìm tiềm năng") local controls
   const [rankGoal, setRankGoal] = useState<AdminRankGoal>("underserved");
@@ -230,6 +252,37 @@ export function AdminUnitPanel({
       : null;
 
   const baseBrowseLevel: AdminLevel = adminLevelFilter === "district" ? "district" : "province";
+
+  useEffect(() => {
+    if (!dateOpen) return;
+
+    function onPointerDown(event: PointerEvent) {
+      const target = event.target as Node;
+      if (
+        datePopoverRef.current &&
+        !datePopoverRef.current.contains(target) &&
+        periodTriggerRef.current &&
+        !periodTriggerRef.current.contains(target)
+      ) {
+        setDateOpen(false);
+      }
+    }
+
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDateOpen(false);
+        periodTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [dateOpen]);
 
   // 1. Nationwide provinces (34 current / 63 historical) or historical districts
   const provinceDirectory = useQuery({
@@ -385,21 +438,47 @@ export function AdminUnitPanel({
   const pinnedIdSet = useMemo(() => new Set(pinnedUnits.map((u) => u.id)), [pinnedUnits]);
   const compareIdSet = useMemo(() => new Set(compareUnits.map((u) => u.id)), [compareUnits]);
 
-  function resolvePoiCount(unit: AdminSearchItem): number | null {
-    if (unit.level === "province") {
-      if (activeDrilledProvince?.id === unit.id && drilledProvincePoisQuery.data) {
-        return drilledProvincePoisQuery.data.provincePoiTotal;
+  const updateChipOverflowState = useCallback(() => {
+    const el = chipStripRef.current;
+    if (!el) {
+      setCanScrollChipsRight(false);
+      return;
+    }
+    setCanScrollChipsRight(el.scrollWidth - el.clientWidth - el.scrollLeft > 8);
+  }, []);
+
+  useEffect(() => {
+    const el = chipStripRef.current;
+    if (!el) return;
+    const raf = requestAnimationFrame(updateChipOverflowState);
+    const observer = new ResizeObserver(updateChipOverflowState);
+    observer.observe(el);
+    el.addEventListener("scroll", updateChipOverflowState, { passive: true });
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+      el.removeEventListener("scroll", updateChipOverflowState);
+    };
+  }, [regionChips.length, pinnedUnits.length, activeDrilledProvince, view, updateChipOverflowState]);
+
+  const resolvePoiCount = useCallback(
+    (unit: AdminSearchItem): number | null => {
+      if (unit.level === "province") {
+        if (activeDrilledProvince?.id === unit.id && drilledProvincePoisQuery.data) {
+          return drilledProvincePoisQuery.data.provincePoiTotal;
+        }
+        const val = provincePoisQuery.data?.[unit.id];
+        return typeof val === "number" ? val : null;
       }
-      const val = provincePoisQuery.data?.[unit.id];
-      return typeof val === "number" ? val : null;
-    }
-    if (activeDrilledProvince && drilledProvincePoisQuery.data) {
-      const wardVal = drilledProvincePoisQuery.data.communePoiCounts[unit.id];
-      if (typeof wardVal === "number") return wardVal;
-      if (drilledProvincePoisQuery.data.exhaustive) return 0;
-    }
-    return null;
-  }
+      if (activeDrilledProvince && drilledProvincePoisQuery.data) {
+        const wardVal = drilledProvincePoisQuery.data.communePoiCounts[unit.id];
+        if (typeof wardVal === "number") return wardVal;
+        if (drilledProvincePoisQuery.data.exhaustive) return 0;
+      }
+      return null;
+    },
+    [activeDrilledProvince, drilledProvincePoisQuery.data, provincePoisQuery.data],
+  );
 
   const filteredBrowseItems = useMemo(() => {
     const q = searchText(localQuery.trim());
@@ -420,29 +499,39 @@ export function AdminUnitPanel({
     }
 
     const demoMap = demographicsMetricsQuery.data ?? {};
-    if (choroplethMode === "population") {
-      list.sort((a, b) => (demoMap[b.id]?.population ?? -1) - (demoMap[a.id]?.population ?? -1) || a.name.localeCompare(b.name, "vi"));
-    } else if (choroplethMode === "income") {
+    if (sortBy === "population") {
+      list.sort(
+        (a, b) =>
+          (demoMap[b.id]?.population ?? -1) - (demoMap[a.id]?.population ?? -1) ||
+          a.name.localeCompare(b.name, "vi"),
+      );
+    } else if (sortBy === "income") {
       list.sort(
         (a, b) =>
           (demoMap[b.id]?.incomePerCapitaMonthlyVnd ?? -1) - (demoMap[a.id]?.incomePerCapitaMonthlyVnd ?? -1) ||
           a.name.localeCompare(b.name, "vi"),
       );
-    } else if (choroplethMode === "pois") {
+    } else if (sortBy === "households") {
+      list.sort(
+        (a, b) =>
+          (demoMap[b.id]?.households ?? -1) - (demoMap[a.id]?.households ?? -1) ||
+          a.name.localeCompare(b.name, "vi"),
+      );
+    } else if (sortBy === "pois") {
       list.sort((a, b) => (resolvePoiCount(b) ?? -1) - (resolvePoiCount(a) ?? -1) || a.name.localeCompare(b.name, "vi"));
+    } else {
+      list.sort((a, b) => a.name.localeCompare(b.name, "vi"));
     }
 
     return list;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     activeBrowsePool,
     activeDrilledProvince,
-    choroplethMode,
     demographicsMetricsQuery.data,
-    drilledProvincePoisQuery.data,
     localQuery,
-    provincePoisQuery.data,
     regionChip,
+    resolvePoiCount,
+    sortBy,
   ]);
 
   const maxBrowseMetric = useMemo(() => {
@@ -459,8 +548,11 @@ export function AdminUnitPanel({
       if (val > max) max = val;
     }
     return max;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [choroplethMode, demographicsMetricsQuery.data, drilledProvincePoisQuery.data, filteredBrowseItems, provincePoisQuery.data]);
+  }, [choroplethMode, demographicsMetricsQuery.data, filteredBrowseItems, resolvePoiCount]);
+
+  function defaultLimitForBrowse(drilled: boolean, level: AdminLevel): number {
+    return drilled || level === "district" ? INITIAL_DRILLED_CARDS : INITIAL_PROVINCE_CARDS;
+  }
 
   function handleSelectColorMode(nextMode: AdminChoroplethMode) {
     setChoroplethMode(nextMode);
@@ -472,7 +564,7 @@ export function AdminUnitPanel({
   function handleDrillProvince(province: AdminSearchItem) {
     setDrilledProvince(province);
     setLocalQuery("");
-    setVisibleLimit(INITIAL_VISIBLE_CARDS);
+    setVisibleLimit(INITIAL_DRILLED_CARDS);
     setRankScopeGlobal(false);
     if (adminLevelFilter === "province" || adminLevelFilter === "district") {
       setAdminLevelFilter("auto");
@@ -483,7 +575,7 @@ export function AdminUnitPanel({
   function handleExitDrilldown() {
     setDrilledProvince(null);
     setLocalQuery("");
-    setVisibleLimit(INITIAL_VISIBLE_CARDS);
+    setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
     setProvinceDrilldownActive(false);
   }
 
@@ -493,6 +585,31 @@ export function AdminUnitPanel({
     if (outcome === "limit") {
       setCompareNotice(`Chỉ so sánh tối đa ${MAX_COMPARE_UNITS} địa bàn cùng lúc.`);
     }
+  }
+
+  function handleResetAllFilters() {
+    setReferenceDate(todayIsoDate());
+    setAdminLevelFilter("auto");
+    setChoroplethMode("none");
+    setSortBy("name");
+    setDrilledProvince(null);
+    setRegionChip("all");
+    setLocalQuery("");
+    setVisibleLimit(INITIAL_PROVINCE_CARDS);
+  }
+
+  function handleFocusSelectedUnit() {
+    if (!selectedAdminUnit?.bounds) return;
+    setProvinceDrilldownActive(true);
+    focusBounds(selectedAdminUnit.bounds, { maxZoom: adminFocusMaxZoom(selectedAdminUnit.level) });
+  }
+
+  function handleAskAiForSelectedUnit() {
+    if (!selectedAdminUnit) return;
+    setAiPendingPrompt(
+      `Tóm tắt thị trường, dân số, thu nhập và cơ cấu điểm quan tâm (POI) của ${selectedAdminUnit.name}`,
+    );
+    onNavigateTab("ai");
   }
 
   function handleAskAiForTopRanked() {
@@ -523,10 +640,19 @@ export function AdminUnitPanel({
     onNavigateTab("ai");
   }
 
+  function handleCardKeyDown(event: KeyboardEvent<HTMLElement>, unit: AdminSearchItem) {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      void pickUnit(unit);
+    }
+  }
+
   const hasCustomFilters = Boolean(
     !isCurrentPeriod ||
       adminLevelFilter !== "auto" ||
       choroplethMode !== "none" ||
+      sortBy !== "name" ||
       activeDrilledProvince ||
       regionChip !== "all" ||
       localQuery.trim(),
@@ -560,59 +686,149 @@ export function AdminUnitPanel({
     Boolean(!coverage || (coverage.hasAnyUnits && coverage.hasUnitsOnDate)) &&
     !(baseBrowseLevel === "district" && provinces.length === 0);
 
+  const selectedUnitValid = Boolean(
+    selectedAdminUnit && isUnitValidOnDate(selectedAdminUnit.validFrom, selectedAdminUnit.validTo, referenceDate),
+  );
+  const currentReportKey = selectedAdminUnit ? `${selectedAdminUnit.id}:${referenceDate}:${periodStart ?? ""}:${source ?? ""}` : null;
+  const reportError = reportErrorKey !== null && reportErrorKey === currentReportKey;
+
+  const periodTriggerLabel = isCurrentPeriod
+    ? "Hiện hành"
+    : isHistoricalPreset
+      ? "Trước 07/2025"
+      : formatDisplayDate(referenceDate);
+
+  const periodTriggerButton = (
+    <button
+      ref={periodTriggerRef}
+      type="button"
+      className={styles.periodTrigger}
+      aria-expanded={dateOpen}
+      data-historical={!isCurrentPeriod}
+      title={`Mốc thời kỳ & cấp bản đồ · Ngày hiệu lực: ${formatDisplayDate(referenceDate)}`}
+      onClick={() => setDateOpen((prev) => !prev)}
+    >
+      <CalendarIcon size={12} />
+      <span>{periodTriggerLabel}</span>
+      {adminLevelFilter !== "auto" && <span className={styles.periodOverrideDot} aria-hidden="true" />}
+      <ChevronDownIcon size={11} />
+    </button>
+  );
+
+  const unitTypeNoun = activeDrilledProvince
+    ? "phường, xã"
+    : baseBrowseLevel === "district"
+      ? "quận, huyện"
+      : "tỉnh, thành phố";
+
+  const countLabel =
+    regionChip === "pinned" && !activeDrilledProvince
+      ? `${intFmt.format(filteredBrowseItems.length)} địa bàn đã ghim`
+      : remainingCount > 0
+        ? `Hiển thị ${intFmt.format(visibleBrowseItems.length)} / ${intFmt.format(filteredBrowseItems.length)} ${unitTypeNoun}`
+        : `${intFmt.format(filteredBrowseItems.length)} ${unitTypeNoun}`;
+
   return (
     <PanelShell
       stickyTop={
         <>
-          {/* Top Period Switch + Date Trigger (Synchronized label with Map HUD) */}
-          <div className={styles.topBar}>
-            <div className={styles.periodQuick} role="group" aria-label="Mốc thời kỳ địa giới">
-              <button
-                type="button"
-                className={styles.periodQuickBtn}
-                aria-pressed={isCurrentPeriod}
-                title="Địa giới hành chính hiện hành (từ 01/07/2025)"
-                onClick={() => {
-                  setReferenceDate(todayIsoDate());
-                  if (adminLevelFilter === "district") setAdminLevelFilter("auto");
-                  setDateOpen(false);
-                }}
-              >
-                Hiện hành
+          {/* Row 1: Primary Mode Switch (or Compare Back Row) */}
+          {view !== "compare" ? (
+            <SegmentedControl
+              options={[
+                { id: "browse" as const, label: "Khám phá" },
+                { id: "rank" as const, label: "Tìm tiềm năng" },
+              ]}
+              value={view === "rank" ? "rank" : "browse"}
+              onChange={(next) => setView(next)}
+              ariaLabel="Chế độ tra cứu địa bàn"
+              asTabs
+            />
+          ) : (
+            <div className={styles.compareHeaderRow}>
+              <button type="button" className={styles.backLink} onClick={() => setView(previousView)}>
+                ← Quay lại danh sách
               </button>
-              <button
-                type="button"
-                className={styles.periodQuickBtn}
-                aria-pressed={!isCurrentPeriod}
-                title="Địa giới hành chính trước đợt sắp xếp 01/07/2025"
-                onClick={() => {
-                  setReferenceDate(HISTORICAL_PRESET_DATE);
-                  setDrilledProvince(null);
-                  setDateOpen(false);
-                }}
-              >
-                Trước 07/2025
-              </button>
+              {compareUnits.length > 0 && (
+                <button type="button" className="gis-text-button" onClick={clearCompareUnits}>
+                  Xóa chọn
+                </button>
+              )}
             </div>
+          )}
 
-            <button
-              type="button"
-              className={styles.dateChip}
-              aria-expanded={dateOpen}
-              title="Chọn ngày tham chiếu hoặc cấp hiển thị bản đồ"
-              onClick={() => setDateOpen((prev) => !prev)}
-            >
-              <CalendarIcon size={13} />
-              <span>{formatDisplayDate(referenceDate)}</span>
-            </button>
-          </div>
+          {/* Row 2: Search + Compact Period/Date/Level Trigger */}
+          {showBrowseSearchInHeader ? (
+            <div className={styles.searchControlsRow}>
+              <div className={styles.searchWrap}>
+                <PanelSearchInput
+                  name="admin-local-filter"
+                  ariaLabel={
+                    activeDrilledProvince
+                      ? `Lọc phường/xã trong ${activeDrilledProvince.name}`
+                      : "Lọc nhanh tên tỉnh hoặc mã địa bàn"
+                  }
+                  placeholder={
+                    activeDrilledProvince
+                      ? `Lọc xã/phường trong ${shortUnitName(activeDrilledProvince.name)}…`
+                      : "Lọc tên tỉnh hoặc mã…"
+                  }
+                  value={localQuery}
+                  onChange={(next) => {
+                    setLocalQuery(next);
+                    setVisibleLimit(defaultLimitForBrowse(Boolean(activeDrilledProvince), baseBrowseLevel));
+                  }}
+                  onClear={() => {
+                    setLocalQuery("");
+                    setVisibleLimit(defaultLimitForBrowse(Boolean(activeDrilledProvince), baseBrowseLevel));
+                  }}
+                />
+              </div>
+              {periodTriggerButton}
+            </div>
+          ) : (
+            <div className={styles.periodRowStandalone}>
+              <span className={styles.periodSummaryHint}>
+                Ngày hiệu lực: {formatDisplayDate(referenceDate)}
+              </span>
+              {periodTriggerButton}
+            </div>
+          )}
 
+          {/* Unified Floating Popover: Period + Reference Date + Map Admin Level */}
           {dateOpen && (
-            <div className={styles.datePopover}>
+            <div ref={datePopoverRef} className={styles.datePopover} role="dialog" aria-label="Thời kỳ và cấp hiển thị">
               <div className={styles.datePopoverHead}>
-                <span>Ngày tham chiếu &amp; cấp bản đồ</span>
-                <button type="button" className="gis-text-button" onClick={() => setDateOpen(false)}>
-                  Đóng
+                <span>Thời kỳ &amp; cấp bản đồ</span>
+                <button type="button" className={styles.popoverDoneBtn} onClick={() => setDateOpen(false)}>
+                  Xong
+                </button>
+              </div>
+
+              <div className={styles.periodQuick} role="group" aria-label="Mốc thời kỳ địa giới">
+                <button
+                  type="button"
+                  className={styles.periodQuickBtn}
+                  aria-pressed={isCurrentPeriod}
+                  title="Địa giới hành chính hiện hành (từ 01/07/2025)"
+                  onClick={() => {
+                    setReferenceDate(todayIsoDate());
+                    if (adminLevelFilter === "district") setAdminLevelFilter("auto");
+                  }}
+                >
+                  Hiện hành
+                </button>
+                <button
+                  type="button"
+                  className={styles.periodQuickBtn}
+                  aria-pressed={!isCurrentPeriod}
+                  title="Địa giới hành chính trước đợt sắp xếp 01/07/2025"
+                  onClick={() => {
+                    setReferenceDate(HISTORICAL_PRESET_DATE);
+                    setDrilledProvince(null);
+                  }}
+                >
+                  Trước 07/2025
                 </button>
               </div>
 
@@ -666,72 +882,72 @@ export function AdminUnitPanel({
             </div>
           )}
 
-          {selectedAdminUnit && isUnitValidOnDate(selectedAdminUnit.validFrom, selectedAdminUnit.validTo, referenceDate) && (
-            <section aria-label="Báo cáo địa bàn">
-              <strong>{selectedAdminUnit.name}</strong>
-              <ReportDownloads
-                key={JSON.stringify([userId, selectedAdminUnit.id, referenceDate, periodStart, source])}
-                scope={{
-                  kind: "admin",
-                  id: selectedAdminUnit.id,
-                  name: selectedAdminUnit.name,
-                  code: selectedAdminUnit.code,
-                  referenceDate,
-                  period: periodStart,
-                  source,
-                }}
-                userId={userId}
-              />
-            </section>
-          )}
+          {/* Row 3 (Conditional): Compact 1-Line Selected Context Bar */}
+          {selectedAdminUnit && selectedUnitValid && (
+            <section className={styles.selectedContextBar} aria-label="Địa bàn đang chọn và xuất báo cáo">
+              <div className={styles.selectedContextInfo}>
+                <span className={styles.selectedContextDot} aria-hidden="true" />
+                <div className={styles.selectedContextText}>
+                  <span className={styles.selectedContextEyebrow}>Đang chọn</span>
+                  <strong className={styles.selectedContextName} title={selectedAdminUnit.name}>
+                    {shortUnitName(selectedAdminUnit.name)}
+                  </strong>
+                </div>
+              </div>
 
-          {view !== "compare" ? (
-            <SegmentedControl
-              options={[
-                { id: "browse" as const, label: "Khám phá" },
-                { id: "rank" as const, label: "Tìm tiềm năng" },
-              ]}
-              value={view === "rank" ? "rank" : "browse"}
-              onChange={(next) => setView(next)}
-              ariaLabel="Chế độ tra cứu địa bàn"
-              asTabs
-            />
-          ) : (
-            <div className={styles.compareHeaderRow}>
-              <button type="button" className={styles.backLink} onClick={() => setView(previousView)}>
-                ← Quay lại danh sách
-              </button>
-              {compareUnits.length > 0 && (
-                <button type="button" className="gis-text-button" onClick={clearCompareUnits}>
-                  Xóa chọn
+              <div className={styles.selectedContextActions}>
+                {selectedAdminUnit.bounds && (
+                  <button
+                    type="button"
+                    className={styles.microIconBtn}
+                    title={`Phóng tới ranh giới ${selectedAdminUnit.name}`}
+                    aria-label={`Phóng tới ranh giới ${selectedAdminUnit.name}`}
+                    onClick={handleFocusSelectedUnit}
+                  >
+                    <FocusIcon size={13} />
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  className={styles.microIconBtn}
+                  title={`Hỏi WebGIS AI về ${selectedAdminUnit.name}`}
+                  aria-label={`Hỏi WebGIS AI về ${selectedAdminUnit.name}`}
+                  onClick={handleAskAiForSelectedUnit}
+                >
+                  <WebgisAiIcon size={13} tone="mono" />
                 </button>
-              )}
-            </div>
-          )}
 
-          {showBrowseSearchInHeader && (
-            <PanelSearchInput
-              name="admin-local-filter"
-              ariaLabel={
-                activeDrilledProvince
-                  ? `Lọc phường/xã trong ${activeDrilledProvince.name}`
-                  : "Lọc nhanh tên tỉnh hoặc mã địa bàn"
-              }
-              placeholder={
-                activeDrilledProvince
-                  ? `Lọc phường/xã trong ${shortUnitName(activeDrilledProvince.name)}…`
-                  : "Lọc nhanh tên tỉnh hoặc mã…"
-              }
-              value={localQuery}
-              onChange={(next) => {
-                setLocalQuery(next);
-                setVisibleLimit(INITIAL_VISIBLE_CARDS);
-              }}
-              onClear={() => {
-                setLocalQuery("");
-                setVisibleLimit(INITIAL_VISIBLE_CARDS);
-              }}
-            />
+                <ReportDownloads
+                  key={currentReportKey ?? selectedAdminUnit.id}
+                  variant="menu"
+                  onErrorChange={(hasErr) => setReportErrorKey(hasErr ? currentReportKey : null)}
+                  scope={{
+                    kind: "admin",
+                    id: selectedAdminUnit.id,
+                    name: selectedAdminUnit.name,
+                    code: selectedAdminUnit.code,
+                    referenceDate,
+                    period: periodStart,
+                    source,
+                  }}
+                  userId={userId}
+                />
+
+                <button
+                  type="button"
+                  className={styles.microIconBtn}
+                  title="Bỏ chọn địa bàn"
+                  aria-label="Bỏ chọn địa bàn"
+                  onClick={() => {
+                    setReportErrorKey(null);
+                    onSelectAdminUnit(null);
+                  }}
+                >
+                  <CloseIcon size={12} />
+                </button>
+              </div>
+            </section>
           )}
         </>
       }
@@ -769,8 +985,14 @@ export function AdminUnitPanel({
         ) : null
       }
     >
-      {(pickError || compareNotice) && (
-        <PanelStatusBanner tone={pickError ? "danger" : "warning"} message={pickError ?? compareNotice} />
+      {(pickError || compareNotice || reportError) && (
+        <PanelStatusBanner
+          tone={pickError || reportError ? "danger" : "warning"}
+          message={
+            pickError ??
+            (reportError ? "Không tải được báo cáo địa bàn. Vui lòng thử lại." : compareNotice)
+          }
+        />
       )}
 
       {/* ==================== MODE 1: KHÁM PHÁ ==================== */}
@@ -841,14 +1063,14 @@ export function AdminUnitPanel({
               {activeDrilledProvince && (
                 <div className={styles.drillHero}>
                   <button type="button" className={styles.backLink} onClick={handleExitDrilldown}>
-                    ← Tất cả {intFmt.format(provinces.length)} tỉnh / thành phố
+                    ← Tất cả {intFmt.format(provinces.length)} tỉnh, thành phố
                   </button>
                   <div>
                     <div className={styles.drillTitle}>{activeDrilledProvince.name}</div>
                     <div className={styles.drillSub}>
                       {[
                         activeDrilledProvince.regionName,
-                        drilledCommuneTotal !== null ? `${intFmt.format(drilledCommuneTotal)} phường/xã` : null,
+                        drilledCommuneTotal !== null ? `${intFmt.format(drilledCommuneTotal)} xã/phường` : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -862,12 +1084,20 @@ export function AdminUnitPanel({
                       </span>
                     </div>
                     <div>
-                      <span className={styles.metricLabel}>Thu nhập</span>
+                      <span className={styles.metricLabel}>
+                        {drilledSummaryDemo?.incomePerCapitaMonthlyVnd == null &&
+                        drilledSummaryDemo?.households != null
+                          ? "Quy mô hộ"
+                          : "Thu nhập"}
+                      </span>
                       <span className={styles.metricValue}>
-                        {formatCompactIncome(
-                          drilledSummaryDemo?.incomePerCapitaMonthlyVnd,
-                          demographicsMetricsQuery.isPending,
-                        )}
+                        {drilledSummaryDemo?.incomePerCapitaMonthlyVnd == null &&
+                        drilledSummaryDemo?.households != null
+                          ? formatCompactPopulation(drilledSummaryDemo.households, demographicsMetricsQuery.isPending)
+                          : formatCompactIncome(
+                              drilledSummaryDemo?.incomePerCapitaMonthlyVnd,
+                              demographicsMetricsQuery.isPending,
+                            )}
                       </span>
                     </div>
                     <div>
@@ -883,99 +1113,111 @@ export function AdminUnitPanel({
                 </div>
               )}
 
-              {/* 1-Tap Horizontal Region & Pinned Chips (nationwide view) */}
+              {/* 1-Tap Horizontal Region & Pinned Chips with Glass Fade Cue */}
               {!activeDrilledProvince && (
-                <div className={styles.chipStrip} role="group" aria-label="Lọc theo vùng kinh tế hoặc đã ghim">
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={regionChip === "all"}
-                    onClick={() => {
-                      setRegionChip("all");
-                      setVisibleLimit(INITIAL_VISIBLE_CARDS);
-                    }}
+                <div className={styles.chipShell}>
+                  <div
+                    ref={chipStripRef}
+                    className={styles.chipStrip}
+                    data-fade-right={canScrollChipsRight || undefined}
+                    role="group"
+                    aria-label="Lọc theo vùng kinh tế hoặc đã ghim"
                   >
-                    Tất cả ({intFmt.format(provinces.length)})
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.chip}
-                    aria-pressed={regionChip === "pinned"}
-                    onClick={() => {
-                      setRegionChip("pinned");
-                      setVisibleLimit(INITIAL_VISIBLE_CARDS);
-                    }}
-                  >
-                    Đã ghim{pinnedUnits.length > 0 ? ` (${pinnedUnits.length})` : ""}
-                  </button>
-                  {regionChips.map((region) => (
                     <button
-                      key={region}
                       type="button"
                       className={styles.chip}
-                      aria-pressed={regionChip === region}
+                      aria-pressed={regionChip === "all"}
                       onClick={() => {
-                        setRegionChip(region);
-                        setVisibleLimit(INITIAL_VISIBLE_CARDS);
+                        setRegionChip("all");
+                        setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
                       }}
                     >
-                      {shortRegionLabel(region)}
+                      Tất cả ({intFmt.format(provinces.length)})
                     </button>
-                  ))}
+                    <button
+                      type="button"
+                      className={styles.chip}
+                      aria-pressed={regionChip === "pinned"}
+                      onClick={() => {
+                        setRegionChip("pinned");
+                        setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
+                      }}
+                    >
+                      Đã ghim{pinnedUnits.length > 0 ? ` (${pinnedUnits.length})` : ""}
+                    </button>
+                    {regionChips.map((region) => (
+                      <button
+                        key={region}
+                        type="button"
+                        className={styles.chip}
+                        aria-pressed={regionChip === region}
+                        onClick={() => {
+                          setRegionChip(region);
+                          setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
+                        }}
+                      >
+                        {shortRegionLabel(region)}
+                      </button>
+                    ))}
+                  </div>
+                  {canScrollChipsRight && (
+                    <button
+                      type="button"
+                      className={styles.chipScrollArrow}
+                      title="Xem thêm vùng kinh tế"
+                      aria-label="Cuộn xem thêm vùng kinh tế"
+                      onClick={() => {
+                        chipStripRef.current?.scrollBy({ left: 148, behavior: "smooth" });
+                      }}
+                    >
+                      <ChevronRightIcon size={12} />
+                    </button>
+                  )}
                 </div>
               )}
 
-              {/* 1-Tap Thematic Map Coloring Bar */}
-              <div className={styles.colorBarRow}>
-                <span className={styles.colorBarLabel}>Bản đồ màu</span>
-                <div className={styles.colorModes} role="group" aria-label="Tô màu bản đồ theo chỉ số">
-                  {COLOR_MODES.map((mode) => (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      className={styles.colorModeBtn}
-                      aria-pressed={choroplethMode === mode.id}
-                      onClick={() => handleSelectColorMode(mode.id)}
-                    >
-                      {mode.label}
-                    </button>
-                  ))}
-                </div>
+              {/* Decoupled Map Coloring & List Sorting Row */}
+              <div className={styles.viewControlsRow}>
+                <label className={styles.inlineSelectPill} data-active={choroplethMode !== "none" || undefined}>
+                  <span className={styles.inlineSelectLabel}>Tô màu:</span>
+                  <select
+                    aria-label="Tô màu bản đồ theo chỉ số"
+                    value={choroplethMode}
+                    onChange={(event) => handleSelectColorMode(event.target.value as AdminChoroplethMode)}
+                  >
+                    {COLOR_MODES.map((mode) => (
+                      <option key={mode.id} value={mode.id}>
+                        {mode.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className={styles.inlineSelectPill} data-active={sortBy !== "name" || undefined}>
+                  <span className={styles.inlineSelectLabel}>Xếp:</span>
+                  <select
+                    aria-label="Sắp xếp danh sách địa bàn"
+                    value={sortBy}
+                    onChange={(event) => setSortBy(event.target.value as AdminBrowseSortBy)}
+                  >
+                    {SORT_OPTIONS.map((option) => (
+                      <option key={option.id} value={option.id}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               </div>
 
-              {/* Count & Reset Row */}
+              {/* Count & Always-Available Reset Row */}
               <div className={styles.metaRow}>
-                <span>
-                  {activeDrilledProvince
-                    ? `${intFmt.format(visibleBrowseItems.length)} / ${intFmt.format(filteredBrowseItems.length)} phường, xã`
-                    : regionChip === "pinned"
-                      ? `${intFmt.format(filteredBrowseItems.length)} địa bàn đã ghim`
-                      : `${intFmt.format(visibleBrowseItems.length)} / ${intFmt.format(filteredBrowseItems.length)} ${
-                          baseBrowseLevel === "district" ? "quận, huyện" : "tỉnh, thành phố"
-                        }`}
-                </span>
-                {choroplethMode !== "none" ? (
-                  <span className={styles.metaHighlight}>
-                    Xếp theo {COLOR_MODES.find((m) => m.id === choroplethMode)?.label.toLowerCase()}
-                  </span>
-                ) : hasCustomFilters ? (
-                  <button
-                    type="button"
-                    className="gis-text-button"
-                    onClick={() => {
-                      setReferenceDate(todayIsoDate());
-                      setAdminLevelFilter("auto");
-                      setChoroplethMode("none");
-                      setDrilledProvince(null);
-                      setRegionChip("all");
-                      setLocalQuery("");
-                      setVisibleLimit(INITIAL_VISIBLE_CARDS);
-                    }}
-                  >
-                    <ResetIcon size={11} style={{ display: "inline", marginRight: 3, verticalAlign: "-1px" }} />
-                    Đặt lại
+                <span>{countLabel}</span>
+                {hasCustomFilters && (
+                  <button type="button" className={styles.resetInlineBtn} onClick={handleResetAllFilters}>
+                    <ResetIcon size={11} />
+                    <span>Đặt lại</span>
                   </button>
-                ) : null}
+                )}
               </div>
 
               {/* Browse Cards List */}
@@ -1001,7 +1243,7 @@ export function AdminUnitPanel({
                   <AdminBoundaryIcon size={20} />
                   <p>
                     {regionChip === "pinned" && pinnedUnits.length === 0
-                      ? "Chưa có địa bàn nào được ghim. Bấm nút Ghim trên thẻ tỉnh hoặc phường/xã để lưu nhanh vào đây."
+                      ? "Chưa có địa bàn nào được ghim. Bấm biểu tượng Ghim trên thẻ để lưu nhanh vào đây."
                       : "Không tìm thấy địa bàn phù hợp với bộ lọc hiện tại."}
                   </p>
                   {(localQuery || regionChip !== "all") && (
@@ -1036,6 +1278,18 @@ export function AdminUnitPanel({
                       const poiPending =
                         item.level === "province" ? provincePoisQuery.isPending : drilledProvincePoisQuery.isPending;
 
+                      const useHouseholdsFallback =
+                        demo?.incomePerCapitaMonthlyVnd == null && demo?.households != null;
+                      const secondMetricLabel = useHouseholdsFallback ? "Quy mô hộ" : "Thu nhập";
+                      const secondMetricValue = useHouseholdsFallback
+                        ? formatCompactPopulation(demo.households, demographicsMetricsQuery.isPending)
+                        : formatCompactIncome(demo?.incomePerCapitaMonthlyVnd, demographicsMetricsQuery.isPending);
+                      const secondMetricMuted =
+                        !useHouseholdsFallback &&
+                        demo?.incomePerCapitaMonthlyVnd == null &&
+                        !demographicsMetricsQuery.isPending;
+                      const poiMuted = !poiPending && (poiCount === null || poiCount === 0);
+
                       const rawIntensity =
                         choroplethMode === "population"
                           ? (demo?.population ?? 0)
@@ -1048,72 +1302,106 @@ export function AdminUnitPanel({
                         choroplethMode !== "none" && rawIntensity > 0
                           ? Math.max(6, Math.round((rawIntensity / maxBrowseMetric) * 100))
                           : 0;
-                      const barColor =
-                        choroplethMode === "income"
-                          ? "#d88322"
-                          : choroplethMode === "pois"
-                            ? "#cf5c49"
-                            : "#08876a";
+
+                      const subtitleText = [
+                        item.parentName
+                          ? shortUnitName(item.parentName)
+                          : item.regionName
+                            ? shortRegionLabel(item.regionName)
+                            : null,
+                        `Mã ${item.code}`,
+                        item.validTo ? `Trước ${item.validTo}` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ");
 
                       return (
                         <li key={item.id}>
                           <article
                             className={styles.unitCard}
                             data-active={active}
+                            tabIndex={0}
+                            role="button"
                             aria-busy={pickingId === item.id || undefined}
+                            aria-label={`Chọn ${item.name}`}
                             onClick={() => void pickUnit(item)}
+                            onKeyDown={(event) => handleCardKeyDown(event, item)}
                           >
                             <div className={styles.cardHead}>
                               <div className={styles.cardTitleWrap}>
-                                <strong className={styles.cardTitle}>{item.name}</strong>
-                                <span className={styles.cardSub}>
-                                  {[
-                                    item.parentName ? shortUnitName(item.parentName) : item.regionName,
-                                    `Mã ${item.code}`,
-                                    item.validTo ? `Trước ${item.validTo}` : null,
-                                  ]
-                                    .filter(Boolean)
-                                    .join(" · ")}
+                                <div className={styles.cardTitleRow}>
+                                  {active && <span className={styles.activeCardDot} aria-hidden="true" />}
+                                  <strong className={styles.cardTitle} title={item.name}>
+                                    {item.name}
+                                  </strong>
+                                </div>
+                                <span className={styles.cardSub} title={subtitleText}>
+                                  {subtitleText}
                                 </span>
                               </div>
 
-                              {canDrillCommunes && (
+                              <div className={styles.cardHeadActions}>
                                 <button
                                   type="button"
-                                  className={styles.drillPill}
-                                  title={`Xem danh sách phường/xã của ${item.name}`}
+                                  className={styles.bookmarkIconBtn}
+                                  aria-pressed={pinned}
+                                  aria-label={pinned ? `Bỏ ghim ${item.name}` : `Ghim ${item.name}`}
+                                  title={pinned ? "Bỏ ghim" : "Ghim địa bàn"}
                                   onClick={(event) => {
                                     event.stopPropagation();
-                                    handleDrillProvince(item);
+                                    togglePinnedUnit(item);
                                   }}
                                 >
-                                  <span>
-                                    {childCommuneCount !== null ? `${intFmt.format(childCommuneCount)} xã` : "Xem xã"}
-                                  </span>
-                                  <ChevronRightIcon size={12} />
+                                  {pinned ? <BookmarkFilledIcon size={13} /> : <BookmarkIcon size={13} />}
                                 </button>
-                              )}
+
+                                {canDrillCommunes && (
+                                  <button
+                                    type="button"
+                                    className={styles.drillPill}
+                                    title={`Xem danh sách xã/phường của ${item.name}`}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      handleDrillProvince(item);
+                                    }}
+                                  >
+                                    <span>
+                                      {childCommuneCount !== null
+                                        ? `${intFmt.format(childCommuneCount)} xã/phường`
+                                        : "Xã/phường"}
+                                    </span>
+                                    <ChevronRightIcon size={11} />
+                                  </button>
+                                )}
+                              </div>
                             </div>
 
                             <div className={styles.metricGrid}>
                               <div>
                                 <span className={styles.metricLabel}>Dân số</span>
-                                <span className={styles.metricValue}>
+                                <span
+                                  className={`${styles.metricValue} ${
+                                    !demographicsMetricsQuery.isPending && demo?.population == null
+                                      ? styles.metricValueMuted
+                                      : ""
+                                  }`}
+                                >
                                   {formatCompactPopulation(demo?.population, demographicsMetricsQuery.isPending)}
                                 </span>
                               </div>
                               <div>
-                                <span className={styles.metricLabel}>Thu nhập</span>
-                                <span className={styles.metricValue}>
-                                  {formatCompactIncome(
-                                    demo?.incomePerCapitaMonthlyVnd,
-                                    demographicsMetricsQuery.isPending,
-                                  )}
+                                <span className={styles.metricLabel}>{secondMetricLabel}</span>
+                                <span
+                                  className={`${styles.metricValue} ${secondMetricMuted ? styles.metricValueMuted : ""}`}
+                                >
+                                  {secondMetricValue}
                                 </span>
                               </div>
                               <div>
                                 <span className={styles.metricLabel}>Điểm POI</span>
-                                <span className={styles.metricValue}>{formatCompactPoi(poiCount, poiPending)}</span>
+                                <span className={`${styles.metricValue} ${poiMuted ? styles.metricValueMuted : ""}`}>
+                                  {formatCompactPoi(poiCount, poiPending)}
+                                </span>
                               </div>
                             </div>
 
@@ -1121,24 +1409,17 @@ export function AdminUnitPanel({
                               <div className={styles.intensityTrack} aria-hidden="true">
                                 <div
                                   className={styles.intensityFill}
-                                  style={{ width: `${barPct}%`, backgroundColor: barColor }}
+                                  style={{ width: `${barPct}%`, backgroundColor: "var(--gis-text)" }}
                                 />
                               </div>
                             )}
 
                             <div className={styles.cardFoot}>
-                              <button
-                                type="button"
-                                className={`${styles.footAction} ${pinned ? styles.footActionPinned : ""}`}
-                                aria-pressed={pinned}
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  togglePinnedUnit(item);
-                                }}
+                              <span
+                                className={`${styles.cardStatusHint} ${active ? styles.cardStatusHintActive : ""}`}
                               >
-                                {pinned ? <BookmarkFilledIcon size={13} /> : <BookmarkIcon size={13} />}
-                                <span>{pinned ? "Đã ghim" : "Ghim"}</span>
-                              </button>
+                                {active ? "Đang xem chi tiết" : "Chọn trên bản đồ"}
+                              </span>
 
                               <button
                                 type="button"
@@ -1153,7 +1434,7 @@ export function AdminUnitPanel({
                                   className={`${styles.compareCheck} ${compared ? styles.compareCheckActive : ""}`}
                                   aria-hidden="true"
                                 >
-                                  {compared ? <CheckIcon size={10} /> : <PlusIcon size={10} />}
+                                  {compared ? <CheckIcon size={9} /> : <PlusIcon size={9} />}
                                 </span>
                                 <span>{compared ? "Đang so sánh" : "So sánh"}</span>
                               </button>
@@ -1184,7 +1465,7 @@ export function AdminUnitPanel({
       {view === "rank" && (
         <>
           <div className={styles.goalStack} role="group" aria-label="Mục tiêu tìm địa bàn tiềm năng">
-            <span className={styles.goalLabel}>Bạn muốn tìm địa bàn nào?</span>
+            <span className={styles.goalLabel}>Mục tiêu xếp hạng</span>
             {RANK_GOALS.map((goal) => {
               const active = rankGoal === goal.id;
               return (
@@ -1215,8 +1496,7 @@ export function AdminUnitPanel({
               aria-pressed="true"
               onClick={() => setRankLevel((prev) => (prev === "commune" ? "province" : "commune"))}
             >
-              Cấp: {rankLevel === "commune" ? "Phường / Xã" : "Tỉnh / TP"}{" "}
-              <SwapIcon size={11} style={{ display: "inline", marginLeft: 2, verticalAlign: "-1px" }} />
+              Cấp: {rankLevel === "commune" ? "Phường / Xã" : "Tỉnh / TP"} <SwapIcon size={11} />
             </button>
 
             {rankLevel === "commune" &&
@@ -1365,7 +1645,11 @@ export function AdminUnitPanel({
                       <article
                         className={styles.unitCard}
                         data-active={active}
+                        tabIndex={0}
+                        role="button"
+                        aria-label={`Chọn ${unit.name}`}
                         onClick={() => void pickUnit(unit)}
+                        onKeyDown={(event) => handleCardKeyDown(event, unit)}
                       >
                         <div className={styles.rankCardTop}>
                           <span
@@ -1377,7 +1661,9 @@ export function AdminUnitPanel({
                           </span>
                           <div className={styles.cardTitleWrap}>
                             <div className={styles.cardHead}>
-                              <strong className={styles.cardTitle}>{unit.name}</strong>
+                              <strong className={styles.cardTitle} title={unit.name}>
+                                {unit.name}
+                              </strong>
                               <button
                                 type="button"
                                 className={`${styles.footAction} ${compared ? styles.footActionCompared : ""}`}
@@ -1401,7 +1687,7 @@ export function AdminUnitPanel({
                         <div className={styles.intensityTrack} aria-hidden="true">
                           <div
                             className={styles.intensityFill}
-                            style={{ width: `${pct}%`, backgroundColor: "#08876a" }}
+                            style={{ width: `${pct}%`, backgroundColor: "var(--gis-text)" }}
                           />
                         </div>
                       </article>
@@ -1411,7 +1697,7 @@ export function AdminUnitPanel({
               </ol>
 
               <button type="button" className={styles.aiCtaBtn} onClick={handleAskAiForTopRanked}>
-                <WebgisAiIcon size={15} />
+                <WebgisAiIcon size={15} tone="mono" />
                 <span>Nhờ WebGIS AI phân tích Top {Math.min(5, rankQuery.data.length)} này</span>
               </button>
             </>
@@ -1481,8 +1767,8 @@ export function AdminUnitPanel({
               <ComparisonGroups profiles={compareQuery.data} onFocusUnit={(unit) => void pickUnit(unit)} />
 
               <div className={styles.compareActionsGrid}>
-                <button type="button" className="gis-primary-button gis-compact-button" onClick={handleAskAiForCompare}>
-                  <WebgisAiIcon size={15} />
+                <button type="button" className={styles.aiCtaBtn} onClick={handleAskAiForCompare}>
+                  <WebgisAiIcon size={14} tone="mono" />
                   <span>Hỏi WebGIS AI</span>
                 </button>
                 <button

@@ -18,10 +18,12 @@
   min-width: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0.48rem;
-  padding: 0.56rem 0.74rem 0.58rem;
+  gap: 0.46rem;
+  padding: 0.54rem 0.72rem 0.56rem;
   border-bottom: 1px solid var(--gis-border-subtle);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(248, 252, 255, 0.88) 100%);
+  background: rgba(255, 255, 255, 0.58);
+  position: relative;
+  z-index: 12;
 }
 
 .gis-panel-scroll-body {
@@ -30,10 +32,10 @@
   min-width: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 0.58rem 0.74rem 0.78rem;
+  padding: 0.54rem 0.72rem 0.78rem;
   display: flex;
   flex-direction: column;
-  gap: 0.56rem;
+  gap: 0.52rem;
 }
 
 .gis-panel-scroll-body > * {
@@ -48,9 +50,9 @@
 .gis-panel-sticky-footer {
   flex: none;
   min-width: 0;
-  padding: 0.5rem 0.74rem 0.68rem;
+  padding: 0.48rem 0.72rem 0.64rem;
   border-top: 1px solid var(--gis-border-subtle);
-  background: linear-gradient(180deg, rgba(248, 252, 255, 0.92) 0%, rgba(255, 255, 255, 0.98) 100%);
+  background: rgba(255, 255, 255, 0.62);
 }
 
 /* Unified Card Heading Toolbar (Layer Switch + Width Toggle + Mobile Close) */
@@ -65,14 +67,15 @@
 .gis-header-layer-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 0.34rem;
-  padding: 0.16rem 0.22rem 0.16rem 0.52rem;
+  gap: 0.38rem;
+  padding: 0.16rem 0.22rem 0.16rem 0.54rem;
   border-radius: var(--gis-radius-pill);
-  border: 1px solid var(--gis-border-subtle);
-  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 1px 2px rgba(15, 23, 42, 0.04);
   color: var(--gis-muted);
-  font-size: 0.65rem;
-  font-weight: 620;
+  font-size: 0.67rem;
+  font-weight: 580;
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
@@ -82,13 +85,12 @@
 .gis-header-layer-toggle:hover {
   background: #ffffff;
   color: var(--gis-text);
-  border-color: var(--gis-border-strong);
 }
 
 .gis-header-layer-toggle[data-visible="true"] {
-  background: color-mix(in srgb, var(--gis-accent) 8%, #ffffff);
-  border-color: color-mix(in srgb, var(--gis-accent) 28%, var(--gis-border-subtle));
-  color: var(--gis-accent);
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(15, 23, 42, 0.1);
+  color: var(--gis-text);
 }
 
 .gis-header-layer-toggle .gis-switch {
@@ -117,16 +119,16 @@
   }
 }
 
-/* Unified Segmented Control (Synchronized across Địa bàn, POI, Right Inspector) */
+/* Unified Apple Liquid Glass Segmented Control */
 .gis-segmented {
   width: 100%;
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 0.18rem;
-  padding: 0.16rem;
+  gap: 0.14rem;
+  padding: 0.15rem;
   border-radius: var(--gis-radius-pill);
-  border: 1px solid var(--gis-border-subtle);
+  border: 0;
   background: var(--gis-surface-well);
   box-shadow: var(--gis-well-inset);
 }
@@ -135,15 +137,15 @@
 .gis-segmented-btn {
   flex: 1 1 0;
   min-width: 0;
-  min-height: 1.84rem;
-  padding: 0.18rem 0.48rem;
+  min-height: 1.8rem;
+  padding: 0.16rem 0.48rem;
   border-radius: var(--gis-radius-pill);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.3rem;
   font-size: 0.72rem;
-  font-weight: 640;
+  font-weight: 570;
   color: var(--gis-muted);
   white-space: nowrap;
   transition: background 170ms var(--gis-ease-liquid), color 150ms ease, box-shadow 170ms ease;
@@ -168,27 +170,28 @@
 .gis-segmented > button[aria-pressed="true"],
 .gis-segmented-btn[aria-selected="true"],
 .gis-segmented-btn[aria-pressed="true"] {
-  background: linear-gradient(180deg, #ffffff 0%, #eaf9f4 100%);
-  color: var(--gis-accent);
-  box-shadow: var(--gis-specular-top), 0 4px 10px -4px rgba(8, 135, 106, 0.22),
-    inset 0 0 0 1px color-mix(in srgb, var(--gis-accent) 32%, transparent);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--gis-text);
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 #ffffff, 0 2px 8px -2px rgba(15, 23, 42, 0.14),
+    0 0.5px 1px rgba(15, 23, 42, 0.08);
 }
 
 .gis-segmented-badge {
   flex: none;
   padding: 0.04rem 0.36rem;
   border-radius: var(--gis-radius-pill);
-  background: rgba(15, 46, 72, 0.07);
+  background: rgba(15, 23, 42, 0.07);
   color: inherit;
   font-size: 0.64rem;
-  font-weight: 700;
+  font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
 
 .gis-segmented-btn[aria-selected="true"] .gis-segmented-badge,
 .gis-segmented-btn[aria-pressed="true"] .gis-segmented-badge {
-  background: color-mix(in srgb, var(--gis-accent) 14%, #ffffff);
-  color: var(--gis-accent);
+  background: rgba(15, 23, 42, 0.08);
+  color: var(--gis-text);
 }
 
 /* Unified Search Input & Clear / Reset Row */
@@ -205,19 +208,20 @@
   display: flex;
   align-items: center;
   gap: 0.4rem;
-  height: 2.12rem;
+  height: 2.06rem;
   padding: 0 0.46rem 0 0.72rem;
   border-radius: var(--gis-radius-pill);
-  border: 1px solid var(--gis-border-strong);
-  background: #ffffff;
-  box-shadow: inset 0 1px 2px rgba(15, 42, 66, 0.04);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.03);
   color: var(--gis-muted);
   transition: border-color 150ms ease, box-shadow 150ms ease, background 150ms ease;
 }
 
 .gis-panel-search:focus-within {
-  border-color: color-mix(in srgb, var(--gis-accent) 65%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gis-accent) 15%, transparent);
+  background: rgba(255, 255, 255, 0.96);
+  border-color: rgba(29, 29, 31, 0.28);
+  box-shadow: 0 0 0 3px rgba(29, 29, 31, 0.08);
 }
 
 .gis-panel-search > svg:first-child {
@@ -265,41 +269,44 @@
   display: inline-flex;
   align-items: center;
   gap: 0.24rem;
-  height: 2.12rem;
+  height: 2.06rem;
   padding: 0 0.64rem;
   border-radius: var(--gis-radius-pill);
-  border: 1px solid var(--gis-border-strong);
-  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(15, 23, 42, 0.04);
   color: var(--gis-muted);
   font-size: 0.69rem;
-  font-weight: 630;
+  font-weight: 600;
   white-space: nowrap;
   transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
 }
 
 .gis-panel-reset-btn:hover {
-  color: var(--gis-accent);
-  border-color: color-mix(in srgb, var(--gis-accent) 42%, var(--gis-border-strong));
-  background: var(--gis-surface-btn-hover);
+  color: var(--gis-text);
+  border-color: rgba(15, 23, 42, 0.18);
+  background: #ffffff;
 }
 
-/* Compact Interactive Scope Bar (1-Line Replacement for Redundant Scope Text + Select) */
+/* Compact Interactive Scope Bar (Apple Liquid Glass) */
 .gis-scope-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.36rem;
-  min-height: 1.78rem;
+  min-height: 1.84rem;
   padding: 0.16rem 0.22rem 0.16rem 0.56rem;
   border-radius: var(--gis-radius-pill);
-  border: 1px solid var(--gis-border-subtle);
-  background: rgba(255, 255, 255, 0.84);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94), 0 1px 2px rgba(15, 23, 42, 0.04);
   min-width: 0;
 }
 
 .gis-scope-bar[data-scoped="true"] {
-  border-color: color-mix(in srgb, var(--gis-accent) 26%, var(--gis-border-subtle));
-  background: linear-gradient(155deg, #f1fbf7 0%, #ffffff 100%);
+  border-color: rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: inset 0 1px 0 #ffffff, 0 4px 12px -6px rgba(15, 23, 42, 0.14);
 }
 
 .gis-scope-target {
@@ -329,7 +336,7 @@
 }
 
 .gis-scope-target-text strong {
-  font-weight: 660;
+  font-weight: 650;
   color: var(--gis-text);
 }
 
@@ -347,7 +354,7 @@ button.gis-scope-focus-link {
 }
 
 button.gis-scope-focus-link:hover strong {
-  color: var(--gis-accent);
+  color: var(--gis-text);
   text-decoration: underline;
   text-underline-offset: 2px;
 }
@@ -360,14 +367,13 @@ button.gis-scope-focus-link:hover strong {
   padding: 0.1rem;
   border-radius: var(--gis-radius-pill);
   background: var(--gis-surface-well);
-  border: 1px solid var(--gis-border-subtle);
 }
 
 .gis-scope-mode-pills button {
   padding: 0.15rem 0.48rem;
   border-radius: var(--gis-radius-pill);
   font-size: 0.64rem;
-  font-weight: 630;
+  font-weight: 590;
   color: var(--gis-muted);
   white-space: nowrap;
   transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
@@ -378,9 +384,10 @@ button.gis-scope-focus-link:hover strong {
 }
 
 .gis-scope-mode-pills button[aria-pressed="true"] {
-  background: #ffffff;
-  color: var(--gis-accent);
-  box-shadow: 0 1px 3px rgba(15, 42, 66, 0.1);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--gis-text);
+  font-weight: 640;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
 }
 
 /* Horizontal 1-Tap Quick Filter Chip Strip */
@@ -410,11 +417,12 @@ button.gis-scope-focus-link:hover strong {
   height: 1.66rem;
   padding: 0 0.62rem;
   border-radius: var(--gis-radius-pill);
-  border: 1px solid var(--gis-border-subtle);
-  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94);
   color: var(--gis-muted);
   font-size: 0.6875rem;
-  font-weight: 600;
+  font-weight: 570;
   white-space: nowrap;
   transition: background 140ms ease, color 140ms ease, border-color 140ms ease, transform 120ms ease;
 }
@@ -422,7 +430,6 @@ button.gis-scope-focus-link:hover strong {
 .gis-filter-chip:hover {
   background: #ffffff;
   color: var(--gis-text);
-  border-color: var(--gis-border-strong);
 }
 
 .gis-filter-chip:active {
@@ -430,10 +437,11 @@ button.gis-scope-focus-link:hover strong {
 }
 
 .gis-filter-chip[aria-pressed="true"] {
-  background: #e2f5ee;
-  border-color: color-mix(in srgb, var(--gis-accent) 44%, #ffffff);
-  color: #066d56;
-  font-weight: 660;
+  background: var(--gis-text);
+  border-color: var(--gis-text);
+  box-shadow: 0 3px 10px -3px rgba(15, 23, 42, 0.3);
+  color: #ffffff;
+  font-weight: 600;
 }
 
 .gis-chip-dot {
@@ -450,7 +458,7 @@ button.gis-scope-focus-link:hover strong {
   font-variant-numeric: tabular-nums;
 }
 
-/* Semantic Status Banner (Replaces misused red .gis-layer-alert for neutral/warning hints) */
+/* Semantic Status Banner */
 .gis-status-banner {
   display: flex;
   flex-wrap: wrap;
@@ -459,27 +467,28 @@ button.gis-scope-focus-link:hover strong {
   gap: 0.46rem;
   padding: 0.5rem 0.68rem;
   border-radius: var(--gis-radius-sm);
-  border: 1px solid var(--gis-border-strong);
-  background: #f5f9fc;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.94);
   color: var(--gis-text);
   font-size: 0.7rem;
   line-height: 1.44;
 }
 
 .gis-status-banner[data-tone="info"] {
-  border-color: color-mix(in srgb, var(--gis-accent) 26%, var(--gis-border-strong));
-  background: linear-gradient(155deg, #f1faf7 0%, #f8fbfd 100%);
+  border-color: rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.92);
 }
 
 .gis-status-banner[data-tone="warning"] {
-  border-color: rgba(181, 107, 34, 0.3);
-  background: #fdf7ef;
+  border-color: rgba(181, 107, 34, 0.28);
+  background: rgba(253, 247, 239, 0.86);
   color: #6f3f10;
 }
 
 .gis-status-banner[data-tone="danger"] {
-  border-color: color-mix(in srgb, var(--gis-danger) 32%, transparent);
-  background: color-mix(in srgb, var(--gis-danger) 8%, #ffffff);
+  border-color: color-mix(in srgb, var(--gis-danger) 28%, transparent);
+  background: color-mix(in srgb, var(--gis-danger) 8%, rgba(255, 255, 255, 0.92));
   color: var(--gis-danger);
 }
 
@@ -498,7 +507,7 @@ button.gis-scope-focus-link:hover strong {
 }
 
 .gis-status-banner[data-tone="info"] .gis-status-banner-main > svg {
-  color: var(--gis-accent);
+  color: var(--gis-text);
 }
 
 .gis-status-banner[data-tone="warning"] .gis-status-banner-main > svg {
@@ -522,8 +531,9 @@ button.gis-scope-focus-link:hover strong {
   margin: auto 0;
   padding: 1.15rem 0.9rem;
   border-radius: var(--gis-radius-card);
-  border: 1px dashed var(--gis-border-strong);
-  background: linear-gradient(160deg, #ffffff 0%, #f5fafc 100%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: var(--gis-specular-soft);
   display: grid;
   justify-items: center;
   text-align: center;
@@ -534,10 +544,10 @@ button.gis-scope-focus-link:hover strong {
   width: 2.65rem;
   height: 2.65rem;
   border-radius: 0.85rem;
-  border: 1px solid rgba(8, 135, 106, 0.2);
-  background: linear-gradient(145deg, #ffffff 0%, #eaf8f3 100%);
-  box-shadow: 0 10px 20px -10px rgba(8, 135, 106, 0.26);
-  color: var(--gis-accent);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.84);
+  box-shadow: inset 0 1px 0 #ffffff, 0 8px 18px -10px rgba(15, 23, 42, 0.18);
+  color: var(--gis-text);
   display: grid;
   place-items: center;
 }
@@ -545,7 +555,7 @@ button.gis-scope-focus-link:hover strong {
 .gis-guest-prompt h3 {
   margin: 0.08rem 0 0;
   font-size: 0.84rem;
-  font-weight: 700;
+  font-weight: 680;
   color: var(--gis-text);
   letter-spacing: -0.015em;
 }
@@ -567,17 +577,17 @@ button.gis-scope-focus-link:hover strong {
   height: 2.1rem;
   padding: 0 0.96rem;
   border-radius: var(--gis-radius-pill);
-  background: var(--gis-accent-gradient);
-  color: var(--gis-on-accent);
+  background: var(--gis-text);
+  color: #ffffff;
   font-size: 0.725rem;
-  font-weight: 660;
-  border: 1px solid color-mix(in srgb, #ffffff 28%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), var(--gis-accent-glow);
-  transition: filter 150ms ease, transform 140ms var(--gis-ease-liquid);
+  font-weight: 600;
+  border: 1px solid var(--gis-text);
+  box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.36);
+  transition: opacity 150ms ease, transform 140ms var(--gis-ease-liquid);
 }
 
 .gis-guest-prompt-cta:hover {
-  filter: brightness(1.06);
+  opacity: 0.9;
   transform: translateY(-0.5px);
 }
 
@@ -595,18 +605,18 @@ button.gis-scope-focus-link:hover strong {
   min-height: 2.08rem;
   padding: 0.42rem 0.82rem;
   border-radius: var(--gis-radius-pill);
-  background: linear-gradient(180deg, #f2fbf8 0%, #e4f6ef 100%);
-  border: 1px solid rgba(8, 135, 106, 0.28);
-  color: #066d56;
+  background: var(--gis-text);
+  border: 1px solid var(--gis-text);
+  color: #ffffff;
   font-size: 0.72rem;
-  font-weight: 650;
+  font-weight: 600;
   text-align: center;
-  transition: background 150ms ease, border-color 150ms ease, transform 140ms var(--gis-ease-liquid);
+  box-shadow: 0 6px 16px -8px rgba(15, 23, 42, 0.36);
+  transition: opacity 150ms ease, transform 140ms var(--gis-ease-liquid);
 }
 
 .gis-contextual-ai-btn:hover:not(:disabled) {
-  background: #dcf2e9;
-  border-color: rgba(8, 135, 106, 0.46);
+  opacity: 0.9;
   transform: translateY(-0.5px);
 }
 
@@ -644,15 +654,15 @@ button.gis-scope-focus-link:hover strong {
   padding: 0 0.22rem;
   border-radius: var(--gis-radius-pill);
   border: 1.5px solid #ffffff;
-  background: var(--gis-accent);
+  background: var(--gis-text);
   color: #ffffff;
   font-size: 0.56rem;
-  font-weight: 720;
+  font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   display: grid;
   place-items: center;
-  box-shadow: 0 2px 5px rgba(8, 135, 106, 0.34);
+  box-shadow: 0 2px 5px rgba(15, 23, 42, 0.22);
   pointer-events: none;
 }
 
@@ -660,12 +670,12 @@ button.gis-scope-focus-link:hover strong {
   position: absolute;
   top: -0.14rem;
   right: -0.22rem;
-  width: 0.48rem;
-  height: 0.48rem;
+  width: 0.46rem;
+  height: 0.46rem;
   border-radius: var(--gis-radius-pill);
   border: 1.5px solid #ffffff;
   background: var(--gis-accent);
-  box-shadow: 0 1px 4px rgba(8, 135, 106, 0.35);
+  box-shadow: 0 1px 4px rgba(15, 107, 94, 0.28);
   pointer-events: none;
 }
 
@@ -673,11 +683,11 @@ button.gis-scope-focus-link:hover strong {
   0%,
   100% {
     transform: scale(1);
-    box-shadow: 0 0 0 0 rgba(8, 135, 106, 0.45);
+    box-shadow: 0 0 0 0 rgba(15, 107, 94, 0.42);
   }
   50% {
     transform: scale(1.12);
-    box-shadow: 0 0 0 4px rgba(8, 135, 106, 0);
+    box-shadow: 0 0 0 4px rgba(15, 107, 94, 0);
   }
 }
 
@@ -686,15 +696,15 @@ button.gis-scope-focus-link:hover strong {
 }
 
 .gis-rail-item[data-copilot="true"]:not([aria-pressed="true"]) {
-  background: linear-gradient(180deg, rgba(236, 250, 245, 0.65) 0%, rgba(226, 246, 238, 0.5) 100%);
-  border-color: rgba(8, 135, 106, 0.14);
-  color: #0b5d49;
+  background: transparent;
+  border-color: transparent;
+  color: var(--gis-muted);
 }
 
 .gis-rail-item[data-copilot="true"]:not([aria-pressed="true"]):hover {
-  background: linear-gradient(180deg, #e7f9f2 0%, #d8f3e9 100%);
-  border-color: rgba(8, 135, 106, 0.28);
-  color: var(--gis-accent);
+  background: rgba(255, 255, 255, 0.56);
+  border-color: transparent;
+  color: var(--gis-text);
 }
 
 /* Overflow Tools Menu on Nav Rail (Future Scalability for 6+ Modules) */
@@ -744,7 +754,8 @@ button.gis-scope-focus-link:hover strong {
 }
 
 .gis-rail-overflow-item[aria-pressed="true"] {
-  background: #e6f7f2;
-  border-color: color-mix(in srgb, var(--gis-accent) 32%, transparent);
-  color: var(--gis-accent);
+  background: rgba(255, 255, 255, 0.9);
+  border-color: rgba(255, 255, 255, 0.96);
+  color: var(--gis-text);
+  box-shadow: 0 2px 8px -4px rgba(15, 23, 42, 0.16);
 }

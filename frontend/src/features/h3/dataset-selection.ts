@@ -10,7 +10,10 @@ export function resolveH3Dataset(options: H3DatasetOption[], preferred: H3Filter
   const resolution = pickClosestH3Resolution(resolutions, targetResolution);
   const datasets = inPeriod
     .filter((item) => item.resolution === resolution)
-    .sort((a, b) => a.source.localeCompare(b.source, "vi"));
+    .sort((a, b) => {
+      const v2Cmp = Number(b.source === "webgis_h3_v2") - Number(a.source === "webgis_h3_v2");
+      return v2Cmp !== 0 ? v2Cmp : a.source.localeCompare(b.source, "vi");
+    });
   const selected = datasets.find((item) => item.source === preferred.source) ?? datasets[0];
   return { periods, resolutions, sources: datasets.map((item) => item.source), selected };
 }

@@ -17,6 +17,7 @@ export type MapAiAction =
   | { type: "toggleLayer"; slug: string; visible: boolean }
   | {
       type: "setPoiFilter";
+      sector?: string;
       category?: string;
       query?: string;
       scope?: "auto" | "admin" | "viewport";
@@ -172,6 +173,7 @@ export type AiWorkspaceContext = {
   visibleLayers: string[];
   poiFilter: {
     query: string;
+    sector?: string;
     category: string;
     scope: "auto" | "admin" | "viewport";
     displayMode?: "points" | "heatmap";
@@ -365,6 +367,7 @@ export const AI_ASSISTANT_OUTPUT_SCHEMA = {
           "zoom",
           "slug",
           "visible",
+          "sector",
           "category",
           "query",
           "scope",
@@ -405,6 +408,7 @@ export const AI_ASSISTANT_OUTPUT_SCHEMA = {
           zoom: { type: ["number", "null"] },
           slug: { type: ["string", "null"] },
           visible: { type: ["boolean", "null"] },
+          sector: { type: ["string", "null"] },
           category: { type: ["string", "null"] },
           query: { type: ["string", "null"] },
           scope: { type: ["string", "null"], enum: ["auto", "admin", "viewport", null] },
@@ -671,13 +675,14 @@ function parseMapAction(raw: unknown): MapAiAction | null {
       return { type: "toggleLayer", slug, visible: raw.visible };
     }
     case "setPoiFilter": {
+      const sector = typeof raw.sector === "string" ? raw.sector.trim().toLowerCase() : undefined;
       const category = typeof raw.category === "string" ? raw.category.trim() : undefined;
       const query = typeof raw.query === "string" ? raw.query.trim() : undefined;
       const scope =
         raw.scope === "auto" || raw.scope === "admin" || raw.scope === "viewport" ? raw.scope : undefined;
       const displayMode =
         raw.displayMode === "points" || raw.displayMode === "heatmap" ? raw.displayMode : undefined;
-      return { type: "setPoiFilter", category, query, scope, displayMode };
+      return { type: "setPoiFilter", sector, category, query, scope, displayMode };
     }
     case "setH3Filter": {
       const rawRes = asNumber(raw.resolution);

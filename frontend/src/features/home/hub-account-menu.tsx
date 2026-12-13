@@ -1,19 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { ChevronDownIcon, UserIcon } from "@/components/icons";
+import { UserIcon } from "@/components/icons";
 import styles from "./workspace-hub.module.css";
 
 export function displayUserName(email: string | null): string {
   if (!email) return "Tài khoản";
   const local = email.split("@")[0]?.trim() ?? "";
   return local || email;
-}
-
-function userInitial(email: string | null): string | null {
-  if (!email) return null;
-  const ch = email.trim()[0];
-  return ch ? ch.toUpperCase() : null;
 }
 
 export function HubAccountMenu({
@@ -32,7 +26,6 @@ export function HubAccountMenu({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverId = useId();
   const displayName = displayUserName(userEmail);
-  const initial = userInitial(userEmail);
 
   useEffect(() => {
     if (!open) return;
@@ -66,20 +59,18 @@ export function HubAccountMenu({
         className={styles.accountTrigger}
         aria-expanded={open}
         aria-controls={popoverId}
+        aria-label={`Tài khoản ${displayName}`}
+        title={displayName}
         onClick={() => setOpen((prev) => !prev)}
       >
-        <span className={styles.glassAvatar} aria-hidden="true">
-          {initial ?? <UserIcon size={14} />}
-        </span>
-        <span className={styles.accountNameText}>{displayName}</span>
-        <ChevronDownIcon size={13} className={styles.accountChevron} />
+        <UserIcon size={17} stroke={1.8} />
       </button>
 
       {open && (
         <div id={popoverId} className={styles.accountPopover} role="dialog" aria-label="Tài khoản và tùy chọn">
           <div className={styles.accountPopoverHead}>
-            <span className={styles.glassAvatar} aria-hidden="true">
-              {initial ?? <UserIcon size={14} />}
+            <span className={styles.popoverAvatar} aria-hidden="true">
+              <UserIcon size={15} stroke={2} />
             </span>
             <div className={styles.accountMeta}>
               <strong title={displayName}>{displayName}</strong>
@@ -95,8 +86,8 @@ export function HubAccountMenu({
             onClick={onTogglePreferDirectMap}
           >
             <span className={styles.prefText}>
-              <strong>Mở thẳng bản đồ lần sau</strong>
-              <small>Chuyển thẳng tới bản đồ khi mở trang chủ</small>
+              <strong>Mở thẳng Bản đồ</strong>
+              <small>Chuyển thẳng tới bản đồ khi truy cập</small>
             </span>
             <span className={styles.liquidSwitch} data-checked={preferDirectMap} aria-hidden="true">
               <span className={styles.liquidSwitchThumb} />

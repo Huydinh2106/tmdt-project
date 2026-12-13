@@ -239,27 +239,31 @@ server.registerTool(
   },
 );
 
-// 4. POI summary (unbounded count + top categories + sample points)
+// 4. POI summary (unbounded count + top sectors/categories + sample points)
 server.registerTool(
   "summarize_pois",
   {
     description:
-      "Thống kê tổng số điểm quan tâm (POI) và phân bố theo nhóm ngành (không bị cắt bởi giới hạn 250 điểm vẽ trên bản đồ) trong một địa bàn hoặc trong một khung hình chữ nhật (west, south, east, north).",
+      "Thống kê tổng số điểm quan tâm (POI) và phân bố theo ngành/nhóm ngành (không bị cắt bởi giới hạn vẽ trên bản đồ) trong một địa bàn hoặc trong một khung hình chữ nhật (west, south, east, north).",
     inputSchema: {
       adminUnitId: z.string().uuid().optional().describe("UUID địa bàn cần thống kê POI."),
       west: z.number().min(-180).max(180).optional(),
       south: z.number().min(-90).max(90).optional(),
       east: z.number().min(-180).max(180).optional(),
       north: z.number().min(-90).max(90).optional(),
-      category: z.string().optional().describe("Tên nhóm POI cần lọc (VD: 'Siêu thị', 'Nhà thuốc')."),
+      sector: z
+        .enum(["fnb", "retail", "health", "finance", "education", "anchor"])
+        .optional()
+        .describe("Mã ngành kinh doanh cần lọc: fnb, retail, health, finance, education, anchor."),
+      category: z.string().optional().describe("Tên nhóm POI cần lọc (VD: 'Quán cà phê', 'Nhà thuốc', 'Cửa hàng tiện lợi')."),
       query: z.string().optional().describe("Từ khóa tên POI."),
     },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
-  async ({ adminUnitId, west, south, east, north, category, query }) => {
+  async ({ adminUnitId, west, south, east, north, sector, category, query }) => {
     try {
       const supabase = createUserScopedSupabase();
-      const { data, error } = await supabase.rpc("get_poi_summary", {
+      const rpcArgs: Record<string, unknown> = {
         p_admin_unit_id: adminUnitId ?? null,
         p_west: west ?? null,
         p_south: south ?? null,
@@ -267,7 +271,11 @@ server.registerTool(
         p_north: north ?? null,
         p_category: category ?? null,
         p_query: query ?? null,
-      });
+      };
+      if (sector) {
+        rpcArgs.p_sector = sector;
+      }
+      const { data, error } = await supabase.rpc("get_poi_summary", rpcArgs);
       if (error) return failText(errorMessage(error));
       return okJson(data);
     } catch (err) {
@@ -281,16 +289,20 @@ server.registerTool(
   "analyze_buffer",
   {
     description:
-      "Phân tích thị trường trong bán kính hình tròn quanh một tọa độ WGS84 (kinh độ lng, vĩ độ lat): trả diện tích km², ước lượng dân số, số hộ gia đình và thu nhập bình quân tháng theo tỷ lệ diện tích giao cắt với các phường/xã (hoặc tỉnh/thành), danh sách địa bàn giao cắt, tổng POI, mật độ POI/km², mật độ POI/10.000 dân, phân bố nhóm ngành, 12 POI gần nhất kèm khoảng cách (m) và tóm tắt ô H3.",
+      "Phân tích thị trường trong bán kính hình tròn quanh một tọa độ WGS84 (kinh độ lng, vĩ độ lat): trả diện tích km², ước lượng dân số, số hộ gia đình và thu nhập bình quân tháng theo tỷ lệ diện tích giao cắt với các phường/xã (hoặc tỉnh/thành), danh sách địa bàn giao cắt, tổng POI, mật độ POI/km², mật độ POI/10.000 dân, phân bố ngành/nhóm ngành, 12 POI gần nhất kèm khoảng cách (m) và tóm tắt ô H3.",
     inputSchema: {
-      lng: z.number().min(100).max(120).describe("Kinh độ tâm (longitude, VD: 105.8542 cho Hà Nội, 106.7009 cho TP.HCM)."),
-      lat: z.number().min(6).max(25).describe("Vĩ độ tâm (latitude, VD: 21.0285 cho Hà Nội, 10.7769 cho TP.HCM)."),
+      lng: z.number().min(100).max(120).describe("Kinh độ tâm (longitude, VD: 105.8542 cho Hà Nội, 108.2208 cho Đà Nẵng, 106.7009 cho TP.HCM)."),
+      lat: z.number().min(6).max(25).describe("Vĩ độ tâm (latitude, VD: 21.0285 cho Hà Nội, 16.0678 cho Đà Nẵng, 10.7769 cho TP.HCM)."),
       radiusMeters: z
         .number()
         .min(100)
         .max(25000)
         .default(1000)
         .describe("Bán kính tính bằng mét (100 đến 25000; các mức phổ biến: 500, 1000, 3000, 5000)."),
+      sector: z
+        .enum(["fnb", "retail", "health", "finance", "education", "anchor"])
+        .optional()
+        .describe("Lọc theo mã ngành kinh doanh trong bán kính (tùy chọn)."),
       category: z.string().optional().describe("Lọc theo nhóm POI cụ thể trong bán kính (tùy chọn)."),
       asOfDate: z
         .string()
@@ -300,7 +312,7 @@ server.registerTool(
     },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
-  async ({ lng, lat, radiusMeters, category, asOfDate }) => {
+  async ({ lng, lat, radiusMeters, sector, category, asOfDate }) => {
     try {
       const supabase = createUserScopedSupabase();
       const rpcArgs: Record<string, unknown> = {
@@ -311,6 +323,9 @@ server.registerTool(
       };
       if (asOfDate) {
         rpcArgs.p_as_of_date = asOfDate;
+      }
+      if (sector) {
+        rpcArgs.p_sector = sector;
       }
       const { data, error } = await supabase.rpc("analyze_buffer_zone", rpcArgs);
       if (error) return failText(errorMessage(error));
@@ -328,14 +343,18 @@ server.registerTool(
     description:
       "Phân tích và so sánh đa vành đai đồng tâm (ví dụ 500m, 1km, 3km, 5km) quanh một tọa độ WGS84 trong một lượt truy vấn: trả số liệu cả theo tích lũy (0 -> R) lẫn theo từng vành (R_trước -> R) gồm diện tích, dân số ước lượng, số hộ, thu nhập bình quân tháng ước tính, số lượng POI, mật độ POI/km², mật độ POI/10.000 dân, top nhóm POI từng vành và danh sách địa bàn giao cắt.",
     inputSchema: {
-      lng: z.number().min(100).max(120).describe("Kinh độ tâm (longitude, VD: 105.8542)."),
-      lat: z.number().min(6).max(25).describe("Vĩ độ tâm (latitude, VD: 21.0285)."),
+      lng: z.number().min(100).max(120).describe("Kinh độ tâm (longitude, VD: 105.8542, 108.2208, 106.7009)."),
+      lat: z.number().min(6).max(25).describe("Vĩ độ tâm (latitude, VD: 21.0285, 16.0678, 10.7769)."),
       radiiMeters: z
         .array(z.number().min(100).max(25000))
         .min(2)
         .max(6)
         .default([500, 1000, 3000, 5000])
         .describe("Danh sách các bán kính đồng tâm tính bằng mét (mặc định [500, 1000, 3000, 5000])."),
+      sector: z
+        .enum(["fnb", "retail", "health", "finance", "education", "anchor"])
+        .optional()
+        .describe("Lọc theo mã ngành kinh doanh trên các vành (tùy chọn)."),
       category: z.string().optional().describe("Lọc theo nhóm POI cụ thể để đo mật độ đối thủ theo từng vành (tùy chọn)."),
       asOfDate: z
         .string()
@@ -345,20 +364,24 @@ server.registerTool(
     },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
-  async ({ lng, lat, radiiMeters, category, asOfDate }) => {
+  async ({ lng, lat, radiiMeters, sector, category, asOfDate }) => {
     try {
       const supabase = createUserScopedSupabase();
       const sortedRadii = Array.from(
         new Set(radiiMeters.map((r) => Math.min(25000, Math.max(100, Math.round(r))))),
       ).sort((a, b) => a - b);
 
-      const { data, error } = await supabase.rpc("analyze_multi_ring_buffer", {
+      const rpcArgs: Record<string, unknown> = {
         p_lng: lng,
         p_lat: lat,
         p_radii_meters: sortedRadii,
         p_category: category ?? null,
         p_as_of_date: asOfDate ?? new Date().toISOString().slice(0, 10),
-      });
+      };
+      if (sector) {
+        rpcArgs.p_sector = sector;
+      }
+      const { data, error } = await supabase.rpc("analyze_multi_ring_buffer", rpcArgs);
       if (error) return failText(errorMessage(error));
       return okJson(data);
     } catch (err) {
@@ -372,7 +395,7 @@ server.registerTool(
   "rank_market_opportunities",
   {
     description:
-      "Xếp hạng địa bàn (Tỉnh/TP hoặc Phường/Xã trong một Tỉnh) theo dân số, thu nhập bình quân, số lượng POI hoặc chỉ số 'vùng trắng' (underserved_desc = dân đông, thu nhập cao nhưng ít POI thuộc nhóm mục tiêu). Trả về bảng số liệu gọn kèm bounds để bản đồ bay tới.",
+      "Xếp hạng địa bàn (Tỉnh/TP hoặc Phường/Xã trong một Tỉnh) theo dân số, thu nhập bình quân, số lượng POI hoặc chỉ số 'vùng trắng' (underserved_desc = dân đông, thu nhập cao nhưng ít POI thuộc ngành/nhóm mục tiêu). Trả về bảng số liệu gọn kèm bounds để bản đồ bay tới.",
     inputSchema: {
       asOfDate: z
         .string()
@@ -388,7 +411,11 @@ server.registerTool(
         .uuid()
         .optional()
         .describe("UUID tỉnh cha nếu muốn xếp hạng các phường/xã bên trong một tỉnh cụ thể."),
-      poiCategory: z.string().optional().describe("Nhóm POI để đếm độ phủ / đối thủ (VD: 'Siêu thị', 'Nhà thuốc')."),
+      poiSector: z
+        .enum(["fnb", "retail", "health", "finance", "education", "anchor"])
+        .optional()
+        .describe("Mã ngành để đếm độ phủ / đối thủ (VD: 'health', 'retail', 'fnb')."),
+      poiCategory: z.string().optional().describe("Nhóm POI để đếm độ phủ / đối thủ (VD: 'Quán cà phê', 'Nhà thuốc')."),
       minPopulation: z.number().int().min(0).optional().describe("Ngưỡng dân số tối thiểu."),
       minIncomeVnd: z.number().min(0).optional().describe("Ngưỡng thu nhập bình quân tháng tối thiểu (VND/người/tháng)."),
       sortBy: z
@@ -399,10 +426,10 @@ server.registerTool(
     },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
-  async ({ asOfDate, level, parentId, poiCategory, minPopulation, minIncomeVnd, sortBy, limit }) => {
+  async ({ asOfDate, level, parentId, poiSector, poiCategory, minPopulation, minIncomeVnd, sortBy, limit }) => {
     try {
       const supabase = createUserScopedSupabase();
-      const { data, error } = await supabase.rpc("rank_market_units", {
+      const rpcArgs: Record<string, unknown> = {
         p_as_of_date: asOfDate ?? new Date().toISOString().slice(0, 10),
         p_level: level,
         p_parent_id: parentId ?? null,
@@ -411,7 +438,11 @@ server.registerTool(
         p_min_income: minIncomeVnd ?? null,
         p_sort_by: sortBy,
         p_limit: Math.min(limit, 15),
-      });
+      };
+      if (poiSector) {
+        rpcArgs.p_poi_sector = poiSector;
+      }
+      const { data, error } = await supabase.rpc("rank_market_units", rpcArgs);
       if (error) return failText(errorMessage(error));
       return okJson(data);
     } catch (err) {
@@ -420,12 +451,12 @@ server.registerTool(
   },
 );
 
-// 7. List available H3 datasets & POI categories
+// 7. List available H3 datasets & POI sectors/categories
 server.registerTool(
   "list_h3_and_poi_metadata",
   {
     description:
-      "Liệt kê đầy đủ các kỳ dữ liệu, cả 16 cấp độ phân giải, số lượng ô và giá trị tối đa của lưới H3 cùng danh sách tên các nhóm POI kèm số lượng điểm hiện có trong hệ thống (giúp dùng đúng tên nhóm POI và cấp H3 chính xác khi lọc).",
+      "Liệt kê đầy đủ các kỳ dữ liệu, cấp độ phân giải, các chỉ số khả dụng (`availableMetrics`), số lượng ô và số ô 0 điểm của lưới H3 cùng danh sách các ngành (`sector`) và nhóm POI hiện có trong hệ thống.",
     inputSchema: {},
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
@@ -445,6 +476,7 @@ server.registerTool(
           ? (poiStatsRes.data as Record<string, unknown>)
           : {};
       const byCategory = Array.isArray(rawStats.byCategory) ? rawStats.byCategory : [];
+      const bySector = Array.isArray(rawStats.bySector) ? rawStats.bySector : [];
       const poiCategories = byCategory
         .map((entry) =>
           entry && typeof entry === "object" && "category" in entry && typeof entry.category === "string"
@@ -455,6 +487,7 @@ server.registerTool(
 
       return okJson({
         h3Datasets,
+        poiSectors: bySector,
         poiCategories,
         poiCategoryBreakdown: byCategory,
       });

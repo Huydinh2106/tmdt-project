@@ -24,7 +24,6 @@ import {
   FocusIcon,
   HistoryIcon,
   InfoIcon,
-  ListIcon,
   LoginIcon,
   MapViewIcon,
   PanelLeftCloseIcon,
@@ -33,6 +32,7 @@ import {
   PanelRightOpenIcon,
   SearchIcon,
   ShrinkWidthIcon,
+  SwapIcon,
   WebgisAiIcon,
 } from "@/components/icons";
 import { AppLogo } from "@/components/layout/app-logo";
@@ -54,9 +54,7 @@ import { H3Panel } from "@/features/h3/h3-panel";
 import { H3_FOCUS_ZOOM } from "@/features/h3/types";
 import {
   featureBoundsTuple,
-  featureCenter,
   featureName,
-  formatFeatureSubtitle,
   searchText,
 } from "@/features/layers/geojson";
 import { LayerPopover } from "@/features/layers/layer-popover";
@@ -92,8 +90,6 @@ import { GlobalSearch } from "./global-search";
 import { MapCanvas } from "./map-canvas";
 import "./map-workspace.css";
 
-const number = new Intl.NumberFormat("vi-VN");
-const OBJECT_LIST_INITIAL_LIMIT = 60;
 const LEFT_PANEL_MIN_WIDTH = 240;
 const LEFT_PANEL_WIDE_WIDTH = 520;
 const LEFT_PANEL_MAX_WIDTH = 680;
@@ -127,7 +123,7 @@ function WorkspaceBrand({ size, title }: { size: number; title?: string }) {
   );
 }
 
-type RightPanelView = "detail" | "overview" | "objects";
+type RightPanelView = "detail" | "overview";
 
 function isCompactDesktop(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(min-width: 991px) and (max-width: 1279px)").matches;
@@ -212,8 +208,6 @@ export function MapWorkspace({
   const [railOverflowOpen, setRailOverflowOpen] = useState(false);
   const [aiStreaming, setAiStreaming] = useState(false);
   const [requestedRightView, setRequestedRightView] = useState<RightPanelView>("overview");
-  const [objectQuery, setObjectQuery] = useState("");
-  const [expandedObjectGroups, setExpandedObjectGroups] = useState<Record<string, boolean>>({});
   const [expanded, setExpanded] = useState(false);
   const [resizingSide, setResizingSide] = useState<ResizablePanelSide | null>(null);
   const leftDockRef = useRef<HTMLDivElement>(null);
@@ -646,12 +640,6 @@ export function MapWorkspace({
     setting?.opacity,
     setting?.visible,
   ]);
-  const activeOverlays = data.overlays.filter(({ opacity }) => opacity > 0);
-  const totalVisibleObjects = useMemo(
-    () => activeOverlays.reduce((sum, overlay) => sum + overlay.data.features.length, 0),
-    [activeOverlays],
-  );
-
   useEffect(() => {
     if (rawSelection && !selection) setSelection(null);
     else if (rawSelection && selection && selection.feature !== rawSelection.feature) {
@@ -1087,7 +1075,7 @@ export function MapWorkspace({
         }}
       >
         <span className="gis-rail-icon-wrap">
-          <Icon size={20} />
+          {mod.isCopilot ? <WebgisAiIcon size={19} tone="mono" /> : <Icon size={19} />}
           {indicator.badge !== undefined ? (
             <span className="gis-rail-badge" aria-hidden="true">
               {indicator.badge}
@@ -1114,31 +1102,6 @@ export function MapWorkspace({
   const detailAlreadyShowsDemographics = Boolean(
     selection && selectedLayer?.kind === "demographics" && selectionShowsSameAdmin,
   );
-
-  const normalizedObjectQuery = searchText(objectQuery.trim());
-  const filteredObjectGroups = useMemo(() => {
-    return [...activeOverlays].reverse().map((overlay) => {
-      const layerName = data.layers.find(({ slug }) => slug === overlay.id)?.name ?? overlay.id;
-      const items = overlay.data.features
-        .map((feature, index) => {
-          const at = featureCenter(feature);
-          if (!at) return null;
-          const name = featureName(feature);
-          const subtitle = formatFeatureSubtitle(overlay.kind, feature, { includeAdminLevel: true });
-          if (
-            normalizedObjectQuery &&
-            !searchText(name).includes(normalizedObjectQuery) &&
-            !searchText(subtitle).includes(normalizedObjectQuery)
-          ) {
-            return null;
-          }
-          return { key: String(feature.id ?? index), feature, at, name, subtitle };
-        })
-        .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-
-      return { overlay, layerName, items };
-    });
-  }, [activeOverlays, data.layers, normalizedObjectQuery]);
 
   const workspaceStyle = useMemo<CSSProperties | undefined>(() => {
     if (leftPanelWidth === null && rightPanelWidth === null) return undefined;
@@ -1308,7 +1271,7 @@ export function MapWorkspace({
                           onClick={handleToggleActiveLinkedLayer}
                         >
                           <span className="gis-header-layer-label" aria-hidden="true">
-                            {activeLinkedVisible ? "Hiện lớp" : "Ẩn lớp"}
+                            Lớp bản đồ
                           </span>
                           <button
                             type="button"
@@ -1334,7 +1297,7 @@ export function MapWorkspace({
                         aria-label={isLeftWide ? "Thu hẹp bảng điều khiển" : "Mở rộng bảng điều khiển theo chiều ngang"}
                         onClick={handleToggleAiWide}
                       >
-                        {isLeftWide ? <ShrinkWidthIcon size={15} /> : <ExpandWidthIcon size={15} />}
+                        {isLeftWide ? <ShrinkWidthIcon size={15} /> : <SwapIcon size={15} />}
                       </button>
 
                       <button
@@ -1558,7 +1521,7 @@ export function MapWorkspace({
                 aria-label={isRightWide ? "Thu hẹp bảng phân tích" : "Mở rộng bảng phân tích theo chiều ngang"}
                 onClick={handleToggleRightWide}
               >
-                {isRightWide ? <ExpandWidthIcon size={16} /> : <ShrinkWidthIcon size={16} />}
+                {isRightWide ? <ExpandWidthIcon size={15} /> : <SwapIcon size={15} />}
               </button>
               <button
                 type="button"
@@ -1581,29 +1544,18 @@ export function MapWorkspace({
             </div>
           </div>
 
-          {/* Sticky View Switcher Row for Right Dock (Fixed tab positions to prevent layout shift) */}
-          <div className="gis-right-bar">
-            <div className="gis-right-tabs" role="tablist" aria-label="Chế độ xem phân tích">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveRightView === "overview"}
-                onClick={() => setRequestedRightView("overview")}
-              >
-                Tổng quan
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={effectiveRightView === "objects"}
-                onClick={() => setRequestedRightView("objects")}
-              >
-                Trong khung
-                {data.authenticated && totalVisibleObjects > 0 && (
-                  <span className="gis-tab-count">{number.format(totalVisibleObjects)}</span>
-                )}
-              </button>
-              {hasContextDetail && (
+          {/* Sticky View Switcher Row for Right Dock */}
+          {hasContextDetail && (
+            <div className="gis-right-bar">
+              <div className="gis-right-tabs" role="tablist" aria-label="Chế độ xem phân tích">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveRightView === "overview"}
+                  onClick={() => setRequestedRightView("overview")}
+                >
+                  Tổng quan
+                </button>
                 <button
                   type="button"
                   role="tab"
@@ -1612,9 +1564,9 @@ export function MapWorkspace({
                 >
                   Chi tiết
                 </button>
-              )}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="gis-right-scroll">
             <div className="gis-right-stack">
@@ -1777,97 +1729,6 @@ export function MapWorkspace({
                     </section>
                   )}
                 </>
-              )}
-
-              {/* Mode 3: Objects in Current Viewport */}
-              {effectiveRightView === "objects" && (
-                <section className="gis-right-section" aria-labelledby="objects-heading">
-                  <h2 id="objects-heading" className="sr-only" tabIndex={-1} ref={overviewHeading}>
-                    Đối tượng trong khung nhìn
-                  </h2>
-
-                  <div className="gis-feature-list">
-                    {activeOverlays.length > 0 && totalVisibleObjects > 0 ? (
-                      <>
-                        <label className="gis-object-filter">
-                          <span className="sr-only">Lọc đối tượng trong khung nhìn</span>
-                          <span className="gis-field">
-                            <SearchIcon size={14} />
-                            <input
-                              type="search"
-                              name="viewport-object-filter"
-                              autoComplete="off"
-                              placeholder="Lọc theo tên, mã, nhóm…"
-                              value={objectQuery}
-                              onChange={(event) => setObjectQuery(event.target.value)}
-                            />
-                          </span>
-                        </label>
-
-                        {filteredObjectGroups.every(({ items }) => items.length === 0) ? (
-                          <div className="gis-empty">
-                            <SearchIcon size={20} />
-                            <p>Không tìm thấy đối tượng phù hợp với &ldquo;{objectQuery.trim()}&rdquo;.</p>
-                          </div>
-                        ) : (
-                          filteredObjectGroups.map(({ overlay, layerName, items }) => {
-                            if (normalizedObjectQuery && items.length === 0) return null;
-                            const isExpanded = Boolean(expandedObjectGroups[overlay.id]);
-                            const visibleItems = isExpanded ? items : items.slice(0, OBJECT_LIST_INITIAL_LIMIT);
-                            const remaining = items.length - visibleItems.length;
-                            return (
-                              <details key={overlay.id} open={overlay.kind === "admin" || overlay.kind === "poi" || Boolean(normalizedObjectQuery)}>
-                                <summary>
-                                  <span>{layerName}</span>
-                                  <b>{number.format(items.length)}</b>
-                                </summary>
-                                <ul>
-                                  {visibleItems.map((item) => (
-                                    <li key={item.key}>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          handleSelectFeature({
-                                            layerId: overlay.id,
-                                            feature: item.feature,
-                                            at: item.at,
-                                          })
-                                        }
-                                      >
-                                        <strong>{item.name}</strong>
-                                        {item.subtitle && <small>{item.subtitle}</small>}
-                                      </button>
-                                    </li>
-                                  ))}
-                                </ul>
-                                {remaining > 0 && (
-                                  <button
-                                    type="button"
-                                    className="gis-load-more-btn"
-                                    onClick={() =>
-                                      setExpandedObjectGroups((prev) => ({ ...prev, [overlay.id]: true }))
-                                    }
-                                  >
-                                    Xem thêm {number.format(remaining)} đối tượng
-                                  </button>
-                                )}
-                              </details>
-                            );
-                          })
-                        )}
-                      </>
-                    ) : (
-                      <div className="gis-empty">
-                        <ListIcon size={20} />
-                        <p>
-                          {data.authenticated
-                            ? "Chưa có đối tượng hiển thị trong khung nhìn hiện tại. Hãy bật lớp dữ liệu hoặc phóng to bản đồ."
-                            : "Đăng nhập để xem danh sách địa bàn, điểm quan tâm và ô H3 trong khung nhìn."}
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </section>
               )}
             </div>
           </div>

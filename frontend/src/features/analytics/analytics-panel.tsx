@@ -2,7 +2,6 @@
 
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { useState } from "react";
 import {
   AdminBoundaryIcon,
   ArrowRightIcon,
@@ -51,32 +50,25 @@ export function AnalyticsPanel({
 }) {
   const authenticated = Boolean(userId && configured);
   const setAiPendingPrompt = useMapStore((state) => state.setAiPendingPrompt);
-  const [scopeOverride, setScopeOverride] = useState<{ forUnitId: string; mode: "unit" | "system" } | null>(null);
-
-  const effectiveScope: "unit" | "system" = !selectedAdminUnit
-    ? "system"
-    : scopeOverride && scopeOverride.forUnitId === selectedAdminUnit.id
-      ? scopeOverride.mode
-      : "unit";
+  const unitId = selectedAdminUnit?.id ?? null;
 
   const summaryQuery = useQuery({
     queryKey: ["workspace-summary", userId],
     queryFn: ({ signal }) => getWorkspaceSummary(signal),
-    enabled: authenticated && effectiveScope === "system",
+    enabled: authenticated && !unitId,
   });
 
-  const unitId = selectedAdminUnit?.id ?? null;
   const unitPoiQuery = useQuery({
     queryKey: adminPoiStatsQueryKey(userId, unitId),
     queryFn: ({ signal }) => getPoiStats({ query: "", category: "", adminUnitId: unitId, bounds: null }, signal),
-    enabled: Boolean(authenticated && unitId && effectiveScope === "unit"),
+    enabled: Boolean(authenticated && unitId),
     staleTime: 5 * 60 * 1000,
   });
 
   const unitDemoQuery = useQuery({
     queryKey: demographicsBundleQueryKey(userId, unitId),
     queryFn: ({ signal }) => getUnitDemographicsBundle(unitId!, signal),
-    enabled: Boolean(authenticated && unitId && effectiveScope === "unit"),
+    enabled: Boolean(authenticated && unitId),
   });
 
   const summary = summaryQuery.data;
@@ -187,29 +179,10 @@ export function AnalyticsPanel({
         <>
           <div className="gis-scope-row">
             {selectedAdminUnit ? (
-              <div
-                className="gis-period-switch gis-analytics-scope-switch"
-                role="group"
-                aria-label="Phạm vi thống kê tổng quan"
-              >
-                <button
-                  type="button"
-                  aria-pressed={effectiveScope === "unit"}
-                  title={`Thống kê theo phạm vi ${selectedAdminUnit.name}`}
-                  onClick={() => setScopeOverride({ forUnitId: selectedAdminUnit.id, mode: "unit" })}
-                >
-                  <AdminBoundaryIcon size={13} />
-                  <span className="gis-scope-unit-label">{selectedAdminUnit.name}</span>
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={effectiveScope === "system"}
-                  onClick={() => setScopeOverride({ forUnitId: selectedAdminUnit.id, mode: "system" })}
-                >
-                  <GlobeIcon size={13} />
-                  <span>Toàn hệ thống</span>
-                </button>
-              </div>
+              <span className="gis-scope-pill" title={`Phạm vi: ${selectedAdminUnit.name}`}>
+                <AdminBoundaryIcon size={14} />
+                <span className="gis-scope-unit-label">Phạm vi: {selectedAdminUnit.name}</span>
+              </span>
             ) : (
               <span className="gis-scope-pill">
                 <GlobeIcon size={14} /> Phạm vi: Toàn hệ thống
@@ -217,7 +190,7 @@ export function AnalyticsPanel({
             )}
           </div>
 
-          {effectiveScope === "unit" && selectedAdminUnit ? (
+          {selectedAdminUnit ? (
             unitPoiQuery.isPending ? (
               <div
                 role="status"

@@ -341,7 +341,7 @@ export function ContextualAiCta({
         onNavigateTab("ai");
       }}
     >
-      <WebgisAiIcon size={15} />
+      <WebgisAiIcon size={14} tone="mono" />
       <span>{label}</span>
     </button>
   );

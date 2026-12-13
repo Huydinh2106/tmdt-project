@@ -8,7 +8,7 @@ export type IconComponentProps = Omit<SVGProps<SVGSVGElement>, "stroke" | "strok
 const DEFAULT_STROKE = 1.6;
 
 /**
- * Administrative boundary parcel polygon with internal subdivision seam and survey node.
+ * Administrative boundary map icon with regional division folds.
  */
 export function AdminBoundaryIcon({ size = 16, stroke = DEFAULT_STROKE, ...props }: IconComponentProps) {
   return (
@@ -25,10 +25,9 @@ export function AdminBoundaryIcon({ size = 16, stroke = DEFAULT_STROKE, ...props
       aria-hidden="true"
       {...props}
     >
-      <path d="M4.5 6.5L13.5 4L19.5 8L18 17.5L10.5 20L4 15.5Z" />
-      <path d="M13.5 4L11.5 12.2L18 17.5" />
-      <path d="M11.5 12.2L4 15.5" />
-      <circle cx="11.5" cy="12.2" r="1.25" fill="currentColor" stroke="none" />
+      <path d="M3 6.5L9 4L15 6.5L21 4V17.5L15 20L9 17.5L3 20V6.5Z" />
+      <path d="M9 4V17.5" />
+      <path d="M15 6.5V20" />
     </svg>
   );
 }

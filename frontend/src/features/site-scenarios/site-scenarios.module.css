@@ -6,9 +6,9 @@
   gap: 0.42rem;
   padding: 0.56rem 0.62rem;
   border-radius: var(--gis-radius-sm);
-  border: 1px solid var(--gis-border-strong);
-  background: #ffffff;
-  box-shadow: var(--gis-specular-soft);
+  border: 1px solid rgba(255, 255, 255, 0.88);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: var(--gis-specular-soft), 0 0 0 0.5px rgba(15, 23, 42, 0.06);
 }
 
 .field {
@@ -35,7 +35,7 @@
 
 .field input:focus-visible,
 .field textarea:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--gis-accent) 40%, transparent);
+  outline: 2px solid rgba(29, 29, 31, 0.24);
   outline-offset: 0;
 }
 
@@ -101,9 +101,9 @@
   gap: 0.46rem;
   padding: 0.6rem 0.66rem;
   border-radius: var(--gis-radius-card);
-  border: 1px solid var(--gis-border-strong);
+  border: 1px solid rgba(255, 255, 255, 0.86);
   background: var(--gis-surface-card);
-  box-shadow: var(--gis-specular-soft);
+  box-shadow: var(--gis-specular-soft), 0 0 0 0.5px rgba(15, 23, 42, 0.05);
   min-width: 0;
 }
 
@@ -240,13 +240,13 @@
   gap: 0.24rem;
   padding: 0.38rem 0.42rem;
   border-radius: var(--gis-radius-sm);
-  border: 1px solid var(--gis-border-subtle);
-  background: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  background: rgba(255, 255, 255, 0.62);
 }
 
 .row[data-selected="true"] {
-  border-color: color-mix(in srgb, var(--gis-accent) 46%, var(--gis-border-subtle));
-  background: color-mix(in srgb, var(--gis-accent) 5%, #ffffff);
+  border-color: rgba(29, 29, 31, 0.26);
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .rowMain {
@@ -261,7 +261,7 @@
   width: 0.9rem;
   height: 0.9rem;
   margin-top: 0.12rem;
-  accent-color: var(--gis-accent);
+  accent-color: var(--gis-text);
 }
 
 .rowOpen {
@@ -458,9 +458,9 @@
   display: grid;
   place-items: center;
   border-radius: 0.72rem;
-  background: var(--gis-accent-gradient);
-  color: var(--gis-on-accent);
-  box-shadow: var(--gis-accent-glow);
+  background: var(--gis-text);
+  color: #ffffff;
+  box-shadow: 0 6px 14px -8px rgba(15, 23, 42, 0.36);
 }
 
 .headText {
@@ -519,8 +519,9 @@
   gap: 0.4rem;
   padding: 0.42rem 0.5rem;
   border-radius: var(--gis-radius-sm);
-  border: 1px solid color-mix(in srgb, var(--gis-accent) 35%, transparent);
-  background: color-mix(in srgb, var(--gis-accent) 9%, transparent);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 0 0 0.5px rgba(15, 23, 42, 0.08);
   font-size: 0.66rem;
   color: var(--gis-text);
 }
@@ -585,9 +586,9 @@
 }
 
 .ringPill[aria-pressed="true"] {
-  border-color: color-mix(in srgb, var(--gis-accent) 42%, var(--gis-border-strong));
-  background: #e9f7f2;
-  color: var(--gis-text);
+  border-color: var(--gis-text);
+  background: var(--gis-text);
+  color: #ffffff;
 }
 
 .ringPill:disabled {
@@ -606,7 +607,6 @@
   padding: 0.14rem;
   border-radius: var(--gis-radius-pill);
   background: var(--gis-surface-well);
-  border: 1px solid var(--gis-border-subtle);
   box-shadow: var(--gis-well-inset);
 }
 
@@ -616,15 +616,16 @@
   border-radius: var(--gis-radius-pill);
   background: transparent;
   font-size: 0.68rem;
-  font-weight: 640;
+  font-weight: 590;
   color: var(--gis-muted);
   transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .segmented button[aria-pressed="true"] {
-  background: #ffffff;
-  color: var(--gis-accent);
-  box-shadow: 0 1px 3px rgba(15, 42, 66, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--gis-text);
+  font-weight: 640;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.12);
 }
 
 .selectPill {
@@ -657,8 +658,8 @@
 }
 
 .selectPill:focus-within {
-  border-color: color-mix(in srgb, var(--gis-accent) 50%, var(--gis-border-strong));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gis-accent) 14%, transparent);
+  border-color: rgba(29, 29, 31, 0.28);
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, 0.08);
 }
 
 .togglePill {
@@ -699,7 +700,7 @@
 
 .togglePill[aria-pressed="true"] {
   color: var(--gis-text);
-  border-color: color-mix(in srgb, var(--gis-accent) 42%, var(--gis-border-strong));
+  border-color: rgba(29, 29, 31, 0.22);
 }
 
 .togglePill[aria-pressed="true"] .toggleTrack {
@@ -788,10 +789,10 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--gis-accent-gradient);
-  color: var(--gis-on-accent);
+  background: var(--gis-text);
+  color: #ffffff;
   font-size: 0.66rem;
-  font-weight: 750;
+  font-weight: 700;
 }
 
 .sitePlace {
@@ -811,11 +812,11 @@
 .modeBadge {
   padding: 0.06rem 0.42rem;
   border-radius: var(--gis-radius-pill);
-  border: 1px solid color-mix(in srgb, var(--gis-accent) 28%, var(--gis-border-subtle));
-  background: #effaf6;
-  color: var(--gis-accent);
+  border: 0;
+  background: rgba(118, 118, 128, 0.11);
+  color: var(--gis-text);
   font-size: 0.6rem;
-  font-weight: 700;
+  font-weight: 640;
 }
 
 .mapButton {
@@ -830,14 +831,14 @@
   background: var(--gis-surface-well);
   color: var(--gis-muted);
   font-size: 0.64rem;
-  font-weight: 640;
+  font-weight: 600;
   transition: background 130ms ease, color 130ms ease, border-color 130ms ease;
 }
 
 .mapButton:hover {
-  background: #e6f7f2;
-  color: var(--gis-accent);
-  border-color: color-mix(in srgb, var(--gis-accent) 30%, var(--gis-border-subtle));
+  background: rgba(118, 118, 128, 0.18);
+  color: var(--gis-text);
+  border-color: transparent;
 }
 
 .siteError {
@@ -959,7 +960,7 @@
 }
 
 .gridRow[data-active="true"] .ringRowLabel {
-  background: #f2fbf8;
+  background: rgba(255, 255, 255, 0.94);
 }
 
 .overviewCell {
@@ -970,13 +971,13 @@
   padding: 0.42rem 0.6rem;
   border-radius: var(--gis-radius-sm);
   border: 1px solid var(--gis-border-subtle);
-  background: #f8fbfd;
+  background: rgba(15, 23, 42, 0.03);
   min-width: 0;
 }
 
 .gridRow[data-active="true"] .overviewCell {
-  border-color: color-mix(in srgb, var(--gis-accent) 26%, var(--gis-border-subtle));
-  background: #f6fcfa;
+  border-color: rgba(29, 29, 31, 0.2);
+  background: rgba(255, 255, 255, 0.88);
 }
 
 .overviewCell strong {

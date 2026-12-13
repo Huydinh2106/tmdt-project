@@ -366,7 +366,7 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
         >
           <div className="gis-filter-form">
             <label
-              className="focus-within:ring-2 focus-within:ring-[var(--gis-accent)]"
+              className="focus-within:ring-2 focus-within:ring-[rgba(29,29,31,0.22)]"
               onDragOver={(event) => {
                 event.preventDefault();
                 setDragOver(true);
@@ -384,13 +384,13 @@ export function CustomLayersPanel({ userId, configured, onNavigateTab }: Feature
                 gap: "0.28rem",
                 padding: "0.85rem 0.6rem",
                 borderRadius: "0.75rem",
-                border: `1.5px dashed ${dragOver || stagedCollection ? "var(--gis-accent)" : "var(--gis-border, rgb(0 0 0 / 0.18))"}`,
-                background: dragOver ? "color-mix(in srgb, var(--gis-accent) 8%, transparent)" : "transparent",
+                border: `1.5px dashed ${dragOver || stagedCollection ? "rgba(29, 29, 31, 0.36)" : "var(--gis-border-strong, rgb(0 0 0 / 0.14))"}`,
+                background: dragOver ? "rgba(15, 23, 42, 0.045)" : "rgba(255, 255, 255, 0.42)",
                 textAlign: "center",
                 cursor: "pointer",
               }}
             >
-              <UploadIcon size={20} style={{ color: "var(--gis-accent)" }} />
+              <UploadIcon size={20} style={{ color: "var(--gis-text)" }} />
               <span style={{ fontSize: "0.78rem", fontWeight: 650, color: "var(--gis-text)" }}>
                 {stagedCollection ? stagedCollection.fileName : "Bấm để chọn tệp hoặc kéo thả vào đây"}
               </span>

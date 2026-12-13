@@ -28,6 +28,14 @@ import {
 } from "./types";
 
 const number = new Intl.NumberFormat("vi-VN");
+const compactDec = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+
+function formatH3StopValue(value: number, isLast: boolean): string {
+  const suffix = isLast ? "+" : "";
+  if (value >= 1_000_000) return `${compactDec.format(value / 1_000_000)} tr${suffix}`;
+  if (value >= 10_000) return `${compactDec.format(value / 1_000)} N${suffix}`;
+  return `${number.format(value)}${suffix}`;
+}
 
 export function H3Panel({
   userId,
@@ -54,9 +62,14 @@ export function H3Panel({
     staleTime: 5 * 60 * 1000,
   });
 
-  const activeMetric = defaultH3Metrics.find(({ key }) => key === h3Filter.metric) ?? defaultH3Metrics[0];
   const options = canQuery && optionsQuery.isSuccess ? optionsQuery.data : [];
   const { periods, resolutions, sources, selected } = resolveH3Dataset(options, h3Filter);
+
+  const availableMetrics = selected?.availableMetrics?.length
+    ? defaultH3Metrics.filter((m) => selected.availableMetrics!.includes(m.key))
+    : [defaultH3Metrics[0]];
+  const metricOptions = availableMetrics.length > 0 ? availableMetrics : [defaultH3Metrics[0]];
+  const activeMetric = metricOptions.find(({ key }) => key === h3Filter.metric) ?? metricOptions[0];
 
   const zoomRecommended = viewport ? autoH3Resolution : recommendedH3ResolutionForZoom(undefined);
   const closestZoomResolution = pickClosestH3Resolution(resolutions, zoomRecommended) ?? zoomRecommended;
@@ -160,7 +173,7 @@ export function H3Panel({
                   value={activeMetric.key}
                   onChange={(event) => changeFilter({ metric: event.target.value })}
                 >
-                  {defaultH3Metrics.map((metric) => (
+                  {metricOptions.map((metric) => (
                     <option key={metric.key} value={metric.key}>
                       {metric.label} ({metric.unit})
                     </option>
@@ -285,7 +298,12 @@ export function H3Panel({
             <div className="gis-chart-header">
               <h3>Thang màu Cấp {selected.resolution}</h3>
               {typeof selected.cellCount === "number" && (
-                <span className="gis-chart-meta">{number.format(selected.cellCount)} ô có dữ liệu</span>
+                <span className="gis-chart-meta">
+                  {number.format(selected.cellCount)} ô
+                  {typeof selected.zeroCellCount === "number" && selected.zeroCellCount > 0
+                    ? ` (gồm ${number.format(selected.zeroCellCount)} ô 0 điểm)`
+                    : " có dữ liệu"}
+                </span>
               )}
             </div>
             <div
@@ -308,13 +326,16 @@ export function H3Panel({
             >
               {activeScale.stops.map(([val], index) => (
                 <span key={val}>
-                  {index === activeScale.stops.length - 1 ? `${number.format(val)}+` : number.format(val)}
+                  {formatH3StopValue(val, index === activeScale.stops.length - 1)}
                 </span>
               ))}
             </div>
             <div className="gis-legend-zero-key">
               <span>
-                <i style={{ backgroundColor: activeScale.stops[0]?.[1] }} aria-hidden="true" />0 {activeMetric.unit}
+                <i style={{ backgroundColor: activeScale.stops[0]?.[1] }} aria-hidden="true" />
+                {activeMetric.key === "incomeEst"
+                  ? formatH3StopValue(activeScale.stops[0]?.[0] ?? 0, false)
+                  : `0 ${activeMetric.unit}`}
               </span>
               <span>
                 <i style={{ backgroundColor: H3_NO_DATA_COLOR }} aria-hidden="true" />

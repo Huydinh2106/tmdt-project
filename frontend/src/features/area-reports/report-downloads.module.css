@@ -1,0 +1,91 @@
+.menuWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.menuTrigger {
+  height: 1.54rem;
+  padding: 0 0.48rem;
+  border-radius: var(--gis-radius-pill);
+  background: rgba(118, 118, 128, 0.11);
+  color: var(--gis-text);
+  font-size: 0.675rem;
+  font-weight: 590;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.22rem;
+  white-space: nowrap;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.menuTrigger:hover:not(:disabled),
+.menuTrigger[aria-expanded="true"] {
+  background: rgba(118, 118, 128, 0.19);
+}
+
+.menuTrigger svg {
+  flex: none;
+}
+
+.spin {
+  animation: gis-spin 800ms linear infinite;
+}
+
+.menuPopover {
+  position: absolute;
+  top: calc(100% + 0.36rem);
+  right: 0;
+  z-index: 50;
+  min-width: 10.6rem;
+  padding: 0.3rem;
+  border-radius: 0.88rem;
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: var(--gis-blur);
+  -webkit-backdrop-filter: var(--gis-blur);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 16px 32px -10px rgba(15, 23, 42, 0.22),
+    0 0 0 0.5px rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  transform-origin: top right;
+  animation: gis-popover-in 140ms var(--gis-ease-liquid);
+}
+
+.menuItem {
+  width: 100%;
+  padding: 0.42rem 0.58rem;
+  border-radius: 0.58rem;
+  display: flex;
+  align-items: center;
+  gap: 0.44rem;
+  font-size: 0.72rem;
+  font-weight: 560;
+  color: var(--gis-text);
+  text-align: left;
+  white-space: nowrap;
+  transition: background 120ms ease;
+}
+
+.menuItem:hover:not(:disabled) {
+  background: rgba(118, 118, 128, 0.11);
+}
+
+.menuItem svg {
+  flex: none;
+  color: var(--gis-muted);
+}
+
+.menuError {
+  margin: 0.22rem 0 0;
+  padding: 0.3rem 0.48rem;
+  border-radius: 0.5rem;
+  background: color-mix(in srgb, var(--gis-danger) 8%, #ffffff);
+  color: var(--gis-danger);
+  font-size: 0.66rem;
+  line-height: 1.35;
+}

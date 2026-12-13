@@ -26,8 +26,8 @@ import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts
 import { useFilterStore } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import styles from "./poi.module.css";
-import { getPoiStats, listPoiCategories, POI_PAGE_SIZE, searchPois } from "./repository";
-import { POI_MAP_LIMIT, poiCategoryColor, type PoiItem, type PoiScopeArgs, type PoiStats } from "./types";
+import { getPoiStats, listPoiCatalog, POI_PAGE_SIZE, searchPois } from "./repository";
+import { POI_MAP_LIMIT, poiCategoryColor, poiSectorLabel, type PoiItem, type PoiScopeArgs, type PoiStats } from "./types";
 
 type PoiView = "list" | "stats";
 type Bounds = NonNullable<PoiScopeArgs["bounds"]>;
@@ -116,7 +116,7 @@ export function PoiPanel({
 
   const currentBounds = useMemo(() => (viewport ? roundBounds(viewport) : null), [viewport]);
   const [searchBounds, setSearchBounds] = useState<Bounds | null>(null);
-  const filterKey = `${poiFilter.query}|${poiFilter.category}|${adminUnitId ?? ""}`;
+  const filterKey = `${poiFilter.query}|${poiFilter.sector}|${poiFilter.category}|${adminUnitId ?? ""}`;
   const [boundsFilterKey, setBoundsFilterKey] = useState(filterKey);
   if (boundsFilterKey !== filterKey || (searchBounds === null && currentBounds !== null)) {
     setBoundsFilterKey(filterKey);
@@ -127,26 +127,28 @@ export function PoiPanel({
   const scope = useMemo<PoiScopeArgs>(
     () => ({
       query: poiFilter.query,
+      sector: poiFilter.sector,
       category: poiFilter.category,
       adminUnitId,
       bounds: adminUnitId ? null : searchBounds,
     }),
-    [adminUnitId, poiFilter.category, poiFilter.query, searchBounds],
+    [adminUnitId, poiFilter.category, poiFilter.query, poiFilter.sector, searchBounds],
   );
 
   const statsScope = useMemo<PoiScopeArgs>(
     () => ({
       query: poiFilter.query,
+      sector: poiFilter.sector,
       category: poiFilter.category,
       adminUnitId,
       bounds: adminUnitId ? null : currentBounds,
     }),
-    [adminUnitId, currentBounds, poiFilter.category, poiFilter.query],
+    [adminUnitId, currentBounds, poiFilter.category, poiFilter.query, poiFilter.sector],
   );
 
-  const categoriesQuery = useQuery({
-    queryKey: ["poi-categories", userId],
-    queryFn: ({ signal }) => listPoiCategories(signal),
+  const catalogQuery = useQuery({
+    queryKey: ["poi-catalog", userId, poiFilter.sector],
+    queryFn: ({ signal }) => listPoiCatalog(signal, poiFilter.sector || undefined),
     enabled: canQuery,
     staleTime: 10 * 60 * 1000,
   });
@@ -172,7 +174,8 @@ export function PoiPanel({
     staleTime: 60 * 1000,
   });
 
-  const allCategories = categoriesQuery.data ?? [];
+  const allCategories = catalogQuery.data?.byCategory ?? [];
+  const allSectors = catalogQuery.data?.bySector ?? [];
   const quickChipCategories = allCategories.slice(0, TOP_CHIP_CATEGORIES);
   const overflowCategories = allCategories.slice(TOP_CHIP_CATEGORIES);
   const activeOverflowCategory = Boolean(
@@ -186,7 +189,7 @@ export function PoiPanel({
         ? "khung nhìn đã tìm"
         : "khung nhìn bản đồ";
   const isScopedToCommune = Boolean(usingAdminScope && selectedAdminUnit?.level === "commune");
-  const hasFilters = Boolean(queryValue.trim() || poiFilter.category || poiFilter.scope !== "auto");
+  const hasFilters = Boolean(queryValue.trim() || poiFilter.sector || poiFilter.category || poiFilter.scope !== "auto");
   const items = listQuery.data?.pages.flatMap((page) => page.items) ?? [];
   const total = listQuery.data?.pages[0]?.total ?? 0;
   const scopeTotal = view === "list" ? listQuery.data?.pages[0]?.total : statsQuery.data?.total;
@@ -212,10 +215,11 @@ export function PoiPanel({
   const aiAnalysisPrompt = useMemo(() => {
     const targetArea =
       usingAdminScope && selectedAdminUnit ? `tại ${selectedAdminUnit.name}` : "trong vùng bản đồ đang mở";
+    const secPart = poiFilter.sector ? ` ngành "${poiSectorLabel(poiFilter.sector)}"` : "";
     const catPart = poiFilter.category ? ` thuộc nhóm "${poiFilter.category}"` : "";
     const queryPart = poiFilter.query.trim() ? ` khớp từ khóa "${poiFilter.query.trim()}"` : "";
-    return `Phân tích cơ cấu ngành hàng, mật độ tập trung điểm quan tâm${catPart}${queryPart} ${targetArea} và đánh giá mức độ cạnh tranh thị trường`;
-  }, [poiFilter.category, poiFilter.query, selectedAdminUnit, usingAdminScope]);
+    return `Phân tích cơ cấu ngành hàng, mật độ tập trung điểm quan tâm${secPart}${catPart}${queryPart} ${targetArea} và đánh giá mức độ cạnh tranh thị trường`;
+  }, [poiFilter.category, poiFilter.query, poiFilter.sector, selectedAdminUnit, usingAdminScope]);
 
   function clearQuery() {
     setQueryDraft(null);
@@ -227,6 +231,11 @@ export function PoiPanel({
     : selectedAdminUnit
       ? { label: `Tìm trong ${selectedAdminUnit.name}`, run: () => setPoiFilter({ scope: "admin" }) }
       : null;
+
+  function pickSector(sector: string) {
+    setPoiFilter({ sector, category: "" });
+    if (sector) setLayerSetting("poi", { visible: true });
+  }
 
   function pickCategory(category: string) {
     setPoiFilter({ category });
@@ -296,6 +305,28 @@ export function PoiPanel({
               }}
             />
           </form>
+
+          {allSectors.length > 1 && (
+            <div className="gis-filter-form" style={{ marginBottom: 0 }}>
+              <label>
+                <span className="sr-only">Lọc theo ngành kinh doanh</span>
+                <span className="gis-field">
+                  <select
+                    aria-label="Ngành kinh doanh"
+                    value={poiFilter.sector}
+                    onChange={(event) => pickSector(event.target.value)}
+                  >
+                    <option value="">Tất cả ngành ({allSectors.length})</option>
+                    {allSectors.map(({ sector, count }) => (
+                      <option key={sector} value={sector}>
+                        {poiSectorLabel(sector)} ({number.format(count)})
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              </label>
+            </div>
+          )}
 
           {allCategories.length > 0 && (
             <div className="gis-chip-strip" role="group" aria-label="Lọc nhanh nhóm địa điểm">

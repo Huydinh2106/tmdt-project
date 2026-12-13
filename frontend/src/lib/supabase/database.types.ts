@@ -1,10 +1,4 @@
-export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[];
+﻿export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   // Allows to automatically instantiate createClient with right options
@@ -602,6 +596,7 @@ export type Database = {
           p_lat: number;
           p_lng: number;
           p_radius_meters?: number;
+          p_sector?: string;
         };
         Returns: Json;
       };
@@ -612,10 +607,15 @@ export type Database = {
           p_lat: number;
           p_lng: number;
           p_radii_meters?: number[];
+          p_sector?: string;
         };
         Returns: Json;
       };
       export_custom_layer: { Args: { target_layer_id: string }; Returns: Json };
+      extract_h3_metric_value: {
+        Args: { p_metric_key: string; p_metrics: Json };
+        Returns: number;
+      };
       get_admin_unit_detail: { Args: { unit_id: string }; Returns: Json };
       get_area_report_poi: {
         Args: {
@@ -670,6 +670,7 @@ export type Database = {
           p_east?: number;
           p_north?: number;
           p_query?: string;
+          p_sector?: string;
           p_south?: number;
           p_west?: number;
         };
@@ -679,10 +680,7 @@ export type Database = {
         Args: { p_include_lineage?: boolean; p_unit_id: string };
         Returns: Json;
       };
-      get_workspace_summary: {
-        Args: Record<PropertyKey, never>;
-        Returns: Json;
-      };
+      get_workspace_summary: { Args: Record<PropertyKey, never>; Returns: Json };
       import_custom_layer: {
         Args: { collection: Json; layer_name: string };
         Returns: Json;
@@ -711,6 +709,7 @@ export type Database = {
           p_min_population?: number;
           p_parent_id?: string;
           p_poi_category?: string;
+          p_poi_sector?: string;
           p_sort_by?: string;
         };
         Returns: Json;
@@ -751,10 +750,7 @@ export type Database = {
 
 type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">;
 
-type DefaultSchema = DatabaseWithoutInternals[Extract<
-  keyof Database,
-  "public"
->];
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">];
 
 export type Tables<
   DefaultSchemaTableNameOrOptions extends
@@ -775,10 +771,8 @@ export type Tables<
     }
     ? R
     : never
-  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])
-    ? (DefaultSchema["Tables"] &
-        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
         Row: infer R;
       }
       ? R
@@ -787,7 +781,8 @@ export type Tables<
 
 export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -811,7 +806,8 @@ export type TablesInsert<
 
 export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
-    keyof DefaultSchema["Tables"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
   TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }
@@ -835,7 +831,8 @@ export type TablesUpdate<
 
 export type Enums<
   DefaultSchemaEnumNameOrOptions extends
-    keyof DefaultSchema["Enums"] | { schema: keyof DatabaseWithoutInternals },
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
   EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals;
   }

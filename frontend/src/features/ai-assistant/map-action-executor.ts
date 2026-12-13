@@ -47,6 +47,7 @@ export async function executeMapAiActions(
         break;
       case "setPoiFilter":
         filterStore.setPoiFilter({
+          sector: action.sector ?? "",
           category: action.category ?? "",
           query: action.query ?? "",
           scope: action.scope ?? "auto",

@@ -44,24 +44,24 @@ const VI_DEC1 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
 const VI_DEC2 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 
 const TONE_HEX: Record<AiVisualTone, string> = {
-  accent: "#08876a",
-  blue: "#2563a8",
-  amber: "#c27422",
-  coral: "#b44c3a",
-  slate: "#567086",
-  neutral: "#49667b",
+  accent: "#1d1d1f",
+  blue: "#3c5f8a",
+  amber: "#9b6b3e",
+  coral: "#9c4d42",
+  slate: "#5a626b",
+  neutral: "#6b727a",
 };
 
-const PALETTE_HEX = ["#08876a", "#2563a8", "#c27422", "#b44c3a", "#5c6bc0", "#567086", "#8d9aa5"] as const;
+const PALETTE_HEX = ["#1d1d1f", "#0f6b5e", "#476c9b", "#9b6b3e", "#6b7280", "#8b5e54", "#9ca3af"] as const;
 
 const CHART_TOOLTIP_STYLE = {
-  backgroundColor: "rgba(255, 255, 255, 0.96)",
-  backdropFilter: "blur(16px)",
-  WebkitBackdropFilter: "blur(16px)",
-  color: "#0f2536",
-  border: "1px solid rgba(15, 46, 72, 0.16)",
+  backgroundColor: "rgba(255, 255, 255, 0.92)",
+  backdropFilter: "blur(20px) saturate(170%)",
+  WebkitBackdropFilter: "blur(20px) saturate(170%)",
+  color: "#1d1d1f",
+  border: "1px solid rgba(255, 255, 255, 0.92)",
   borderRadius: 12,
-  boxShadow: "0 10px 24px -8px rgba(13, 39, 62, 0.2)",
+  boxShadow: "0 12px 28px -10px rgba(15, 23, 42, 0.2), 0 0 0 0.5px rgba(15, 23, 42, 0.08)",
   fontSize: 11.5,
   padding: "7px 10px",
 };
@@ -813,11 +813,11 @@ function BarChartCard({
               margin={{ top: 8, right: dualAxis ? 6 : 8, bottom: 6, left: -12 }}
               barGap={3}
             >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(15, 46, 72, 0.09)" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(15, 23, 42, 0.08)" />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10.5, fill: "#49667b" }}
-                axisLine={{ stroke: "rgba(15, 46, 72, 0.14)" }}
+                tick={{ fontSize: 10.5, fill: "#5a626b" }}
+                axisLine={{ stroke: "rgba(15, 23, 42, 0.12)" }}
                 tickLine={false}
                 interval={0}
                 tickFormatter={(val: string) =>
@@ -827,7 +827,7 @@ function BarChartCard({
               <YAxis
                 yAxisId="left"
                 width={48}
-                tick={{ fontSize: 10, fill: "#49667b" }}
+                tick={{ fontSize: 10, fill: "#5a626b" }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(val: number) => formatCompactAxisNumber(val)}
@@ -844,7 +844,7 @@ function BarChartCard({
                 />
               )}
               <Tooltip
-                cursor={{ fill: "rgba(8, 135, 106, 0.07)" }}
+                cursor={{ fill: "rgba(15, 23, 42, 0.055)" }}
                 contentStyle={CHART_TOOLTIP_STYLE}
                 formatter={(value, name) => {
                   const matched = block.series.find((s) => s.label === name);
@@ -1017,17 +1017,17 @@ function LineChartCard({
                   );
                 })}
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(15, 46, 72, 0.09)" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(15, 23, 42, 0.08)" />
               <XAxis
                 dataKey="label"
-                tick={{ fontSize: 10.5, fill: "#49667b" }}
-                axisLine={{ stroke: "rgba(15, 46, 72, 0.14)" }}
+                tick={{ fontSize: 10.5, fill: "#5a626b" }}
+                axisLine={{ stroke: "rgba(15, 23, 42, 0.12)" }}
                 tickLine={false}
               />
               <YAxis
                 yAxisId="left"
                 width={48}
-                tick={{ fontSize: 10, fill: "#49667b" }}
+                tick={{ fontSize: 10, fill: "#5a626b" }}
                 axisLine={false}
                 tickLine={false}
                 tickFormatter={(val: number) => formatCompactAxisNumber(val)}

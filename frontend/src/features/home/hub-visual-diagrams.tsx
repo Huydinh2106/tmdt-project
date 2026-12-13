@@ -1,19 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import {
-  ArrowRightIcon,
-  BufferZoneIcon,
-  H3GridIcon,
-  LineageIcon,
-  UploadIcon,
-  WebgisAiIcon,
-} from "@/components/icons";
+import { useMemo, useState } from "react";
+import { ArrowRightIcon, ArrowUpIcon, WebgisAiIcon } from "@/components/icons";
 import styles from "./workspace-hub.module.css";
 
+const numberFmt = new Intl.NumberFormat("vi-VN");
+
 /* ============================================================================
-   1. HERO 3D VISUAL SHOWCASE (Minimal Overlay, Maximum Artwork Visibility)
+   1. HERO 3D VISUAL SHOWCASE (Full-Bleed Architectural Maquette)
    ============================================================================ */
 
 type HeroSlideId = "spatial" | "h3" | "buffer";
@@ -21,36 +16,36 @@ type HeroSlideId = "spatial" | "h3" | "buffer";
 const HERO_SLIDES: readonly {
   id: HeroSlideId;
   tabLabel: string;
-  badge: string;
+  tag: string;
   image: string;
-  title: string;
+  caption: string;
   href: string;
   cta: string;
 }[] = [
   {
     id: "spatial",
     tabLabel: "Địa giới & POI",
-    badge: "34 Tỉnh · 3.321 Phường/Xã",
+    tag: "07/2025",
     image: "/images/showcase/hero-spatial-map.jpg",
-    title: "73.800+ điểm kinh doanh trên nền địa giới 07/2025",
+    caption: "Địa giới 2 cấp & điểm kinh doanh",
     href: "/map?preset=hanoi-fnb",
     cta: "Mở F&B",
   },
   {
     id: "h3",
     tabLabel: "Lưới H3",
-    badge: "16 cấp phóng đại",
+    tag: "H3 · 16 cấp",
     image: "/images/showcase/h3-hexagon-relief.jpg",
-    title: "Cực nóng thương mại theo ô lục giác đồng diện tích",
+    caption: "Cực nóng thương mại lục giác H3",
     href: "/map?preset=h3-hotspot",
     cta: "Mở lưới H3",
   },
   {
     id: "buffer",
     tabLabel: "Đa vành đai",
-    badge: "500 m · 1 km · 3 km · 5 km",
+    tag: "0.5 – 5 km",
     image: "/images/showcase/buffer-rings-site.jpg",
-    title: "Đo dân cư, thu nhập & mật độ cạnh tranh quanh giao lộ",
+    caption: "Phân tích đa vành đai mặt bằng",
     href: "/map?preset=buffer-site",
     cta: "Đo bán kính",
   },
@@ -61,16 +56,26 @@ export function HeroVisualShowcase() {
   const slide = HERO_SLIDES.find((item) => item.id === activeId) ?? HERO_SLIDES[0]!;
 
   return (
-    <aside className={`${styles.glassPanel} ${styles.heroVisualStage}`} aria-label="Mô hình bản đồ 3D">
-      <div className={styles.visualStageBar}>
-        <div className={styles.liquidSegmented} role="tablist" aria-label="Chế độ lớp bản đồ">
+    <aside className={styles.heroVisualStage} aria-label="Bản đồ 3D">
+      <div className={styles.stageSlides}>
+        {HERO_SLIDES.map((item) => (
+          <div key={item.id} className={styles.stageSlide} data-active={activeId === item.id}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={item.image} alt={item.caption} />
+          </div>
+        ))}
+      </div>
+      <div className={styles.stageVignette} aria-hidden="true" />
+
+      <div className={styles.stageTopBar}>
+        <div className={`${styles.segmented} ${styles.segmentedGlass}`} role="tablist" aria-label="Chế độ lớp bản đồ">
           {HERO_SLIDES.map((item) => (
             <button
               key={item.id}
               type="button"
               role="tab"
               aria-selected={activeId === item.id}
-              className={styles.liquidSegBtn}
+              className={styles.segBtn}
               onClick={() => setActiveId(item.id)}
             >
               {item.tabLabel}
@@ -78,398 +83,429 @@ export function HeroVisualShowcase() {
           ))}
         </div>
 
-        <span className={styles.hudGlassChip} style={{ boxShadow: "none" }}>
-          {slide.badge}
+        <span className={styles.stageTag}>
+          <span className={styles.pulseDot} aria-hidden="true" />
+          <span>{slide.tag}</span>
         </span>
       </div>
 
-      <div className={styles.visualViewport}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={slide.image} alt={slide.title} className={styles.visualArtwork} />
-
-        <div className={styles.visualHudOverlay} style={{ justifyContent: "flex-end" }}>
-          <div className={styles.hudFloatingCard} style={{ padding: "0.68rem 0.85rem" }}>
-            <div className={styles.hudFloatingCopy}>
-              <strong>{slide.title}</strong>
-            </div>
-
-            <Link href={slide.href} className={styles.btnAccent}>
-              <span>{slide.cta}</span>
-              <ArrowRightIcon size={14} />
-            </Link>
-          </div>
-        </div>
+      <div className={styles.stageBottomBar}>
+        <span className={styles.stageCaption}>{slide.caption}</span>
+        <Link href={slide.href} className={`${styles.btnPrimary} ${styles.btnPrimarySm}`}>
+          <span>{slide.cta}</span>
+          <ArrowRightIcon size={13} />
+        </Link>
       </div>
     </aside>
   );
 }
 
 /* ============================================================================
-   2. INTERACTIVE ADMIN LINEAGE SANKEY & TIME-SERIES DIAGRAM (Diagram-First)
+   2. INTERACTIVE ADMIN LINEAGE SANKEY & CROSS-PERIOD DIAGRAM
    ============================================================================ */
+
+const TIME_POINTS = [
+  { x: 62, y: 146, yr: "2020", tip: "2020 · Quy đổi từ 63 Tỉnh/TP" },
+  { x: 150, y: 130, yr: "2021", tip: "2021 · Chuỗi dân số & thu nhập" },
+  { x: 238, y: 105, yr: "2022", tip: "2022 · Chuỗi dân số & thu nhập" },
+  { x: 326, y: 84, yr: "2023", tip: "2023 · Chuỗi dân số & thu nhập" },
+  { x: 414, y: 65, yr: "2024", tip: "2024 · Trước mốc sáp nhập" },
+  { x: 502, y: 46, yr: "2025", tip: "07/2025 · Chuẩn hóa 34 Tỉnh · 3.321 Phường/Xã" },
+] as const;
 
 export function AdminLineageFeatureStage() {
   const [mode, setMode] = useState<"lineage" | "timeseries">("lineage");
+  const [tooltip, setTooltip] = useState<string | null>(null);
 
   return (
-    <div className={`${styles.glassPanel} ${styles.featureSplitStage}`}>
-      <div className={styles.featureStory}>
-        <span className={styles.welcomeTag}>
-          <LineageIcon size={14} />
-          <span>Mốc chuẩn 01/07/2025</span>
-        </span>
+    <div className={`${styles.surfaceCard} ${styles.lineageCard}`}>
+      <div className={styles.lineageInfo}>
+        <div>
+          <span className={styles.eyebrow}>Mốc 01/07/2025</span>
+          <h2 className={styles.sectionH2}>Phả hệ địa giới 2 cấp</h2>
+        </div>
 
-        <h3>Phả hệ địa giới &amp; Chuỗi nhân khẩu xuyên kỳ</h3>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-            gap: "0.5rem",
-          }}
-        >
-          <div
-            style={{
-              padding: "0.65rem 0.75rem",
-              borderRadius: "0.85rem",
-              background: "rgba(255,255,255,0.8)",
-              border: "1px solid rgba(255,255,255,0.9)",
-            }}
-          >
-            <strong style={{ display: "block", fontSize: "1.05rem", color: "#0f2536" }}>63 → 34</strong>
-            <small style={{ fontSize: "0.7rem", color: "#516d81" }}>Tỉnh / Thành phố</small>
+        <div className={styles.lineageStats}>
+          <div className={styles.lineageStat}>
+            <strong className={styles.tabular}>63 → 34</strong>
+            <span>Tỉnh / Thành phố</span>
           </div>
-
-          <div
-            style={{
-              padding: "0.65rem 0.75rem",
-              borderRadius: "0.85rem",
-              background: "rgba(255,255,255,0.8)",
-              border: "1px solid rgba(255,255,255,0.9)",
-            }}
-          >
-            <strong style={{ display: "block", fontSize: "1.05rem", color: "#066d56" }}>3.321</strong>
-            <small style={{ fontSize: "0.7rem", color: "#516d81" }}>Phường / Xã hiện hành</small>
+          <div className={styles.lineageStat}>
+            <strong className={`${styles.tabular} ${styles.lineageStatEmerald}`}>3.321</strong>
+            <span>Phường / Xã</span>
           </div>
         </div>
 
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.2rem" }}>
-          <Link href="/map?preset=admin-lineage" className={styles.btnAccent}>
-            <span>Đối chiếu trên bản đồ</span>
+        <div>
+          <Link href="/map?preset=admin-lineage" className={styles.btnPrimary}>
+            <span>Đối chiếu bản đồ</span>
             <ArrowRightIcon size={14} />
-          </Link>
-          <Link href="/map?tab=admin" className={styles.btnGlass}>
-            <span>Xếp hạng địa bàn</span>
           </Link>
         </div>
       </div>
 
-      <div className={styles.diagramCanvasBox}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "0.5rem",
-            marginBottom: "0.75rem",
-          }}
-        >
-          <strong style={{ fontSize: "0.8rem", color: "#0f2536" }}>
-            {mode === "lineage" ? "Ánh xạ sáp nhập 2 chiều" : "Chuỗi dân số & thu nhập 2020 - 2025"}
-          </strong>
+      <div className={styles.lineageStage}>
+        <div className={styles.lineageStageBar}>
+          <span className={styles.lineageStageLabel}>
+            {mode === "lineage" ? "Ánh xạ sáp nhập 2 chiều" : "Dân số & thu nhập 2020–2025"}
+          </span>
 
-          <div className={styles.liquidSegmented} role="tablist">
+          <div className={styles.segmented} role="tablist" aria-label="Chế độ sơ đồ địa giới">
             <button
               type="button"
               role="tab"
               aria-selected={mode === "lineage"}
-              className={styles.liquidSegBtn}
-              onClick={() => setMode("lineage")}
+              className={styles.segBtn}
+              onClick={() => {
+                setMode("lineage");
+                setTooltip(null);
+              }}
             >
-              Sơ đồ phả hệ
+              Phả hệ
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={mode === "timeseries"}
-              className={styles.liquidSegBtn}
-              onClick={() => setMode("timeseries")}
+              className={styles.segBtn}
+              onClick={() => {
+                setMode("timeseries");
+                setTooltip(null);
+              }}
             >
-              Đồ thị xuyên kỳ
+              Xuyên kỳ
             </button>
           </div>
         </div>
 
-        {mode === "lineage" ? (
-          <svg
-            viewBox="0 0 560 236"
-            style={{ width: "100%", height: "auto", display: "block" }}
-            role="img"
-            aria-label="Sơ đồ sáp nhập 63 tỉnh thành sang 34 tỉnh thành và 3.321 phường xã"
-          >
-            <defs>
-              <linearGradient id="sankeyFlowA" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.34" />
-                <stop offset="50%" stopColor="#08876a" stopOpacity="0.38" />
-                <stop offset="100%" stopColor="#08876a" stopOpacity="0.22" />
-              </linearGradient>
-              <linearGradient id="sankeyLine" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="#2563a8" />
-                <stop offset="100%" stopColor="#08876a" />
-              </linearGradient>
-            </defs>
+        <div className={styles.diagramFrame}>
+          {tooltip && <div className={styles.chartTooltip}>{tooltip}</div>}
 
-            <rect x="0" y="0" width="560" height="236" rx="14" fill="#f5f9fc" />
-
-            <path d="M 156 44 C 215 44, 222 108, 256 108 L 256 125 C 222 125, 215 98, 156 98 Z" fill="url(#sankeyFlowA)" />
-            <path d="M 156 130 C 215 130, 222 115, 256 115 L 256 133 C 222 133, 215 194, 156 194 Z" fill="url(#sankeyFlowA)" />
-            <path d="M 326 106 C 365 106, 370 64, 396 64 L 396 106 C 370 106, 365 122, 326 122 Z" fill="url(#sankeyFlowA)" />
-            <path d="M 326 120 C 365 120, 370 142, 396 142 L 396 188 C 370 188, 365 136, 326 136 Z" fill="url(#sankeyFlowA)" />
-
-            <path d="M 156 54 C 215 54, 220 116, 256 116" stroke="url(#sankeyLine)" strokeWidth="2" fill="none" />
-            <path d="M 156 106 C 210 106, 220 118, 256 118" stroke="url(#sankeyLine)" strokeWidth="2" fill="none" />
-            <path d="M 156 156 C 210 156, 220 120, 256 120" stroke="url(#sankeyLine)" strokeWidth="2" fill="none" />
-            <path d="M 156 202 C 215 202, 220 123, 256 123" stroke="url(#sankeyLine)" strokeWidth="2" fill="none" />
-
-            <path d="M 326 115 C 362 115, 368 82, 396 82" stroke="#08876a" strokeWidth="2.2" fill="none" />
-            <path d="M 326 123 C 362 123, 368 166, 396 166" stroke="#08876a" strokeWidth="2.2" fill="none" />
-
-            <text x="18" y="23" fill="#516d81" fontSize="10" fontWeight="700">TRƯỚC 07/2025</text>
-
-            <rect x="18" y="34" width="138" height="36" rx="8" fill="#ffffff" stroke="#cbd5e1" />
-            <text x="30" y="56" fill="#0f2536" fontSize="11.5" fontWeight="700">63 Tỉnh / Thành phố</text>
-
-            <rect x="18" y="84" width="138" height="36" rx="8" fill="#ffffff" stroke="#cbd5e1" />
-            <text x="30" y="106" fill="#0f2536" fontSize="11.5" fontWeight="700">Cấp Quận / Huyện</text>
-
-            <rect x="18" y="134" width="138" height="36" rx="8" fill="#ffffff" stroke="#cbd5e1" />
-            <text x="30" y="156" fill="#0f2536" fontSize="11.5" fontWeight="700">Phường / Xã cũ</text>
-
-            <rect x="18" y="184" width="138" height="36" rx="8" fill="#eaf2fb" stroke="#93c5fd" />
-            <text x="30" y="206" fill="#1e4b7a" fontSize="11" fontWeight="700">Chuỗi 2020 - 2024</text>
-
-            <line x1="291" y1="18" x2="291" y2="222" stroke="#08876a" strokeDasharray="4 4" strokeOpacity="0.45" />
-            <rect x="252" y="92" width="78" height="54" rx="12" fill="#08876a" />
-            <text x="291" y="114" textAnchor="middle" fill="#bbf7d0" fontSize="9" fontWeight="700">SÁP NHẬP</text>
-            <text x="291" y="131" textAnchor="middle" fill="#ffffff" fontSize="12.5" fontWeight="800">01/07/2025</text>
-
-            <text x="396" y="23" fill="#066d56" fontSize="10" fontWeight="700">HIỆN HÀNH (2 CẤP)</text>
-
-            <rect x="396" y="46" width="146" height="66" rx="11" fill="#ffffff" stroke="#34d399" strokeWidth="1.4" />
-            <text x="410" y="72" fill="#066d56" fontSize="14.5" fontWeight="800">34 Tỉnh / TP</text>
-            <text x="410" y="92" fill="#516d81" fontSize="10" fontWeight="600">Tra cứu phả hệ 2 chiều</text>
-
-            <rect x="396" y="130" width="146" height="74" rx="11" fill="#eefaf6" stroke="#08876a" strokeWidth="1.4" />
-            <text x="410" y="158" fill="#066d56" fontSize="14.5" fontWeight="800">3.321 Phường / Xã</text>
-            <text x="410" y="178" fill="#08876a" fontSize="10" fontWeight="600">Đồng bộ POI &amp; Dân cư</text>
-          </svg>
-        ) : (
-          <svg
-            viewBox="0 0 560 236"
-            style={{ width: "100%", height: "auto", display: "block" }}
-            role="img"
-            aria-label="Biểu đồ chuỗi thời gian nhân khẩu học liên tục từ 2020 đến 2025"
-          >
-            <rect x="0" y="0" width="560" height="236" rx="14" fill="#f5f9fc" />
-
-            {[52, 92, 132, 172].map((y) => (
-              <line key={y} x1="48" y1={y} x2="528" y2={y} stroke="#e2e8f0" strokeWidth="1" />
-            ))}
-
-            <rect x="392" y="30" width="136" height="162" rx="8" fill="#08876a" fillOpacity="0.07" />
-            <line x1="392" y1="26" x2="392" y2="196" stroke="#08876a" strokeWidth="1.5" strokeDasharray="4 3" />
-            <rect x="352" y="16" width="80" height="18" rx="9" fill="#08876a" />
-            <text x="392" y="28" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="700">Mốc 07/2025</text>
-
-            <path
-              d="M 72 156 L 156 140 L 240 122 L 324 106 L 408 88 L 496 66 L 496 192 L 72 192 Z"
-              fill="#08876a"
-              fillOpacity="0.12"
-            />
-            <path
-              d="M 72 156 L 156 140 L 240 122 L 324 106 L 408 88 L 496 66"
+          {mode === "lineage" ? (
+            <svg
+              viewBox="0 0 560 212"
+              className={`${styles.diagramSvg} ${styles.sankeySvg}`}
               fill="none"
-              stroke="#08876a"
-              strokeWidth="2.8"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 72 176 L 156 165 L 240 150 L 324 133 L 408 112 L 496 90"
-              fill="none"
-              stroke="#2563a8"
-              strokeWidth="2.2"
-              strokeDasharray="5 3"
-              strokeLinecap="round"
-            />
+              role="img"
+              aria-label="Sơ đồ ánh xạ 63 tỉnh sang 34 tỉnh và 3.321 phường xã"
+            >
+              <defs>
+                <linearGradient id="hubFlowEmerald" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#64748b" stopOpacity="0.14" />
+                  <stop offset="50%" stopColor="#067a5f" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#0c9b79" stopOpacity="0.18" />
+                </linearGradient>
+                <linearGradient id="hubStrokeEmerald" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#475569" />
+                  <stop offset="100%" stopColor="#067a5f" />
+                </linearGradient>
+              </defs>
 
-            {[
-              { x: 72, y1: 156, y2: 176, yr: "2020" },
-              { x: 156, y1: 140, y2: 165, yr: "2021" },
-              { x: 240, y1: 122, y2: 150, yr: "2022" },
-              { x: 324, y1: 106, y2: 133, yr: "2023" },
-              { x: 408, y1: 88, y2: 112, yr: "2024" },
-              { x: 496, y1: 66, y2: 90, yr: "2025" },
-            ].map((pt) => (
-              <g key={pt.yr}>
-                <circle cx={pt.x} cy={pt.y1} r="4.5" fill="#ffffff" stroke="#08876a" strokeWidth="2.4" />
-                <circle cx={pt.x} cy={pt.y2} r="3.8" fill="#ffffff" stroke="#2563a8" strokeWidth="2" />
-                <text x={pt.x} y="210" textAnchor="middle" fill="#516d81" fontSize="10.5" fontWeight="600">
-                  {pt.yr}
-                </text>
+              <g
+                className={styles.sankeyFlow}
+                onMouseEnter={() => setTooltip("63 Tỉnh/TP → 34 Tỉnh/TP hiện hành")}
+                onMouseLeave={() => setTooltip(null)}
+              >
+                <path d="M 146 28 C 204 28, 214 96, 246 96 L 246 108 C 214 108, 204 50, 146 50 Z" fill="url(#hubFlowEmerald)" />
+                <path d="M 146 39 C 204 39, 212 102, 246 102" stroke="url(#hubStrokeEmerald)" strokeWidth="1.8" />
               </g>
-            ))}
 
-            <circle cx="64" cy="226" r="4" fill="#08876a" />
-            <text x="74" y="229.5" fill="#0f2536" fontSize="10" fontWeight="600">Dân số quy đổi</text>
-            <circle cx="198" cy="226" r="4" fill="#2563a8" />
-            <text x="208" y="229.5" fill="#0f2536" fontSize="10" fontWeight="600">Thu nhập TB tháng</text>
-          </svg>
-        )}
+              <g
+                className={styles.sankeyFlow}
+                onMouseEnter={() => setTooltip("Bỏ cấp Quận/Huyện · hợp nhất trực tiếp về cấp Xã")}
+                onMouseLeave={() => setTooltip(null)}
+              >
+                <path d="M 146 76 C 202 76, 214 100, 246 100 L 246 112 C 214 112, 202 96, 146 96 Z" fill="url(#hubFlowEmerald)" />
+                <path d="M 146 86 C 202 86, 212 106, 246 106" stroke="url(#hubStrokeEmerald)" strokeWidth="1.8" />
+              </g>
+
+              <g
+                className={styles.sankeyFlow}
+                onMouseEnter={() => setTooltip("Phường/Xã cũ ánh xạ sang 3.321 đơn vị mới")}
+                onMouseLeave={() => setTooltip(null)}
+              >
+                <path d="M 146 124 C 202 124, 214 106, 246 106 L 246 118 C 214 118, 202 144, 146 144 Z" fill="url(#hubFlowEmerald)" />
+                <path d="M 146 134 C 202 134, 212 112, 246 112" stroke="url(#hubStrokeEmerald)" strokeWidth="1.8" />
+              </g>
+
+              <g
+                className={styles.sankeyFlow}
+                onMouseEnter={() => setTooltip("Quy đổi liên tục chuỗi dân cư 2020–2024")}
+                onMouseLeave={() => setTooltip(null)}
+              >
+                <path d="M 146 180 C 204 180, 212 116, 246 116" stroke="#2563a8" strokeWidth="1.8" strokeDasharray="4 3" />
+              </g>
+
+              <g
+                className={styles.sankeyFlow}
+                onMouseEnter={() => setTooltip("34 Tỉnh/TP · Tra cứu 2 chiều")}
+                onMouseLeave={() => setTooltip(null)}
+              >
+                <path d="M 322 98 C 354 98, 362 50, 392 50 L 392 84 C 362 84, 354 110, 322 110 Z" fill="url(#hubFlowEmerald)" />
+                <path d="M 322 104 C 354 104, 362 67, 392 67" stroke="#067a5f" strokeWidth="2" />
+              </g>
+
+              <g
+                className={styles.sankeyFlow}
+                onMouseEnter={() => setTooltip("3.321 Phường/Xã · Đồng bộ POI & Dân cư")}
+                onMouseLeave={() => setTooltip(null)}
+              >
+                <path d="M 322 108 C 354 108, 362 130, 392 130 L 392 168 C 362 168, 354 122, 322 122 Z" fill="url(#hubFlowEmerald)" />
+                <path d="M 322 115 C 354 115, 362 149, 392 149" stroke="#067a5f" strokeWidth="2" />
+              </g>
+
+              <rect x="14" y="21" width="132" height="36" rx="10" fill="#ffffff" stroke="#d5e0e8" />
+              <text x="28" y="43" fill="#0b1b28" fontSize="11.5" fontWeight="650">63 Tỉnh / TP</text>
+
+              <rect x="14" y="68" width="132" height="36" rx="10" fill="#ffffff" stroke="#d5e0e8" />
+              <text x="28" y="90" fill="#0b1b28" fontSize="11.5" fontWeight="650">Quận / Huyện</text>
+
+              <rect x="14" y="115" width="132" height="36" rx="10" fill="#ffffff" stroke="#d5e0e8" />
+              <text x="28" y="137" fill="#0b1b28" fontSize="11.5" fontWeight="650">Phường / Xã cũ</text>
+
+              <rect x="14" y="162" width="132" height="34" rx="10" fill="#eef5fc" stroke="#bfdbfe" />
+              <text x="28" y="183" fill="#1e4b7a" fontSize="11" fontWeight="650">2020–2024</text>
+
+              <line x1="284" y1="12" x2="284" y2="200" stroke="#067a5f" strokeDasharray="3 4" strokeOpacity="0.35" />
+              <rect x="244" y="84" width="80" height="44" rx="12" fill="#0b1b28" />
+              <text x="284" y="110" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">07/2025</text>
+
+              <rect x="392" y="34" width="154" height="64" rx="13" fill="#ffffff" stroke="#0c9b79" strokeWidth="1.4" />
+              <text x="408" y="62" fill="#067a5f" fontSize="14.5" fontWeight="750">34 Tỉnh / TP</text>
+              <text x="408" y="81" fill="#6a7f91" fontSize="10.5" fontWeight="550">Tra cứu 2 chiều</text>
+
+              <rect x="392" y="116" width="154" height="66" rx="13" fill="#ecf9f4" stroke="#067a5f" strokeWidth="1.4" />
+              <text x="408" y="145" fill="#045e49" fontSize="14.5" fontWeight="750">3.321 Phường/Xã</text>
+              <text x="408" y="164" fill="#067a5f" fontSize="10.5" fontWeight="600">POI &amp; Dân cư</text>
+            </svg>
+          ) : (
+            <svg
+              viewBox="0 0 560 212"
+              className={styles.diagramSvg}
+              fill="none"
+              role="img"
+              aria-label="Biểu đồ chuỗi thời gian nhân khẩu học liên tục từ 2020 đến 2025"
+            >
+              <defs>
+                <linearGradient id="hubAreaGreen" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#067a5f" stopOpacity="0.18" />
+                  <stop offset="100%" stopColor="#067a5f" stopOpacity="0" />
+                </linearGradient>
+              </defs>
+
+              {[44, 88, 132, 176].map((y) => (
+                <line key={y} x1="40" y1={y} x2="526" y2={y} stroke="#e4ecf1" />
+              ))}
+
+              <rect x="406" y="20" width="120" height="156" rx="8" fill="#067a5f" fillOpacity="0.06" />
+              <line x1="406" y1="18" x2="406" y2="176" stroke="#067a5f" strokeWidth="1.4" strokeDasharray="4 3" />
+              <text x="414" y="34" fill="#067a5f" fontSize="10" fontWeight="700">07/2025</text>
+
+              <path
+                d="M 62 146 C 122 135, 186 116, 246 102 C 306 88, 362 72, 502 46 L 502 176 L 62 176 Z"
+                fill="url(#hubAreaGreen)"
+              />
+              <path
+                d="M 62 146 C 122 135, 186 116, 246 102 C 306 88, 362 72, 502 46"
+                stroke="#067a5f"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 62 164 C 122 154, 186 142, 246 126 C 306 110, 362 96, 502 74"
+                stroke="#2563a8"
+                strokeWidth="2"
+                strokeDasharray="5 3"
+                strokeLinecap="round"
+              />
+
+              {TIME_POINTS.map((pt, idx) => (
+                <g key={pt.yr}>
+                  <circle
+                    className={styles.chartDot}
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={idx === TIME_POINTS.length - 1 ? 5 : 4.5}
+                    fill={idx === TIME_POINTS.length - 1 ? "#067a5f" : "#ffffff"}
+                    stroke={idx === TIME_POINTS.length - 1 ? "#ffffff" : "#067a5f"}
+                    strokeWidth={idx === TIME_POINTS.length - 1 ? 2 : 2.4}
+                    onMouseEnter={() => setTooltip(pt.tip)}
+                    onMouseLeave={() => setTooltip(null)}
+                  />
+                  <text
+                    x={pt.x}
+                    y="196"
+                    textAnchor="middle"
+                    fill={idx === TIME_POINTS.length - 1 ? "#067a5f" : "#6a7f91"}
+                    fontSize="10.5"
+                    fontWeight="600"
+                  >
+                    {pt.yr}
+                  </text>
+                </g>
+              ))}
+            </svg>
+          )}
+        </div>
       </div>
     </div>
   );
 }
 
 /* ============================================================================
-   3. DUAL 3D MEDIA SHOWCASE (H3 Hexagon Relief + Multi-Ring Buffer Radar)
+   3. DUAL 3D SPATIAL LENS SHOWCASE (Multi-Ring Buffer + H3 Hexagon Relief)
    ============================================================================ */
 
 const BUFFER_RING_SAMPLES = [
-  { radius: "500 m", pop: "18.400", income: "11,8 tr", pois: "142 POI", rPx: 14 },
-  { radius: "1 km", pop: "64.900", income: "11,4 tr", pois: "486 POI", rPx: 24 },
-  { radius: "3 km", pop: "382.000", income: "10,6 tr", pois: "2.940 POI", rPx: 35 },
-  { radius: "5 km", pop: "845.000", income: "10,1 tr", pois: "6.710 POI", rPx: 45 },
+  { radius: "500 m", pop: "18.400", income: "11,8 tr", pois: "142", rx: 40, ry: 27 },
+  { radius: "1 km", pop: "64.900", income: "11,4 tr", pois: "486", rx: 76, ry: 50 },
+  { radius: "3 km", pop: "382.000", income: "10,6 tr", pois: "2.940", rx: 112, ry: 74 },
+  { radius: "5 km", pop: "845.000", income: "10,1 tr", pois: "6.710", rx: 146, ry: 96 },
 ] as const;
+
+const H3_LEVELS = [
+  { label: "Res 6", area: "36,1 km²", scope: "Vùng / Tỉnh", scale: 1 },
+  { label: "Res 8", area: "0,74 km²", scope: "Phường / Xã", scale: 1.06 },
+  { label: "Res 10", area: "0,015 km²", scope: "Mặt bằng", scale: 1.14 },
+] as const;
+
+const H3_RAMP_COLORS = ["#d9f3eb", "#74d6bc", "#189e7e", "#066b53", "#043e30"] as const;
 
 export function DualSpatialMediaShowcase() {
   const [ringIdx, setRingIdx] = useState(1);
+  const [h3Idx, setH3Idx] = useState(1);
+
   const activeRing = BUFFER_RING_SAMPLES[ringIdx] ?? BUFFER_RING_SAMPLES[1]!;
+  const activeH3 = H3_LEVELS[h3Idx] ?? H3_LEVELS[1]!;
 
   return (
-    <div className={styles.dualMediaGrid}>
-      {/* Card 1: H3 Market Grid */}
-      <article className={`${styles.glassPanel} ${styles.mediaFeatureCard}`}>
-        <div className={styles.mediaVisualBanner}>
+    <div className={styles.lensGrid}>
+      {/* Card 1: Multi-Ring Buffer */}
+      <article className={`${styles.surfaceCard} ${styles.lensCard}`}>
+        <div className={styles.lensMedia}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/showcase/h3-hexagon-relief.jpg" alt="Lưới lục giác mật độ thị trường H3" />
-          <div className={styles.mediaOverlayDiagram}>
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.71rem", fontWeight: 700, color: "#066d56" }}>
-              <H3GridIcon size={14} />
-              <span>Thang nhiệt H3</span>
-            </div>
-            <div style={{ display: "flex", alignItems: "center", gap: "3px", marginTop: "0.28rem" }}>
-              {["#dff5ee", "#76d7be", "#1fa383", "#0c745c", "#054234"].map((hexColor) => (
-                <span
-                  key={hexColor}
-                  style={{ width: "1.4rem", height: "0.4rem", borderRadius: 999, background: hexColor }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
+          <img src="/images/showcase/buffer-rings-site.jpg" alt="Đa vành đai bán kính mặt bằng" />
 
-        <div className={styles.mediaCardBody}>
-          <div>
-            <h3>Lưới nhiệt lục giác H3 &amp; Điểm quan tâm</h3>
-            <div className={styles.ringInteractiveBox}>
-              <div className={styles.ringReadoutGrid}>
-                <div className={styles.ringMetric}>
-                  <small>Phân giải</small>
-                  <strong>Res 6 - 10</strong>
-                </div>
-                <div className={styles.ringMetric}>
-                  <small>Hiển thị</small>
-                  <strong>Điểm · Nhiệt · H3</strong>
-                </div>
-                <div className={styles.ringMetric}>
-                  <small>Quy mô</small>
-                  <strong>73.800+ POI</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-            <Link href="/map?preset=h3-hotspot" className={styles.btnAccent}>
-              <H3GridIcon size={15} />
-              <span>Mở lưới nhiệt H3</span>
-            </Link>
-            <Link href="/map?preset=hanoi-fnb" className={styles.btnGlass}>
-              <span>Bản đồ F&amp;B</span>
-            </Link>
-          </div>
-        </div>
-      </article>
-
-      {/* Card 2: Interactive Multi-Ring Buffer */}
-      <article className={`${styles.glassPanel} ${styles.mediaFeatureCard}`}>
-        <div className={styles.mediaVisualBanner}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/images/showcase/buffer-rings-site.jpg" alt="Đa vành đai bán kính quanh giao lộ" />
-          <div className={styles.mediaOverlayDiagram} style={{ padding: "0.42rem 0.6rem" }}>
-            <svg width="100" height="66" viewBox="0 0 100 66" fill="none" aria-hidden="true">
+          <div className={styles.lensTopCtrl}>
+            <div className={`${styles.segmented} ${styles.segmentedGlass}`} role="tablist" aria-label="Chọn bán kính">
               {BUFFER_RING_SAMPLES.map((ring, idx) => (
-                <circle
+                <button
                   key={ring.radius}
-                  cx="50"
-                  cy="33"
-                  r={ring.rPx * 0.66}
-                  fill={idx === ringIdx ? "rgba(8, 135, 106, 0.18)" : "transparent"}
-                  stroke={idx === ringIdx ? "#08876a" : "rgba(15, 44, 68, 0.24)"}
-                  strokeWidth={idx === ringIdx ? "2" : "1"}
-                  strokeDasharray={idx === ringIdx ? undefined : "2.5 2"}
-                />
+                  type="button"
+                  role="tab"
+                  aria-selected={ringIdx === idx}
+                  className={styles.segBtn}
+                  onClick={() => setRingIdx(idx)}
+                >
+                  {ring.radius}
+                </button>
               ))}
-              <circle cx="50" cy="33" r="3.5" fill="#ea580c" />
+            </div>
+          </div>
+
+          <div className={styles.bufferRingOverlay} aria-hidden="true">
+            <svg className={styles.bufferRingSvg} width="320" height="220" viewBox="0 0 320 220" fill="none">
+              <ellipse
+                cx="160"
+                cy="112"
+                rx={activeRing.rx}
+                ry={activeRing.ry}
+                fill="rgba(6, 122, 95, 0.13)"
+                stroke="#067a5f"
+                strokeWidth="2"
+                strokeDasharray="6 4"
+              />
             </svg>
           </div>
         </div>
 
-        <div className={styles.mediaCardBody}>
-          <div>
-            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-              <h3>Đa vành đai bán kính mặt bằng</h3>
+        <div className={styles.lensBody}>
+          <div className={styles.lensHead}>
+            <h3>Đa vành đai mặt bằng</h3>
+            <Link
+              href="/map?preset=buffer-site"
+              className={styles.btnIconCircle}
+              aria-label="Chấm tọa độ đo bán kính"
+            >
+              <ArrowRightIcon size={15} />
+            </Link>
+          </div>
 
-              <div className={styles.liquidSegmented} role="tablist" aria-label="Chọn bán kính">
-                {BUFFER_RING_SAMPLES.map((ring, idx) => (
-                  <button
-                    key={ring.radius}
-                    type="button"
-                    role="tab"
-                    aria-selected={ringIdx === idx}
-                    className={styles.liquidSegBtn}
-                    style={{ height: "1.65rem", padding: "0 0.55rem", fontSize: "0.7rem" }}
-                    onClick={() => setRingIdx(idx)}
-                  >
-                    {ring.radius}
-                  </button>
-                ))}
-              </div>
+          <div className={styles.lensMetrics}>
+            <div className={styles.lensMetric}>
+              <strong className={styles.tabular}>{activeRing.pop}</strong>
+              <small>Dân cư</small>
             </div>
+            <div className={styles.lensMetric}>
+              <strong className={styles.tabular}>{activeRing.income}</strong>
+              <small>Thu nhập TB</small>
+            </div>
+            <div className={styles.lensMetric}>
+              <strong className={styles.tabular}>{activeRing.pois}</strong>
+              <small>Điểm bán</small>
+            </div>
+          </div>
+        </div>
+      </article>
 
-            <div className={styles.ringInteractiveBox}>
-              <div className={styles.ringReadoutGrid}>
-                <div className={styles.ringMetric}>
-                  <small>Dân cư</small>
-                  <strong>{activeRing.pop}</strong>
-                </div>
-                <div className={styles.ringMetric}>
-                  <small>Thu nhập</small>
-                  <strong>{activeRing.income}</strong>
-                </div>
-                <div className={styles.ringMetric}>
-                  <small>Điểm bán</small>
-                  <strong>{activeRing.pois}</strong>
-                </div>
-              </div>
+      {/* Card 2: H3 Hexagon Relief */}
+      <article className={`${styles.surfaceCard} ${styles.lensCard}`}>
+        <div className={styles.lensMedia}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/images/showcase/h3-hexagon-relief.jpg"
+            alt="Lưới nhiệt lục giác H3"
+            style={{ transform: `scale(${activeH3.scale})` }}
+          />
+
+          <div className={styles.lensTopCtrl}>
+            <div className={`${styles.segmented} ${styles.segmentedGlass}`} role="tablist" aria-label="Cấp phân giải H3">
+              {H3_LEVELS.map((level, idx) => (
+                <button
+                  key={level.label}
+                  type="button"
+                  role="tab"
+                  aria-selected={h3Idx === idx}
+                  className={styles.segBtn}
+                  onClick={() => setH3Idx(idx)}
+                >
+                  {level.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          <div>
-            <Link href="/map?preset=buffer-site" className={styles.btnAccent}>
-              <BufferZoneIcon size={15} />
-              <span>Chấm tọa độ đo bán kính</span>
+          <div className={styles.h3ScalePill}>
+            <span>Mật độ</span>
+            <span className={styles.h3Ramp} aria-hidden="true">
+              {H3_RAMP_COLORS.map((hex) => (
+                <span key={hex} style={{ background: hex }} />
+              ))}
+            </span>
+          </div>
+        </div>
+
+        <div className={styles.lensBody}>
+          <div className={styles.lensHead}>
+            <h3>Lưới nhiệt lục giác H3</h3>
+            <Link href="/map?preset=h3-hotspot" className={styles.btnIconCircle} aria-label="Mở lưới nhiệt H3">
+              <ArrowRightIcon size={15} />
             </Link>
+          </div>
+
+          <div className={styles.lensMetrics}>
+            <div className={styles.lensMetric}>
+              <strong className={styles.mono}>{activeH3.area}</strong>
+              <small>Diện tích ô</small>
+            </div>
+            <div className={styles.lensMetric}>
+              <strong>{activeH3.scope}</strong>
+              <small>Phạm vi</small>
+            </div>
+            <div className={styles.lensMetric}>
+              <strong className={styles.tabular}>16 cấp</strong>
+              <small>Phóng đại</small>
+            </div>
           </div>
         </div>
       </article>
@@ -478,107 +514,195 @@ export function DualSpatialMediaShowcase() {
 }
 
 /* ============================================================================
-   4. WEBGIS AI 4-STAGE VISUAL PIPELINE (Pure Graphics, Zero Paragraph Walls)
+   4. WEBGIS AI DARK INTERACTIVE STUDIO
    ============================================================================ */
+
+type AiScenario = {
+  id: string;
+  label: string;
+  tag: string;
+  prompt: string;
+  coord: string;
+  pin: { x: number; y: number };
+  rows: readonly { name: string; metric: string; pct: number }[];
+};
 
 export function AiWorkflowSchematic({
   onLaunchPrompt,
+  poiCategories,
 }: {
   onLaunchPrompt: (prompt: string) => void;
+  poiCategories?: readonly { category: string; count: number }[];
 }) {
+  const [activeIdx, setActiveIdx] = useState(0);
+
+  const scenarios = useMemo<readonly AiScenario[]>(() => {
+    const topCategories = (poiCategories ?? []).slice(0, 3);
+    const maxCat = Math.max(topCategories[0]?.count ?? 1, 1);
+
+    const fnbRows =
+      topCategories.length > 0
+        ? topCategories.map((cat) => ({
+            name: cat.category,
+            metric: `${numberFmt.format(cat.count)} POI`,
+            pct: Math.max(18, Math.round((cat.count / maxCat) * 96)),
+          }))
+        : [
+            { name: "Quán ăn & nhà hàng", metric: "Lớp POI", pct: 94 },
+            { name: "Quán cà phê", metric: "Lớp POI", pct: 76 },
+            { name: "Đồ uống & bánh", metric: "Lớp POI", pct: 58 },
+          ];
+
+    return [
+      {
+        id: "coffee-gap",
+        label: "Vùng trống cà phê Hà Nội",
+        tag: "POI × Dân cư",
+        prompt: "Tìm phường đông dân, thu nhập cao nhưng ít quán cà phê tại Hà Nội",
+        coord: "21.0285°N · 105.8542°E",
+        pin: { x: 104, y: 68 },
+        rows: [
+          { name: "Quy mô dân số", metric: "Cấp Phường/Xã", pct: 92 },
+          { name: "Thu nhập bình quân", metric: "Chuỗi 2020–2025", pct: 84 },
+          { name: "Mật độ quán cà phê", metric: "Giao cắt POI", pct: 74 },
+        ],
+      },
+      {
+        id: "fnb-rank",
+        label: "So sánh F&B nội thành",
+        tag: "Xếp hạng",
+        prompt: "So sánh quy mô dân số và mật độ F&B các phường trung tâm Hà Nội",
+        coord: "21.0338°N · 105.8141°E",
+        pin: { x: 186, y: 76 },
+        rows: fnbRows,
+      },
+      {
+        id: "lineage",
+        label: "Biến động sáp nhập 07/2025",
+        tag: "Phả hệ",
+        prompt: "Tổng quan biến động sáp nhập các tỉnh thành từ mốc 07/2025",
+        coord: "16.0544°N · 108.2022°E",
+        pin: { x: 128, y: 136 },
+        rows: [
+          { name: "34 Tỉnh / Thành phố", metric: "Từ 63 tỉnh cũ", pct: 100 },
+          { name: "3.321 Phường / Xã", metric: "Mô hình 2 cấp", pct: 88 },
+          { name: "Chuỗi 2020–2025", metric: "Quy đổi đồng bộ", pct: 80 },
+        ],
+      },
+    ];
+  }, [poiCategories]);
+
+  const current = scenarios[activeIdx] ?? scenarios[0]!;
+
   return (
-    <div className={`${styles.glassPanel} ${styles.pipelineStage}`}>
-      <div className={styles.sectionHeaderRow}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-          <span className={styles.welcomeTag}>
-            <WebgisAiIcon size={14} />
-            <span>WebGIS AI</span>
-          </span>
-          <h2 style={{ margin: 0, fontSize: "1.15rem", fontWeight: 730 }}>
-            Luồng phân tích &amp; điều khiển bản đồ tự động
-          </h2>
+    <div className={styles.aiStage}>
+      <div className={styles.aiStageLeft}>
+        <div className={styles.aiStageBrand}>
+          <WebgisAiIcon size={30} />
+          <h2>WebGIS AI</h2>
         </div>
 
-        <button
-          type="button"
-          className={styles.btnAccent}
-          onClick={() =>
-            onLaunchPrompt("Xếp hạng 10 phường đông dân nhất tại Hà Nội kèm mật độ cơ sở ăn uống")
-          }
-        >
-          <WebgisAiIcon size={15} />
-          <span>Chạy thử trên bản đồ</span>
-        </button>
+        <div className={styles.aiScenarios} role="tablist" aria-label="Kịch bản phân tích WebGIS AI">
+          {scenarios.map((item, idx) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={activeIdx === idx}
+              data-active={activeIdx === idx}
+              className={styles.scenarioBtn}
+              onClick={() => setActiveIdx(idx)}
+            >
+              <span>{item.label}</span>
+              <span className={styles.scenarioTag}>{item.tag}</span>
+            </button>
+          ))}
+        </div>
+
+        <div>
+          <button type="button" className={styles.btnPrimary} onClick={() => onLaunchPrompt(current.prompt)}>
+            <span>Chạy trên bản đồ</span>
+            <ArrowRightIcon size={14} />
+          </button>
+        </div>
       </div>
 
-      <div className={styles.pipelineFlowGrid}>
-        <div className={styles.pipelineStepCard}>
-          <div className={styles.stepHead}>
-            <span className={styles.stepNum}>01</span>
-            <ArrowRightIcon size={14} style={{ color: "#516d81" }} />
-          </div>
-          <strong>Câu hỏi tiếng Việt</strong>
-          <div className={styles.miniSchematicPreview}>
-            <svg width="100%" height="44" viewBox="0 0 180 44" fill="none" aria-hidden="true">
-              <rect x="8" y="6" width="164" height="32" rx="10" fill="#08876a" />
-              <circle cx="24" cy="22" r="4" fill="#bbf7d0" />
-              <rect x="35" y="16" width="96" height="4.5" rx="2.2" fill="#ffffff" />
-              <rect x="35" y="24" width="64" height="4" rx="2" fill="#a7f3d0" />
-            </svg>
-          </div>
+      <div className={styles.aiConsole}>
+        <div className={styles.consoleQuery}>
+          <span className={styles.pulseDot} aria-hidden="true" />
+          <span>{current.prompt}</span>
         </div>
 
-        <div className={styles.pipelineStepCard}>
-          <div className={styles.stepHead}>
-            <span className={styles.stepNum}>02</span>
-            <ArrowRightIcon size={14} style={{ color: "#516d81" }} />
+        <div className={styles.consoleGrid}>
+          <div className={styles.consoleResults}>
+            {current.rows.map((row, idx) => (
+              <div key={row.name} className={styles.consoleResultRow}>
+                <div className={styles.consoleResultTop}>
+                  <span className={styles.consoleResultName}>
+                    <span className={styles.rankNum}>0{idx + 1}</span>
+                    {row.name}
+                  </span>
+                  <span className={styles.consoleResultMetric}>{row.metric}</span>
+                </div>
+                <div className={styles.consoleBarBg} aria-hidden="true">
+                  <div className={styles.consoleBarFill} style={{ width: `${row.pct}%` }} />
+                </div>
+              </div>
+            ))}
           </div>
-          <strong>Giao cắt đa lớp dữ liệu</strong>
-          <div className={styles.miniSchematicPreview}>
-            <svg width="100%" height="44" viewBox="0 0 180 44" fill="none" aria-hidden="true">
-              <rect x="4" y="11" width="52" height="22" rx="6" fill="#e6f6f2" stroke="#08876a" />
-              <text x="30" y="25" textAnchor="middle" fill="#066d56" fontSize="9" fontWeight="700">Địa giới</text>
-              <line x1="56" y1="22" x2="64" y2="22" stroke="#08876a" strokeWidth="1.4" />
-              <rect x="64" y="11" width="52" height="22" rx="6" fill="#eaf2fb" stroke="#2563a8" />
-              <text x="90" y="25" textAnchor="middle" fill="#1e4b7a" fontSize="9" fontWeight="700">Dân cư</text>
-              <line x1="116" y1="22" x2="124" y2="22" stroke="#08876a" strokeWidth="1.4" />
-              <rect x="124" y="11" width="52" height="22" rx="6" fill="#fbeee9" stroke="#ea580c" />
-              <text x="150" y="25" textAnchor="middle" fill="#b44c3a" fontSize="9" fontWeight="700">POI</text>
-            </svg>
-          </div>
-        </div>
 
-        <div className={styles.pipelineStepCard}>
-          <div className={styles.stepHead}>
-            <span className={styles.stepNum}>03</span>
-            <ArrowRightIcon size={14} style={{ color: "#516d81" }} />
-          </div>
-          <strong>Biểu đồ &amp; Bảng xếp hạng</strong>
-          <div className={styles.miniSchematicPreview}>
-            <svg width="100%" height="44" viewBox="0 0 180 44" fill="none" aria-hidden="true">
-              <rect x="14" y="24" width="22" height="14" rx="3" fill="#76d7be" />
-              <rect x="46" y="12" width="22" height="26" rx="3" fill="#08876a" />
-              <rect x="78" y="18" width="22" height="20" rx="3" fill="#13ad8a" />
-              <rect x="110" y="6" width="22" height="32" rx="3" fill="#066d56" />
-              <rect x="142" y="15" width="22" height="23" rx="3" fill="#34d399" />
-            </svg>
-          </div>
-        </div>
+          <div className={styles.consoleMap} aria-hidden="true">
+            <svg viewBox="0 0 280 190" fill="none">
+              <defs>
+                <radialGradient id="hubHotspotGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#14b890" stopOpacity="0.48" />
+                  <stop offset="100%" stopColor="#14b890" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <path
+                d="M0 42 L280 58 M0 112 L280 96 M0 156 L280 166 M66 0 L48 190 M152 0 L166 190 M228 0 L214 190"
+                stroke="#ffffff"
+                strokeOpacity="0.06"
+                strokeWidth="1"
+              />
+              <polygon
+                points="48,38 134,26 154,92 64,108"
+                fill="#0c9b79"
+                fillOpacity="0.22"
+                stroke="#34d399"
+                strokeWidth="1.4"
+              />
+              <polygon
+                points="142,32 232,44 218,124 156,96"
+                fill="#2563a8"
+                fillOpacity="0.16"
+                stroke="#60a5fa"
+                strokeOpacity="0.55"
+                strokeWidth="1.2"
+              />
+              <polygon
+                points="66,112 156,98 184,162 84,172"
+                fill="#0c9b79"
+                fillOpacity="0.12"
+                stroke="#34d399"
+                strokeOpacity="0.45"
+                strokeWidth="1.2"
+              />
 
-        <div className={styles.pipelineStepCard}>
-          <div className={styles.stepHead}>
-            <span className={styles.stepNum}>04</span>
-            <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "#08876a" }}>Tức thì</span>
-          </div>
-          <strong>Bay tới &amp; Khoanh vùng bản đồ</strong>
-          <div className={styles.miniSchematicPreview}>
-            <svg width="100%" height="44" viewBox="0 0 180 44" fill="none" aria-hidden="true">
-              <circle cx="90" cy="22" r="17" fill="#08876a" fillOpacity="0.12" stroke="#08876a" strokeDasharray="3 2" />
-              <circle cx="90" cy="22" r="9" fill="#08876a" fillOpacity="0.22" stroke="#08876a" />
-              <circle cx="90" cy="22" r="3.5" fill="#ea580c" />
-              <line x1="65" y1="22" x2="77" y2="22" stroke="#066d56" strokeWidth="1.3" />
-              <line x1="103" y1="22" x2="115" y2="22" stroke="#066d56" strokeWidth="1.3" />
+              <circle cx={current.pin.x} cy={current.pin.y} r="44" fill="url(#hubHotspotGlow)" />
+              <circle
+                cx={current.pin.x}
+                cy={current.pin.y}
+                r="19"
+                stroke="#5eead4"
+                strokeWidth="1.3"
+                strokeDasharray="3 3"
+              />
+              <circle cx={current.pin.x} cy={current.pin.y} r="4.5" fill="#e85d2a" stroke="#ffffff" strokeWidth="1.6" />
+              <circle cx="186" cy="76" r="3.5" fill="#34d399" />
+              <circle cx="128" cy="136" r="3.5" fill="#34d399" />
             </svg>
+            <span className={styles.consoleMapPill}>{current.coord}</span>
           </div>
         </div>
       </div>
@@ -587,49 +711,118 @@ export function AiWorkflowSchematic({
 }
 
 /* ============================================================================
-   5. ISOMETRIC 3-LAYER STACK SCHEMATIC (Custom GeoJSON Overlay)
+   5. INTERACTIVE ISOMETRIC 3-LAYER STACK (Custom GeoJSON Overlay)
    ============================================================================ */
 
-export function IsometricLayerStackCard() {
-  return (
-    <article className={`${styles.glassPanel} ${styles.layerStackCard}`}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
-        <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 720 }}>
-          Chồng lớp GeoJSON riêng
-        </h3>
+const ISO_LAYERS = [
+  { id: 0, label: "Cửa hàng của bạn", idx: "01", color: "#067a5f" },
+  { id: 1, label: "Lưới H3 & Đối thủ", idx: "02", color: "#e85d2a" },
+  { id: 2, label: "Địa giới & Dân cư", idx: "03", color: "#3b82f6" },
+] as const;
 
-        <Link href="/map?tab=custom-layers" className={styles.btnGlassSm}>
-          <UploadIcon size={13} />
-          <span>Tải lớp riêng</span>
+export function IsometricLayerStackCard() {
+  const [activeLayer, setActiveLayer] = useState(0);
+
+  return (
+    <article className={`${styles.surfaceCard} ${styles.panelPad}`}>
+      <div className={styles.panelHead}>
+        <h3 className={styles.panelTitle}>Chồng lớp GeoJSON</h3>
+        <Link href="/map?tab=custom-layers" className={styles.btnGhost}>
+          <span>Tải tệp</span>
+          <ArrowUpIcon size={12} />
         </Link>
       </div>
 
-      <div className={styles.diagramCanvasBox} style={{ padding: "0.75rem" }}>
-        <svg
-          viewBox="0 0 460 206"
-          style={{ width: "100%", height: "auto", display: "block" }}
-          role="img"
-          aria-label="Sơ đồ 3 lớp bản đồ chồng lên nhau"
-        >
-          <rect x="0" y="0" width="460" height="206" rx="12" fill="#f5f9fc" />
+      <div className={styles.isoWrap}>
+        <div className={styles.isoCanvas}>
+          <svg
+            viewBox="0 0 360 170"
+            className={styles.diagramSvg}
+            fill="none"
+            role="img"
+            aria-label="Sơ đồ 3 lớp bản đồ chồng lên nhau"
+          >
+            <g
+              className={styles.isoPlate}
+              data-lifted={activeLayer === 2}
+              onMouseEnter={() => setActiveLayer(2)}
+              onClick={() => setActiveLayer(2)}
+            >
+              <polygon points="46,126 180,90 314,126 180,162" fill="#edf4fc" stroke="#60a5fa" strokeWidth="1.4" />
+              <line x1="113" y1="108" x2="247" y2="144" stroke="#93c5fd" strokeDasharray="3 3" />
+            </g>
 
-          <polygon points="62,152 198,116 324,152 188,188" fill="#eaf2fb" stroke="#60a5fa" strokeWidth="1.5" />
-          <line x1="130" y1="134" x2="256" y2="170" stroke="#93c5fd" strokeDasharray="3 3" />
-          <text x="338" y="156" fill="#1e4b7a" fontSize="11" fontWeight="700">3. Địa giới &amp; Dân cư</text>
+            <g
+              className={styles.isoPlate}
+              data-lifted={activeLayer === 1}
+              onMouseEnter={() => setActiveLayer(1)}
+              onClick={() => setActiveLayer(1)}
+            >
+              <polygon
+                points="46,88 180,52 314,88 180,124"
+                fill="rgba(255, 245, 235, 0.94)"
+                stroke="#f59e0b"
+                strokeWidth="1.4"
+              />
+              <circle cx="170" cy="88" r="16" fill="#f59e0b" fillOpacity="0.2" />
+              <circle cx="204" cy="84" r="10" fill="#e85d2a" fillOpacity="0.24" />
+            </g>
 
-          <polygon points="62,104 198,68 324,104 188,140" fill="rgba(253, 243, 231, 0.9)" stroke="#f59e0b" strokeWidth="1.5" />
-          <circle cx="188" cy="104" r="18" fill="#f59e0b" fillOpacity="0.22" />
-          <circle cx="216" cy="100" r="11" fill="#ea580c" fillOpacity="0.26" />
-          <text x="338" y="108" fill="#9a3412" fontSize="11" fontWeight="700">2. Lưới H3 &amp; Đối thủ</text>
+            <g
+              className={styles.isoPlate}
+              data-lifted={activeLayer === 0}
+              onMouseEnter={() => setActiveLayer(0)}
+              onClick={() => setActiveLayer(0)}
+            >
+              <polygon
+                points="46,50 180,14 314,50 180,86"
+                fill="rgba(232, 248, 242, 0.96)"
+                stroke="#067a5f"
+                strokeWidth="1.8"
+              />
+              <line
+                x1="154"
+                y1="48"
+                x2="154"
+                y2="124"
+                stroke="#067a5f"
+                strokeDasharray="2.5 2.5"
+                strokeOpacity="0.45"
+              />
+              <line
+                x1="210"
+                y1="54"
+                x2="210"
+                y2="130"
+                stroke="#067a5f"
+                strokeDasharray="2.5 2.5"
+                strokeOpacity="0.45"
+              />
+              <circle cx="154" cy="48" r="4.5" fill="#067a5f" stroke="#ffffff" strokeWidth="1.6" />
+              <circle cx="210" cy="54" r="4.5" fill="#067a5f" stroke="#ffffff" strokeWidth="1.6" />
+              <circle cx="184" cy="36" r="4" fill="#e85d2a" stroke="#ffffff" strokeWidth="1.5" />
+            </g>
+          </svg>
+        </div>
 
-          <polygon points="62,56 198,20 324,56 188,92" fill="rgba(230, 246, 242, 0.94)" stroke="#08876a" strokeWidth="1.8" />
-          <line x1="168" y1="54" x2="168" y2="150" stroke="#08876a" strokeDasharray="2.5 2.5" strokeOpacity="0.65" />
-          <line x1="220" y1="60" x2="220" y2="156" stroke="#08876a" strokeDasharray="2.5 2.5" strokeOpacity="0.65" />
-          <circle cx="168" cy="54" r="4.5" fill="#08876a" stroke="#ffffff" strokeWidth="1.5" />
-          <circle cx="220" cy="60" r="4.5" fill="#08876a" stroke="#ffffff" strokeWidth="1.5" />
-          <circle cx="196" cy="44" r="4" fill="#08876a" stroke="#ffffff" strokeWidth="1.5" />
-          <text x="338" y="58" fill="#066d56" fontSize="11" fontWeight="700">1. Cửa hàng của bạn</text>
-        </svg>
+        <div className={styles.isoLegend}>
+          {ISO_LAYERS.map((layer) => (
+            <button
+              key={layer.id}
+              type="button"
+              className={styles.isoLegendItem}
+              data-active={activeLayer === layer.id}
+              onMouseEnter={() => setActiveLayer(layer.id)}
+              onClick={() => setActiveLayer(layer.id)}
+            >
+              <span className={styles.isoLegendLeft}>
+                <span className={styles.poiDot} style={{ backgroundColor: layer.color }} aria-hidden="true" />
+                <span>{layer.label}</span>
+              </span>
+              <span className={styles.isoIdx}>{layer.idx}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </article>
   );

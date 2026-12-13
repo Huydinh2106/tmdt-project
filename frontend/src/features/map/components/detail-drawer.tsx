@@ -292,7 +292,7 @@ export function DetailDrawer(props: FeatureDetailProps) {
           <div className="gis-detail-cta-row" data-split={splitHeroCtas || undefined}>
             {props.userId ? (
               <button type="button" className="gis-ask-ai-primary" onClick={askAiAboutSelection}>
-                <WebgisAiIcon size={15} />
+                <WebgisAiIcon size={14} tone="mono" />
                 <span>{splitHeroCtas ? "Phân tích với AI" : "Phân tích bằng WebGIS AI"}</span>
               </button>
             ) : (
