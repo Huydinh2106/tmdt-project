@@ -160,6 +160,15 @@ export function formatH3SourceLabel(source: string): string {
   return source;
 }
 
+export const h3Sectors = [
+  { key: "fnb", label: "Ẩm thực & Đồ uống" },
+  { key: "retail", label: "Bán lẻ & Tiêu dùng" },
+  { key: "health", label: "Y tế & Sức khỏe" },
+  { key: "finance", label: "Ngân hàng & Tài chính" },
+  { key: "education", label: "Giáo dục & Đào tạo" },
+  { key: "anchor", label: "Văn phòng · Lưu trú · Giao thông" },
+];
+
 export const defaultH3Metrics: H3MetricDefinition[] = [
   {
     key: "poiCount",
@@ -252,6 +261,17 @@ export const defaultH3Metrics: H3MetricDefinition[] = [
     missingLabel: "Chưa có ước tính thu nhập cho ô này",
     stops: zipStops(INCOME_THRESHOLDS, H3_INCOME_COLORS),
   },
+  ...h3Sectors.map(({ key, label }) => ({
+    key: `potential.${key}`,
+    label: `Tiềm năng · ${label}`,
+    shortLabel: `Tiềm năng · ${label}`,
+    unit: "người/điểm",
+    scopeDescription:
+      "Dân số ước tính chia cho số điểm cùng ngành trên toàn ô. Giá trị cao cho thấy nhiều cư dân trên mỗi điểm cạnh tranh. Ô có 0 điểm không tính được tỷ lệ.",
+    zeroLabel: "0 người/điểm — dân số ước tính bằng 0",
+    missingLabel: "Thiếu dữ liệu dân số hoặc số điểm cùng ngành",
+    stops: zipStops([0, 100, 500, 1500, 5000], ["#fef3c7", "#fbbf24", "#f97316", "#db2777", "#701a75"]),
+  })),
 ];
 
 export function choroplethForH3Metric(
@@ -304,7 +324,7 @@ export function choroplethForH3Metric(
     stops,
     fallbackColor: H3_NO_DATA_COLOR,
     label: activeMetric.shortLabel,
-    unit: activeMetric.unit,
+    unit: activeMetric.key.startsWith("sectors.") ? "điểm/ô" : activeMetric.unit,
     contextLabel: contextParts.join(" · "),
   };
 }

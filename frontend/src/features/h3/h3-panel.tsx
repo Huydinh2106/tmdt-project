@@ -14,6 +14,7 @@ import type { FeaturePanelProps } from "@/features/map/types/workspace-contracts
 import { useFilterStore, type H3FilterState } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import { resolveH3Dataset } from "./dataset-selection";
+import { PotentialRanking } from "./potential-ranking";
 import { listH3DatasetOptions } from "./repository";
 import {
   choroplethForH3Metric,
@@ -23,6 +24,7 @@ import {
   H3_FOCUS_ZOOM,
   H3_MIN_ZOOM,
   H3_NO_DATA_COLOR,
+  h3Sectors,
   pickClosestH3Resolution,
   recommendedH3ResolutionForZoom,
 } from "./types";
@@ -41,7 +43,7 @@ export function H3Panel({
   userId,
   configured,
   viewport,
-  selectedAdminUnit,
+  onSelectFeature,
   onNavigateTab,
 }: FeaturePanelProps) {
   const [replacementNotice, setReplacementNotice] = useState("");
@@ -70,6 +72,9 @@ export function H3Panel({
     : [defaultH3Metrics[0]];
   const metricOptions = availableMetrics.length > 0 ? availableMetrics : [defaultH3Metrics[0]];
   const activeMetric = metricOptions.find(({ key }) => key === h3Filter.metric) ?? metricOptions[0];
+  const [mode, sector] = activeMetric.key.split(".");
+  const sectorOptions = h3Sectors.filter(({ key }) => metricOptions.some((m) => m.key === `${mode}.${key}`));
+  const modes = [...new Set(metricOptions.map(({ key }) => key.split(".")[0]))];
 
   const zoomRecommended = viewport ? autoH3Resolution : recommendedH3ResolutionForZoom(undefined);
   const closestZoomResolution = pickClosestH3Resolution(resolutions, zoomRecommended) ?? zoomRecommended;
@@ -137,9 +142,10 @@ export function H3Panel({
   const resolutionFarFromZoom = Boolean(
     selected && !belowMinZoom && Math.abs(selected.resolution - closestZoomResolution) >= 2,
   );
+  const showRanking = mode === "potential" && filterApplied && h3LayerVisible &&
+    h3ZoomActive && viewport && viewport.zoom >= H3_MIN_ZOOM;
 
-  const areaText = selectedAdminUnit ? `khu vực ${selectedAdminUnit.name}` : "khung nhìn bản đồ hiện tại";
-  const aiPrompt = `Phân tích mức độ tập trung thị trường theo chỉ số "${activeMetric.label}" trên lưới lục giác cấp ${effectiveResolution} tại ${areaText} và gợi ý điểm nóng tiềm năng`;
+  const aiPrompt = `Phân tích ${activeMetric.label} (${activeScale.unit}) trong vùng xem, cấp ${effectiveResolution}, kỳ ${selected?.periodStart}, nguồn ${selected?.source}. ${activeMetric.scopeDescription}`;
 
   if (!configured || !userId) {
     return (
@@ -170,17 +176,34 @@ export function H3Panel({
               <span className="gis-field">
                 <select
                   disabled={!selected}
-                  value={activeMetric.key}
-                  onChange={(event) => changeFilter({ metric: event.target.value })}
+                  value={mode}
+                  onChange={(event) => {
+                    const next = event.target.value;
+                    const preferred = metricOptions.find((m) => m.key === `${next}.${sector}`)
+                      ?? metricOptions.find((m) => m.key.split(".")[0] === next);
+                    if (preferred) changeFilter({ metric: preferred.key });
+                  }}
                 >
-                  {metricOptions.map((metric) => (
-                    <option key={metric.key} value={metric.key}>
-                      {metric.label} ({metric.unit})
+                  {modes.map((key) => (
+                    <option key={key} value={key}>
+                      {key === "sectors" ? "Mật độ theo ngành (điểm/ô)"
+                        : key === "potential" ? "Tiềm năng (người/điểm)"
+                        : metricOptions.find((m) => m.key === key)?.label}
                     </option>
                   ))}
                 </select>
               </span>
             </label>
+            {sector && (
+              <label>
+                <span>Nhóm ngành</span>
+                <span className="gis-field">
+                  <select value={sector} onChange={(event) => changeFilter({ metric: `${mode}.${event.target.value}` })}>
+                    {sectorOptions.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+                  </select>
+                </span>
+              </label>
+            )}
           </div>
         </>
       }
@@ -296,13 +319,13 @@ export function H3Panel({
         {selected && (
           <section className="gis-chart-card" aria-label={`Thang màu ${activeMetric.label}`}>
             <div className="gis-chart-header">
-              <h3>Thang màu Cấp {selected.resolution}</h3>
+              <h3>{activeMetric.shortLabel} ({activeScale.unit})</h3>
               {typeof selected.cellCount === "number" && (
                 <span className="gis-chart-meta">
                   {number.format(selected.cellCount)} ô
-                  {typeof selected.zeroCellCount === "number" && selected.zeroCellCount > 0
+                  {mode === "poiCount" && typeof selected.zeroCellCount === "number" && selected.zeroCellCount > 0
                     ? ` (gồm ${number.format(selected.zeroCellCount)} ô 0 điểm)`
-                    : " có dữ liệu"}
+                    : " trong bộ dữ liệu"}
                 </span>
               )}
             </div>
@@ -339,10 +362,23 @@ export function H3Panel({
               </span>
               <span>
                 <i style={{ backgroundColor: H3_NO_DATA_COLOR }} aria-hidden="true" />
-                Chưa có dữ liệu
+                {mode === "potential" ? "Thiếu dữ liệu hoặc 0 điểm" : "Chưa có dữ liệu"}
               </span>
             </div>
+            <p className="gis-small-note">{activeMetric.scopeDescription}</p>
           </section>
+        )}
+
+        {showRanking && selected && viewport && (
+          <PotentialRanking
+            userId={userId}
+            viewport={viewport}
+            dataset={selected}
+            metric={activeMetric.key}
+            onSelectFeature={onSelectFeature}
+            onNavigateTab={onNavigateTab}
+            aiPrompt={aiPrompt}
+          />
         )}
 
         <p className="gis-small-note">
@@ -373,9 +409,9 @@ export function H3Panel({
           <H3GridIcon size={20} />
           <p>Chưa có bộ dữ liệu lưới H3 khả dụng trong hệ thống.</p>
         </div>
-      ) : (
+      ) : showRanking ? null : (
         <ContextualAiCta
-          label="Nhờ WebGIS AI phân tích mật độ lưới vùng này"
+          label="Nhờ WebGIS AI phân tích vùng này"
           prompt={aiPrompt}
           onNavigateTab={onNavigateTab}
         />
