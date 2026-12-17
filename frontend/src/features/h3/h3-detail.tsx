@@ -1,18 +1,10 @@
 "use client";
 
 import { formatViDate, type FeatureDetailProps } from "@/features/map/types/workspace-contracts";
-import { defaultH3Metrics, formatH3ResolutionLabel, formatH3SourceLabel } from "./types";
+import { ContextualAiCta } from "@/components/workspace-panel/panel-primitives";
+import { defaultH3Metrics, formatH3ResolutionLabel, formatH3SourceLabel, h3Sectors } from "./types";
 
 const number = new Intl.NumberFormat("vi-VN");
-
-const SECTOR_ROWS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: "fnb", label: "Ẩm thực & Đồ uống" },
-  { key: "retail", label: "Bán lẻ & Tiêu dùng" },
-  { key: "health", label: "Y tế & Sức khỏe" },
-  { key: "finance", label: "Ngân hàng & Tài chính" },
-  { key: "education", label: "Giáo dục & Đào tạo" },
-  { key: "anchor", label: "Văn phòng · Lưu trú · Giao thông" },
-];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -24,7 +16,7 @@ function asFiniteNumber(value: unknown): number | null {
   return null;
 }
 
-export function H3Detail({ selection }: FeatureDetailProps) {
+export function H3Detail({ selection, onNavigateTab }: FeatureDetailProps) {
   const props = selection.feature.properties ?? {};
   const metricKey = typeof props.metricKey === "string" && props.metricKey ? props.metricKey : "poiCount";
   const metricDef = defaultH3Metrics.find(({ key }) => key === metricKey) ?? defaultH3Metrics[0];
@@ -35,15 +27,23 @@ export function H3Detail({ selection }: FeatureDetailProps) {
   const popEst = metricsObj ? asFiniteNumber(metricsObj.populationEst) : null;
   const incomeEst = metricsObj ? asFiniteNumber(metricsObj.incomeEst) : null;
 
+  const potential = metricKey.startsWith("potential.");
+  const sector = metricKey.split(".")[1];
+  const competitors = sectorsObj && sector
+    ? asFiniteNumber(sectorsObj[sector]) ??
+      (!(sector in sectorsObj) && asFiniteNumber(metricsObj?.poiCount) !== null ? 0 : null)
+    : null;
   const sectorEntries = sectorsObj
-    ? SECTOR_ROWS.map((row) => ({
+    ? h3Sectors.map((row) => ({
         ...row,
         count: asFiniteNumber(sectorsObj[row.key]) ?? 0,
       })).filter((row) => row.count > 0)
     : [];
 
   let valueLabel = metricDef?.missingLabel ?? "Chưa có dữ liệu";
-  if (metricValue === 0 && metricDef) {
+  if (potential && competitors === 0) {
+    valueLabel = "Chưa tính được tỷ lệ vì ô này có 0 điểm cùng ngành.";
+  } else if (metricValue === 0 && metricDef) {
     valueLabel = metricDef.zeroLabel;
   } else if (metricValue !== null) {
     valueLabel = [number.format(metricValue), metricDef?.unit].filter(Boolean).join(" ");
@@ -58,6 +58,12 @@ export function H3Detail({ selection }: FeatureDetailProps) {
             <strong>{valueLabel}</strong>
           </dd>
         </div>
+        {potential && competitors !== null && (
+          <div>
+            <dt>Điểm cạnh tranh cùng ngành</dt>
+            <dd>{number.format(competitors)} điểm</dd>
+          </div>
+        )}
         {popEst !== null && metricKey !== "populationEst" && (
           <div>
             <dt>Dân số ước tính</dt>
@@ -102,6 +108,13 @@ export function H3Detail({ selection }: FeatureDetailProps) {
       )}
 
       {metricDef && <p className="gis-small-note">{metricDef.scopeDescription}</p>}
+      {potential && (
+        <ContextualAiCta
+          label="Hỏi WebGIS AI về tiềm năng ô này"
+          onNavigateTab={onNavigateTab}
+          prompt={`Phân tích ${metricDef.label} ở ô ${props.h3Index}, cấp ${props.resolution}, kỳ ${props.periodStart}, nguồn ${props.source}. Dân số ước tính: ${popEst ?? "chưa rõ"}, số điểm cạnh tranh: ${competitors ?? "chưa rõ"}. Kết quả: ${valueLabel}. Nêu các hạn chế cần kiểm chứng.`}
+        />
+      )}
     </div>
   );
 }
