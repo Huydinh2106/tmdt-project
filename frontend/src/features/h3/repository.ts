@@ -1,3 +1,7 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { isFeatureCollection } from "@/features/layers/geojson";
+import type { MapViewport } from "@/features/map/types/map-provider";
+import type { Database, Json } from "@/lib/supabase/database.types";
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
 import type { H3DatasetOption } from "./types";
 
@@ -57,4 +61,39 @@ export async function listH3DatasetOptions(signal: AbortSignal): Promise<H3Datas
     if (a.resolution !== b.resolution) return a.resolution - b.resolution;
     return a.source.localeCompare(b.source, "vi");
   });
+}
+
+// Local RPC contract until the Cloud types are regenerated after review.
+type RankingDatabase = Database & {
+  public: {
+    Functions: {
+      rank_h3_potential: {
+        Args: {
+          p_west: number; p_south: number; p_east: number; p_north: number;
+          p_period: string; p_resolution: number; p_source: string; p_metric: string;
+        };
+        Returns: Json;
+      };
+    };
+  };
+};
+
+export async function rankH3Potential(
+  dataset: H3DatasetOption,
+  metric: string,
+  viewport: MapViewport,
+  signal: AbortSignal,
+) {
+  const client = getSupabaseBrowser() as SupabaseClient<RankingDatabase>;
+  const { data, error } = await client.rpc("rank_h3_potential", {
+    p_west: viewport.west, p_south: viewport.south, p_east: viewport.east, p_north: viewport.north,
+    p_period: dataset.periodStart, p_resolution: dataset.resolution, p_source: dataset.source, p_metric: metric,
+  }).abortSignal(signal);
+  if (error) throw error;
+  if (!isFeatureCollection(data)) throw new Error("Invalid H3 ranking");
+  return data.features.filter(({ properties: p }) =>
+    p?.metricKey === metric && p.source === dataset.source && p.periodStart === dataset.periodStart &&
+    p.resolution === dataset.resolution && typeof p.h3Index === "string" &&
+    typeof p.metricValue === "number" && Number.isFinite(p.metricValue) && p.metricValue > 0,
+  );
 }
