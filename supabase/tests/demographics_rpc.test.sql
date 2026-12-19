@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
-select plan(8);
+select plan(14);
 
 insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-000000000071', 'demo-tester@example.test');
@@ -79,6 +79,7 @@ insert into public.demographics_timeseries (admin_unit_id, period_start, period_
   ('70000000-0000-4000-8000-000000000002', date '2025-07-01', date '2026-07-01', 'A-Proposal Pop', 8800000, null, null),
   ('70000000-0000-4000-8000-000000000002', date '2025-07-01', date '2026-07-01', 'Z-VHLSS Income', null, 2400000, 8374000),
   ('70000000-0000-4000-8000-000000000003', date '2024-01-01', date '2025-01-01', 'NSO Old A', 1200000, 300000, 5000000),
+  ('70000000-0000-4000-8000-000000000003', date '2025-01-01', date '2025-07-01', 'Latest A', 0, null, null),
   ('70000000-0000-4000-8000-000000000005', date '2025-07-01', date '2026-07-01', 'New AB Pop', 2500000, null, null),
   ('70000000-0000-4000-8000-000000000006', date '2025-01-01', date '2026-01-01', 'SAE Ward', 68500, 19500, 9200000);
 
@@ -144,7 +145,7 @@ select ok(
   'get_layer_geojson merges latest non-null population, households, and income across sources'
 );
 
--- 6. rank_market_units resolves non-null income even when latest alphabetically-first row only had population
+-- 7. rank_market_units resolves non-null income even when latest alphabetically-first row only had population
 select ok(
   exists (
     select 1
@@ -156,6 +157,56 @@ select ok(
       and (item->>'incomePerCapitaMonthlyVnd')::numeric = 8374000
   ),
   'rank_market_units resolves non-null income and population simultaneously'
+);
+
+-- A filter must constrain every lookup, including fallback values.
+select ok(
+  public.get_layer_geojson('dan-so', 105, 20.5, 106, 21.5, 7, date '2025-10-01', 'province',
+    '{"source":"A-Proposal Pop"}')->'features' @>
+    '[{"id":"70000000-0000-4000-8000-000000000002","properties":{
+      "population":8800000,"households":null,"incomePerCapitaMonthlyVnd":null
+    }}]'::jsonb,
+  'Source filter excludes observations from other sources in the same period'
+);
+
+select ok(
+  public.get_layer_geojson('dan-so', 105, 20.5, 106, 21.5, 7, date '2024-10-01', 'province',
+    '{"periodStart":"2024-01-01"}')->'features' @>
+    '[{"id":"70000000-0000-4000-8000-000000000001","properties":{
+      "population":null,"households":2365632,"incomePerCapitaMonthlyVnd":7550000
+    }}]'::jsonb,
+  'Period filter merges sources within the selected period only'
+);
+
+select ok(
+  public.get_layer_geojson('dan-so', 106.1, 20.5, 106.4, 21.5, 7, date '2025-04-01', 'province')->'features' @>
+    '[{"id":"70000000-0000-4000-8000-000000000003","properties":{
+      "population":0,"households":300000,"incomePerCapitaMonthlyVnd":5000000
+    }}]'::jsonb,
+  'Unfiltered map keeps the latest zero and fills only missing indicators from earlier periods'
+);
+
+select ok(
+  public.rank_market_units(date '2024-10-01', 'province', null, null, 8000000, 7000000, 'income_desc', 15, 'fnb')
+    ->'items' @> '[{"id":"70000000-0000-4000-8000-000000000001","population":8587100,
+      "households":2365632,"incomePerCapitaMonthlyVnd":7550000,
+      "periodStart":"2024-01-01","demographicsSource":"NSO Income"}]'::jsonb,
+  'Income ranking attributes mixed periods to the income observation with a POI sector selected'
+);
+
+select ok(
+  public.rank_market_units(date '2025-04-01', 'province', null, null, 0, 5000000, 'population_desc')
+    ->'items' @> '[{"id":"70000000-0000-4000-8000-000000000003","population":0,
+      "households":300000,"incomePerCapitaMonthlyVnd":5000000,
+      "periodStart":"2025-01-01","demographicsSource":"Latest A"}]'::jsonb,
+  'Population ranking uses the latest zero and attributes it to the correct period and source'
+);
+
+select ok(
+  public.rank_market_units(date '2025-10-01', 'province')->'items' @>
+    '[{"id":"70000000-0000-4000-8000-000000000005","population":2500000,
+      "households":null,"incomePerCapitaMonthlyVnd":null}]'::jsonb,
+  'Ranking does not take missing indicators from an unrelated administrative version after a merger'
 );
 
 reset role;
