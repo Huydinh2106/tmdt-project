@@ -15,7 +15,6 @@ import {
   FocusIcon,
   PlusIcon,
   ResetIcon,
-  SwapIcon,
   WebgisAiIcon,
 } from "@/components/icons";
 import {
@@ -234,24 +233,13 @@ export function AdminUnitPanel({
 
   // Potential Finder ("Tìm tiềm năng") local controls
   const [rankGoal, setRankGoal] = useState<AdminRankGoal>("underserved");
-  const [rankLevel, setRankLevel] = useState<"commune" | "province">("commune");
   const [rankCategory, setRankCategory] = useState<string>("");
   const [presetHighPop, setPresetHighPop] = useState(false);
   const [presetHighIncome, setPresetHighIncome] = useState(false);
-  const [rankScopeGlobal, setRankScopeGlobal] = useState(false);
 
   const canQuery = Boolean(userId && configured);
   const isCurrentPeriod = referenceDate >= "2025-07-01";
   const isHistoricalPreset = referenceDate === HISTORICAL_PRESET_DATE;
-
-  const activeDrilledProvince =
-    drilledProvince &&
-    adminLevelFilter !== "district" &&
-    isUnitValidOnDate(drilledProvince.validFrom, drilledProvince.validTo, referenceDate)
-      ? drilledProvince
-      : null;
-
-  const baseBrowseLevel: AdminLevel = adminLevelFilter === "district" ? "district" : "province";
 
   useEffect(() => {
     if (!dateOpen) return;
@@ -284,11 +272,11 @@ export function AdminUnitPanel({
     };
   }, [dateOpen]);
 
-  // 1. Nationwide provinces (34 current / 63 historical) or historical districts
+  // 1. Hanoi city versions and ward directory
   const provinceDirectory = useQuery({
-    queryKey: adminUnitsSearchQueryKey(userId, "", referenceDate, baseBrowseLevel, 100),
+    queryKey: adminUnitsSearchQueryKey(userId, "", referenceDate, "province", 1),
     queryFn: ({ signal }) =>
-      searchAdminUnits({ query: "", asOfDate: referenceDate, level: baseBrowseLevel, limit: 100 }, signal),
+      searchAdminUnits({ query: "", asOfDate: referenceDate, level: "province", limit: 1 }, signal),
     enabled: canQuery,
     staleTime: 5 * 60_000,
   });
@@ -296,15 +284,24 @@ export function AdminUnitPanel({
   const provinces = useMemo(() => provinceDirectory.data?.items ?? [], [provinceDirectory.data]);
   const provinceIds = useMemo(() => provinces.map((p) => p.id), [provinces]);
 
+  // Let a ward name or code open the local directory directly from the city card.
+  const city = provinces[0];
+  const filterText = searchText(localQuery.trim());
+  const searchWards = city && filterText && regionChip !== "pinned" &&
+    !searchText(city.name).includes(filterText) && !city.code.includes(filterText);
+  const activeDrilledProvince = isCurrentPeriod && adminLevelFilter !== "province"
+    ? (drilledProvince ?? (adminLevelFilter === "commune" || searchWards ? city : null))
+    : null;
+
   // 2. Exact commune count per province (cached 10 min)
   const communeCountsQuery = useQuery({
     queryKey: ["admin-commune-counts", userId, referenceDate, provinceIds],
     queryFn: ({ signal }) => getCommuneCountsByProvince(provinceIds, referenceDate, signal),
-    enabled: canQuery && baseBrowseLevel === "province" && provinceIds.length > 0,
+    enabled: canQuery && provinceIds.length > 0,
     staleTime: 10 * 60_000,
   });
 
-  // 3. Drilled province's communes (up to ~280 communes, lightweight metadata without geometry)
+  // 3. Hanoi's 126 wards and communes without geometry
   const drilledCommunesQuery = useQuery({
     queryKey: ["admin-province-communes", userId, activeDrilledProvince?.id, referenceDate],
     queryFn: ({ signal }) =>
@@ -345,7 +342,7 @@ export function AdminUnitPanel({
   const provincePoisQuery = useQuery({
     queryKey: ["admin-province-pois", userId, referenceDate],
     queryFn: ({ signal }) => getPoiCountsForProvinces(referenceDate, signal),
-    enabled: canQuery && baseBrowseLevel === "province" && provinces.length > 0,
+    enabled: canQuery && provinces.length > 0,
     staleTime: 5 * 60_000,
   });
 
@@ -379,12 +376,7 @@ export function AdminUnitPanel({
           ? "income_desc"
           : "population_desc";
 
-  const scopedRankProvince: AdminSearchItem | null =
-    !rankScopeGlobal && rankLevel === "commune"
-      ? (activeDrilledProvince ?? (selectedAdminUnit?.level === "province" ? selectedAdminUnit : null))
-      : null;
-
-  const minPopThreshold = presetHighPop ? (rankLevel === "province" ? 2_500_000 : 50_000) : null;
+  const minPopThreshold = presetHighPop ? 50_000 : null;
   const minIncomeThreshold = presetHighIncome ? 7_500_000 : null;
   const effectiveRankCategory = rankGoal === "wealth" ? "" : rankCategory;
 
@@ -393,8 +385,7 @@ export function AdminUnitPanel({
       "admin-rank-market",
       userId,
       referenceDate,
-      rankLevel,
-      scopedRankProvince?.id ?? null,
+      "hanoi-communes",
       effectiveRankCategory,
       minPopThreshold,
       minIncomeThreshold,
@@ -404,8 +395,6 @@ export function AdminUnitPanel({
       rankAdminMarketUnits(
         {
           asOfDate: referenceDate,
-          level: rankLevel,
-          parentId: scopedRankProvince?.id ?? null,
           poiCategory: effectiveRankCategory || undefined,
           minPopulation: minPopThreshold,
           minIncome: minIncomeThreshold,
@@ -550,8 +539,8 @@ export function AdminUnitPanel({
     return max;
   }, [choroplethMode, demographicsMetricsQuery.data, filteredBrowseItems, resolvePoiCount]);
 
-  function defaultLimitForBrowse(drilled: boolean, level: AdminLevel): number {
-    return drilled || level === "district" ? INITIAL_DRILLED_CARDS : INITIAL_PROVINCE_CARDS;
+  function defaultLimitForBrowse(drilled: boolean): number {
+    return drilled ? INITIAL_DRILLED_CARDS : INITIAL_PROVINCE_CARDS;
   }
 
   function handleSelectColorMode(nextMode: AdminChoroplethMode) {
@@ -565,17 +554,17 @@ export function AdminUnitPanel({
     setDrilledProvince(province);
     setLocalQuery("");
     setVisibleLimit(INITIAL_DRILLED_CARDS);
-    setRankScopeGlobal(false);
-    if (adminLevelFilter === "province" || adminLevelFilter === "district") {
+    if (adminLevelFilter === "province") {
       setAdminLevelFilter("auto");
     }
     void pickUnit(province);
   }
 
   function handleExitDrilldown() {
+    if (adminLevelFilter === "commune") setAdminLevelFilter("auto");
     setDrilledProvince(null);
     setLocalQuery("");
-    setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
+    setVisibleLimit(defaultLimitForBrowse(false));
     setProvinceDrilldownActive(false);
   }
 
@@ -665,7 +654,7 @@ export function AdminUnitPanel({
           configured={configured}
           icon={AdminBoundaryIcon}
           title="Địa bàn & nhân khẩu học"
-          description="Đăng nhập để khám phá tỉnh/thành phố, khoan sâu phường/xã, tô màu bản đồ theo dân số/thu nhập và đối chiếu trực tiếp tối đa 4 địa bàn."
+          description="Đăng nhập để khám phá 126 phường, xã Hà Nội, tô màu bản đồ theo dân số/thu nhập và đối chiếu trực tiếp tối đa 4 địa bàn."
         />
       </PanelShell>
     );
@@ -683,8 +672,7 @@ export function AdminUnitPanel({
     view === "browse" &&
     !provinceDirectory.isPending &&
     !provinceDirectory.isError &&
-    Boolean(!coverage || (coverage.hasAnyUnits && coverage.hasUnitsOnDate)) &&
-    !(baseBrowseLevel === "district" && provinces.length === 0);
+    Boolean(!coverage || (coverage.hasAnyUnits && coverage.hasUnitsOnDate));
 
   const selectedUnitValid = Boolean(
     selectedAdminUnit && isUnitValidOnDate(selectedAdminUnit.validFrom, selectedAdminUnit.validTo, referenceDate),
@@ -715,11 +703,7 @@ export function AdminUnitPanel({
     </button>
   );
 
-  const unitTypeNoun = activeDrilledProvince
-    ? "phường, xã"
-    : baseBrowseLevel === "district"
-      ? "quận, huyện"
-      : "tỉnh, thành phố";
+  const unitTypeNoun = activeDrilledProvince ? "phường, xã" : "thành phố";
 
   const countLabel =
     regionChip === "pinned" && !activeDrilledProvince
@@ -766,21 +750,21 @@ export function AdminUnitPanel({
                   ariaLabel={
                     activeDrilledProvince
                       ? `Lọc phường/xã trong ${activeDrilledProvince.name}`
-                      : "Lọc nhanh tên tỉnh hoặc mã địa bàn"
+                      : "Tìm địa bàn Hà Nội theo tên hoặc mã"
                   }
                   placeholder={
                     activeDrilledProvince
                       ? `Lọc xã/phường trong ${shortUnitName(activeDrilledProvince.name)}…`
-                      : "Lọc tên tỉnh hoặc mã…"
+                      : "Lọc theo tên hoặc mã…"
                   }
                   value={localQuery}
                   onChange={(next) => {
                     setLocalQuery(next);
-                    setVisibleLimit(defaultLimitForBrowse(Boolean(activeDrilledProvince), baseBrowseLevel));
+                    setVisibleLimit(defaultLimitForBrowse(Boolean(activeDrilledProvince)));
                   }}
                   onClear={() => {
                     setLocalQuery("");
-                    setVisibleLimit(defaultLimitForBrowse(Boolean(activeDrilledProvince), baseBrowseLevel));
+                    setVisibleLimit(defaultLimitForBrowse(Boolean(activeDrilledProvince)));
                   }}
                 />
               </div>
@@ -813,7 +797,6 @@ export function AdminUnitPanel({
                   title="Địa giới hành chính hiện hành (từ 01/07/2025)"
                   onClick={() => {
                     setReferenceDate(todayIsoDate());
-                    if (adminLevelFilter === "district") setAdminLevelFilter("auto");
                   }}
                 >
                   Hiện hành
@@ -825,6 +808,7 @@ export function AdminUnitPanel({
                   title="Địa giới hành chính trước đợt sắp xếp 01/07/2025"
                   onClick={() => {
                     setReferenceDate(HISTORICAL_PRESET_DATE);
+                    setAdminLevelFilter("auto");
                     setDrilledProvince(null);
                   }}
                 >
@@ -843,7 +827,10 @@ export function AdminUnitPanel({
                       onChange={(event) => {
                         const next = event.target.value;
                         setReferenceDate(next);
-                        if (next && next < "2025-07-01") setDrilledProvince(null);
+                        if (next && next < "2025-07-01") {
+                          setAdminLevelFilter("auto");
+                          setDrilledProvince(null);
+                        }
                       }}
                     />
                   </span>
@@ -858,13 +845,12 @@ export function AdminUnitPanel({
                       onChange={(event) => {
                         const nextLevel = event.target.value as "auto" | AdminLevel;
                         setAdminLevelFilter(nextLevel);
-                        if (nextLevel === "district") setDrilledProvince(null);
+                        if (nextLevel === "province") setDrilledProvince(null);
                       }}
                     >
                       <option value="auto">Tự động theo zoom</option>
-                      <option value="province">Tỉnh / TP</option>
-                      <option value="commune">Phường / Xã</option>
-                      <option value="district">Quận / Huyện (cũ)</option>
+                      <option value="province">Thành phố</option>
+                      <option value="commune" disabled={!isCurrentPeriod}>Phường / Xã</option>
                     </select>
                   </span>
                 </label>
@@ -1042,28 +1028,13 @@ export function AdminUnitPanel({
                 </button>
               )}
             </div>
-          ) : baseBrowseLevel === "district" && provinces.length === 0 ? (
-            <div className="gis-empty">
-              <AdminBoundaryIcon size={20} />
-              <p>Cấp Quận / Huyện không có đơn vị hiệu lực tại ngày {formatDisplayDate(referenceDate)}.</p>
-              <button
-                type="button"
-                className="gis-neutral-button gis-inline-cta"
-                onClick={() => {
-                  setAdminLevelFilter("auto");
-                  if (isCurrentPeriod) setReferenceDate(HISTORICAL_PRESET_DATE);
-                }}
-              >
-                {isCurrentPeriod ? "Xem mốc trước 07/2025" : "Về chế độ tự động"}
-              </button>
-            </div>
           ) : (
             <>
               {/* Drilled-down Province Summary Header */}
               {activeDrilledProvince && (
                 <div className={styles.drillHero}>
                   <button type="button" className={styles.backLink} onClick={handleExitDrilldown}>
-                    ← Tất cả {intFmt.format(provinces.length)} tỉnh, thành phố
+                    ← Về cấp thành phố
                   </button>
                   <div>
                     <div className={styles.drillTitle}>{activeDrilledProvince.name}</div>
@@ -1129,7 +1100,7 @@ export function AdminUnitPanel({
                       aria-pressed={regionChip === "all"}
                       onClick={() => {
                         setRegionChip("all");
-                        setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
+                        setVisibleLimit(defaultLimitForBrowse(false));
                       }}
                     >
                       Tất cả ({intFmt.format(provinces.length)})
@@ -1140,7 +1111,7 @@ export function AdminUnitPanel({
                       aria-pressed={regionChip === "pinned"}
                       onClick={() => {
                         setRegionChip("pinned");
-                        setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
+                        setVisibleLimit(defaultLimitForBrowse(false));
                       }}
                     >
                       Đã ghim{pinnedUnits.length > 0 ? ` (${pinnedUnits.length})` : ""}
@@ -1153,7 +1124,7 @@ export function AdminUnitPanel({
                         aria-pressed={regionChip === region}
                         onClick={() => {
                           setRegionChip(region);
-                          setVisibleLimit(defaultLimitForBrowse(false, baseBrowseLevel));
+                          setVisibleLimit(defaultLimitForBrowse(false));
                         }}
                       >
                         {shortRegionLabel(region)}
@@ -1490,28 +1461,7 @@ export function AdminUnitPanel({
 
           {/* 1-Tap Quick Filter Chips */}
           <div className={styles.filterWrap}>
-            <button
-              type="button"
-              className={styles.chip}
-              aria-pressed="true"
-              onClick={() => setRankLevel((prev) => (prev === "commune" ? "province" : "commune"))}
-            >
-              Cấp: {rankLevel === "commune" ? "Phường / Xã" : "Tỉnh / TP"} <SwapIcon size={11} />
-            </button>
-
-            {rankLevel === "commune" &&
-              (activeDrilledProvince ?? (selectedAdminUnit?.level === "province" ? selectedAdminUnit : null)) && (
-                <button
-                  type="button"
-                  className={`${styles.chip} ${styles.chipAccent}`}
-                  aria-pressed={!rankScopeGlobal}
-                  onClick={() => setRankScopeGlobal((prev) => !prev)}
-                >
-                  {scopedRankProvince
-                    ? `Trong ${shortUnitName(scopedRankProvince.name)}`
-                    : "Phạm vi: Toàn quốc"}
-                </button>
-              )}
+            <span className={styles.chip}>Phường, xã Hà Nội</span>
 
             <button
               type="button"
@@ -1519,7 +1469,7 @@ export function AdminUnitPanel({
               aria-pressed={presetHighPop}
               onClick={() => setPresetHighPop((prev) => !prev)}
             >
-              Dân đông ({rankLevel === "commune" ? ">50k" : ">2,5tr"})
+              Từ 50.000 dân
             </button>
 
             <button
@@ -1573,14 +1523,14 @@ export function AdminUnitPanel({
             <div className="gis-empty">
               <AdminBoundaryIcon size={20} />
               <p>Không có địa bàn nào thỏa đồng thời các điều kiện lọc hiện tại.</p>
-              {(presetHighPop || presetHighIncome || scopedRankProvince) && (
+              {(presetHighPop || presetHighIncome || rankCategory) && (
                 <button
                   type="button"
                   className="gis-neutral-button gis-inline-cta"
                   onClick={() => {
                     setPresetHighPop(false);
                     setPresetHighIncome(false);
-                    setRankScopeGlobal(true);
+                    setRankCategory("");
                   }}
                 >
                   Mở rộng điều kiện lọc
@@ -1591,11 +1541,6 @@ export function AdminUnitPanel({
             <>
               <div className={styles.metaRow}>
                 <span>Top {rankQuery.data.length} đề xuất phù hợp</span>
-                {scopedRankProvince && (
-                  <button type="button" className="gis-text-button" onClick={() => setRankScopeGlobal(true)}>
-                    Xem toàn quốc
-                  </button>
-                )}
               </div>
 
               <ol className={styles.cardList} aria-label="Danh sách địa bàn tiềm năng">

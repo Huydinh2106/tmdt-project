@@ -69,7 +69,7 @@ export function LandingPage({
             <AppLogo size={36} tone="brand" className={styles.brandLogo} />
             <span className={styles.brandText}>
               <strong>WebGIS</strong>
-              <small>Thị trường Việt Nam</small>
+              <small>Thị trường Hà Nội</small>
             </span>
           </Link>
 
@@ -86,7 +86,7 @@ export function LandingPage({
           </nav>
 
           <div className={styles.navActions}>
-            <Link href="/map" className={styles.btnGhost}>
+            <Link href="/map" className={styles.btnGhost} aria-label="Mở bản đồ">
               <MapViewIcon size={16} />
               <span>Mở bản đồ</span>
             </Link>
@@ -94,7 +94,7 @@ export function LandingPage({
               <span>Đăng nhập</span>
             </Link>
             <Link href="/register" className={styles.btnPrimary}>
-              <span>Bắt đầu ngay</span>
+              <span>Đăng ký</span>
             </Link>
           </div>
         </div>
@@ -116,12 +116,12 @@ export function LandingPage({
           <div>
             <span className={styles.heroPill}>
               <AdminBoundaryIcon size={14} />
-              <span>Nền tảng Phân tích Không gian &amp; Thị trường Việt Nam</span>
+              <span>Nền tảng Phân tích Không gian &amp; Thị trường Hà Nội</span>
             </span>
 
             <h1 id="landing-hero-title" className={styles.heroTitle}>
               Định vị cơ hội thị trường trên{" "}
-              <span className={styles.heroAccent}>bản đồ số Việt Nam</span>
+              <span className={styles.heroAccent}>bản đồ số Hà Nội</span>
             </h1>
 
             <p className={styles.heroDesc}>
@@ -142,19 +142,19 @@ export function LandingPage({
 
             <div className={styles.heroStats}>
               <div className={styles.heroStatCard}>
-                <strong>34 Tỉnh/TP · 3.321 Phường/Xã</strong>
-                <span>Địa giới hiệu lực hiện hành sau 01/07/2025</span>
+                <strong>51 phường · 75 xã</strong>
+                <span>Địa giới Hà Nội từ ngày 01/07/2025</span>
               </div>
               <div className={styles.heroStatCard}>
-                <strong>63 Tỉnh/TP lịch sử</strong>
-                <span>Đối chiếu biến động trước sáp nhập 07/2025</span>
+                <strong>Dân số 2020–2025</strong>
+                <span>Theo dõi dân cư và thu nhập theo năm</span>
               </div>
               <div className={styles.heroStatCard}>
-                <strong>73.800+ Điểm kinh doanh</strong>
-                <span>Chuẩn hóa phân nhóm và mật độ theo địa bàn</span>
+                <strong>Hơn 84.000 địa điểm</strong>
+                <span>Khám phá 6 ngành trong 126 phường, xã</span>
               </div>
               <div className={styles.heroStatCard}>
-                <strong>Lưới nhiệt 16 cấp</strong>
+                <strong>Lưới nhiệt 5 cấp</strong>
                 <span>Phóng từ quy mô vùng tới từng cụm tuyến phố</span>
               </div>
             </div>
@@ -214,8 +214,8 @@ export function LandingPage({
                       }}
                     >
                       <div style={{ padding: "0.75rem", borderRadius: "0.8rem", background: "#f5f8fb", border: "1px solid rgba(15,46,72,0.08)" }}>
-                        <small style={{ color: "#49667b", fontSize: "0.72rem" }}>Trước sáp nhập</small>
-                        <strong style={{ display: "block", marginTop: "0.15rem", fontSize: "0.95rem" }}>63 Tỉnh / TP</strong>
+                        <small style={{ color: "#49667b", fontSize: "0.72rem" }}>Trước 01/07/2025</small>
+                        <strong style={{ display: "block", marginTop: "0.15rem", fontSize: "0.95rem" }}>TP. Hà Nội</strong>
                         <span style={{ fontSize: "0.73rem", color: "#49667b" }}>Giai đoạn 2020 – 06/2025</span>
                       </div>
 
@@ -226,17 +226,17 @@ export function LandingPage({
                       <div style={{ padding: "0.75rem", borderRadius: "0.8rem", background: "#eef8f5", border: "1px solid rgba(8,135,106,0.22)" }}>
                         <small style={{ color: "#066d56", fontSize: "0.72rem" }}>Hiện hành</small>
                         <strong style={{ display: "block", marginTop: "0.15rem", fontSize: "0.95rem", color: "#066d56" }}>
-                          34 Tỉnh · 3.321 Xã
+                          126 phường, xã
                         </strong>
-                        <span style={{ fontSize: "0.73rem", color: "#08876a" }}>Nối chuỗi lịch sử 1-1</span>
+                        <span style={{ fontSize: "0.73rem", color: "#08876a" }}>51 phường và 75 xã</span>
                       </div>
                     </div>
                   </div>
 
                   <div className={styles.previewKpiRow}>
                     <div className={styles.previewKpi}>
-                      <small>Ánh xạ chuyển tiếp</small>
-                      <strong>63 tuyến</strong>
+                      <small>Phạm vi</small>
+                      <strong>Hà Nội</strong>
                     </div>
                     <div className={styles.previewKpi}>
                       <small>Chuỗi nhân khẩu</small>
@@ -307,7 +307,7 @@ export function LandingPage({
                   <div className={styles.previewKpiRow}>
                     <div className={styles.previewKpi}>
                       <small>Phân giải thích ứng</small>
-                      <strong>16 cấp</strong>
+                      <strong>5 cấp</strong>
                     </div>
                     <div className={styles.previewKpi}>
                       <small>Chế độ quan sát</small>
@@ -407,8 +407,7 @@ export function LandingPage({
               </span>
               <h3>Địa giới hành chính &amp; Lịch sử biến động 07/2025</h3>
               <p>
-                Chuyển đổi tức thì giữa ranh giới trước và sau sáp nhập, tra cứu tiền thân - kế thừa của từng đơn vị hành chính và
-                tự động điều chỉnh cấp hiển thị từ Tỉnh/TP tới Phường/Xã.
+                Xem ranh giới Hà Nội theo thời kỳ và khám phá 126 phường, xã. Tô màu theo dân số, thu nhập hoặc số địa điểm.
               </p>
             </article>
 
@@ -525,7 +524,7 @@ export function LandingPage({
         </section>
 
         <footer className={styles.footer}>
-          <span>WebGIS Thị trường Việt Nam · Không gian phân tích dữ liệu địa lý và thị trường</span>
+          <span>WebGIS Thị trường Hà Nội · Không gian phân tích dữ liệu địa lý và thị trường</span>
           <div className={styles.footerLinks}>
             <Link href="/map">Bản đồ trực tuyến</Link>
             <Link href="/login">Đăng nhập</Link>

@@ -15,7 +15,7 @@ export default function LoadingHome() {
             </div>
           </div>
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-44 animate-pulse rounded-full bg-white/80" />
+            <div className="hidden h-9 w-44 animate-pulse rounded-full bg-white/80 sm:block" />
             <div className="h-9 w-28 animate-pulse rounded-full bg-[#cdeee3]" />
           </div>
         </div>

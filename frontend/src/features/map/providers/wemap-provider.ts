@@ -9,6 +9,7 @@ import type {
   Marker,
   Popup,
 } from "wemap-gl-js/esm";
+import { hanoiBounds } from "@/features/admin-units/hanoi";
 import { defaultH3Metrics, H3_NO_DATA_COLOR } from "@/features/h3/types";
 import { featureName, formatFeatureSubtitle } from "@/features/layers/geojson";
 import {
@@ -26,10 +27,14 @@ import type {
   MapOverlay,
   MapProvider,
 } from "../types/map-provider";
-import { regionalStyle, vietnamLabels } from "./regional-style";
+import { regionalStyle, regionalLabels } from "./regional-style";
 
-export const VIETNAM_BOUNDS: LngLatBoundsLike = [[101.7, 7.0], [118.4, 24.0]];
-const VIETNAM_MAX_BOUNDS: LngLatBoundsLike = [[88.0, -5.0], [130.0, 35.0]];
+const HANOI_BOUNDS: LngLatBoundsLike = [
+  [hanoiBounds.west, hanoiBounds.south],
+  [hanoiBounds.east, hanoiBounds.north],
+];
+// Leave enough space for the side panels and tall mobile viewports.
+const HANOI_MAX_BOUNDS: LngLatBoundsLike = [[104.35, 19.7], [107.0, 22.25]];
 const VIEW_PADDING = 32;
 const SHAPE_NAMES = [
   "fill",
@@ -2360,7 +2365,7 @@ function makeController(
     resetView: (options) => {
       clearHover();
       map.fitBounds(
-        VIETNAM_BOUNDS,
+        HANOI_BOUNDS,
         { padding: options?.padding ?? VIEW_PADDING, duration: options?.duration ?? 400 },
         PROGRAMMATIC_CAMERA_EVENT,
       );
@@ -2403,12 +2408,12 @@ export const wemapProvider: MapProvider = {
     const map = new WeMap({
       container,
       style,
-      bounds: VIETNAM_BOUNDS,
+      bounds: HANOI_BOUNDS,
       fitBoundsOptions: { padding: VIEW_PADDING },
       minZoom: 3,
       maxZoom: fallbackBasemap ? 14 : 20,
       renderWorldCopies: false,
-      maxBounds: VIETNAM_MAX_BOUNDS,
+      maxBounds: HANOI_MAX_BOUNDS,
       refreshExpiredTiles: false,
       minTileCacheSize: 120,
       maxTileCacheSize: 600,
@@ -2429,7 +2434,7 @@ export const wemapProvider: MapProvider = {
       .getCanvas()
       .setAttribute(
         "aria-label",
-        "Bản đồ tương tác Việt Nam. Dùng phím mũi tên để di chuyển và phím cộng hoặc trừ để thu phóng.",
+        "Bản đồ tương tác Hà Nội. Dùng phím mũi tên để di chuyển và phím cộng hoặc trừ để thu phóng.",
       );
     try {
       await waitForMap(map, signal);
@@ -2439,7 +2444,7 @@ export const wemapProvider: MapProvider = {
     }
 
     if (fallbackBasemap) {
-      for (const { text, at, type } of vietnamLabels) {
+      for (const { text, at, type } of regionalLabels) {
         const element = document.createElement("span");
         element.className = `gis-map-label ${type ?? ""}`;
         element.textContent = text;

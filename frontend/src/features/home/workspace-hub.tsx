@@ -68,7 +68,7 @@ const HERO_PROMPT_SUGGESTIONS = [
   },
   {
     short: "Sáp nhập 07/2025",
-    full: "Tổng quan biến động sáp nhập các tỉnh thành từ mốc 07/2025",
+    full: "Giải thích thay đổi địa giới Hà Nội từ tháng 7/2025",
   },
 ] as const;
 
@@ -315,7 +315,7 @@ export function WorkspaceHub({
               <h1 id="hero-showcase-heading" className={styles.heroTitle}>
                 Phân tích không gian
                 <br />
-                &amp; thị trường <span className={styles.heroAccentWord}>Việt Nam</span>
+                &amp; thị trường <span className={styles.heroAccentWord}>Hà Nội</span>
               </h1>
 
               <form onSubmit={handleHeroPromptSubmit} className={styles.aiComposer}>
@@ -355,16 +355,16 @@ export function WorkspaceHub({
               <div className={styles.heroMetrics} aria-label="Quy mô dữ liệu">
                 <Link href="/map?tab=admin" className={styles.heroMetricItem}>
                   <span className={styles.heroMetricVal}>
-                    {summary ? numberFmt.format(summary.adminUnits) : "34 · 3.321"}
+                    {summary ? numberFmt.format(summary.adminUnits) : "126"}
                   </span>
                   <span className={styles.heroMetricLabel}>
-                    {summary ? "Địa bàn" : "Tỉnh · Phường/Xã"}
+                    Phường, xã
                   </span>
                 </Link>
 
                 <Link href="/map?tab=poi" className={styles.heroMetricItem}>
                   <span className={styles.heroMetricVal}>
-                    {summary ? numberFmt.format(summary.pois) : "73.800+"}
+                    {summary ? numberFmt.format(summary.pois) : "84.000+"}
                   </span>
                   <span className={styles.heroMetricLabel}>Điểm POI</span>
                 </Link>
@@ -578,7 +578,7 @@ export function WorkspaceHub({
                         </div>
 
                         <div className={styles.dockItemMeta}>
-                          <span className={styles.metaTag}>{conv.contextUnitName ?? "Toàn quốc"}</span>
+                          <span className={styles.metaTag}>{conv.contextUnitName ?? "Hà Nội"}</span>
                           <span>
                             {numberFmt.format(conv.messageCount)} tin · {formatShortDate(conv.lastMessageAt ?? conv.updatedAt)}
                           </span>

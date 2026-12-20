@@ -1,3 +1,4 @@
+import { hanoiBounds } from "@/features/admin-units/hanoi";
 import type { LeftWorkspaceTab } from "./types/workspace-contracts";
 
 export type MapLaunchPreset = "hanoi-fnb" | "admin-lineage" | "h3-hotspot" | "buffer-site";
@@ -100,8 +101,8 @@ export function parseMapLaunchParams(
     parsed.prompt = prompt.slice(0, 500);
   }
 
-  const lat = parseFiniteInRange(raw.lat, 6, 25);
-  const lng = parseFiniteInRange(raw.lng, 100, 120);
+  const lat = parseFiniteInRange(raw.lat, hanoiBounds.south, hanoiBounds.north);
+  const lng = parseFiniteInRange(raw.lng, hanoiBounds.west, hanoiBounds.east);
   if (lat !== undefined && lng !== undefined) {
     parsed.lat = lat;
     parsed.lng = lng;

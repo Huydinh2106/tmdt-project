@@ -107,7 +107,7 @@ export async function createReportPdf(report: AreaReport) {
   const pages = pdf.getNumberOfPages();
   for (let page = 1; page <= pages; page += 1) {
     pdf.setPage(page);
-    text("WebGIS Việt Nam", margin, 288, 8, muted);
+    text("WebGIS Hà Nội", margin, 288, 8, muted);
     text(`${page} / ${pages}`, 180, 288, 8, muted);
   }
   return pdf.output("blob");

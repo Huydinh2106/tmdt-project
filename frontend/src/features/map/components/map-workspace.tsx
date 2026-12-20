@@ -109,7 +109,7 @@ function WorkspaceBrand({ size, title }: { size: number; title?: string }) {
     <Link
       href="/?hub=1"
       className="gis-brand gis-brand-link"
-      title={title ?? "Quay về Trang chủ WebGIS Thị trường Việt Nam"}
+      title={title ?? "Quay về Trang chủ WebGIS Thị trường Hà Nội"}
       aria-label="Quay về Trang chủ"
     >
       <span className="gis-brand-mark">
@@ -117,7 +117,7 @@ function WorkspaceBrand({ size, title }: { size: number; title?: string }) {
       </span>
       <div className="gis-brand-text">
         <strong>WebGIS</strong>
-        <small>Thị trường Việt Nam</small>
+        <small>Thị trường Hà Nội</small>
       </div>
     </Link>
   );
@@ -690,7 +690,7 @@ export function MapWorkspace({
     }
   }, [data.layers, setSelectedAdminUnit, setSelection]);
 
-  // Zooming out only exits commune drilldown so nationwide provinces appear again
+  // Zooming out only exits commune drilldown so the city boundary appears again
   // without wiping the user's active admin unit, demographics, or POI scope.
   const handleExitProvinceScope = useCallback(() => {
     setProvinceDrilldownActive(false);
@@ -1123,7 +1123,7 @@ export function MapWorkspace({
       <a href="#gis-main" className="gis-skip">
         Đến không gian bản đồ
       </a>
-      <h1 className="sr-only">Bản đồ thị trường Việt Nam</h1>
+      <h1 className="sr-only">Bản đồ thị trường Hà Nội</h1>
 
       <header className="gis-header">
         <div className="gis-header-left">
@@ -1170,7 +1170,7 @@ export function MapWorkspace({
       >
         <div ref={leftDockRef} className="gis-left-dock" id="gis-left-dock">
           <div className="gis-dock-header">
-            <WorkspaceBrand size={32} title="WebGIS — Thị trường Việt Nam" />
+            <WorkspaceBrand size={32} title="WebGIS — Thị trường Hà Nội" />
             <button
               type="button"
               className="gis-icon gis-neutral-button gis-panel-toggle gis-dock-collapse"

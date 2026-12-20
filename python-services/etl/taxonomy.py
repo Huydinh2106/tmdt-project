@@ -1,8 +1,7 @@
-"""Shared metro definitions, 6-sector POI taxonomy, and geometry helpers for WebGIS ETL.
+"""Hanoi market scope, 6-sector POI taxonomy, and geometry helpers for WebGIS ETL.
 
 Single source of truth reused by:
-- ``etl.pois_osm_geofabrik`` (multi-city, multi-sector POI extraction from Geofabrik OSM PBF)
-- ``etl.demographics_metro`` (multi-city WorldPop R2025A + NSO calibrated SAE series)
+- ``etl.pois_osm_geofabrik`` (multi-sector POI extraction from Geofabrik OSM PBF)
 - ``etl.h3_market_grid`` (compact Res 6-10 multi-metric H3 grid with zero-filled Res 7-8 coverage)
 """
 
@@ -34,50 +33,9 @@ CACHE_ROOT = SERVICE_ROOT / ".cache"
 ADMIN_CACHE = CACHE_ROOT / "admin_boundaries"
 
 
-@dataclass(frozen=True)
-class MetroConfig:
-    code: str
-    slug: str
-    name: str
-    expected_wards: int
-    ancestor_codes: tuple[str, ...]
-    cbd_lon_lat: tuple[float, float]
-    worldpop_bbox: tuple[float, float, float, float]  # (west, south, east, north)
-
-
-METRO_CONFIGS: dict[str, MetroConfig] = {
-    "01": MetroConfig(
-        code="01",
-        slug="hanoi",
-        name="Thành phố Hà Nội",
-        expected_wards=126,
-        ancestor_codes=("01",),
-        cbd_lon_lat=(105.8480, 21.0285),
-        worldpop_bbox=(105.24, 20.50, 106.06, 21.43),
-    ),
-    "48": MetroConfig(
-        code="48",
-        slug="danang",
-        name="Thành phố Đà Nẵng",
-        expected_wards=94,
-        ancestor_codes=("48", "49"),  # Đà Nẵng + Quảng Nam
-        cbd_lon_lat=(108.2208, 16.0678),
-        # Mainland + Cù Lao Chàm (excludes far offshore Hoàng Sa archipelago from WorldPop raster crop)
-        worldpop_bbox=(107.18, 14.90, 108.80, 16.25),
-    ),
-    "79": MetroConfig(
-        code="79",
-        slug="hcmc",
-        name="Thành phố Hồ Chí Minh",
-        expected_wards=168,
-        ancestor_codes=("79", "74", "77"),  # TP.HCM + Bình Dương + Bà Rịa - Vũng Tàu
-        cbd_lon_lat=(106.7009, 10.7769),
-        # Covers TP.HCM, Bình Dương, BR-VT mainland & Côn Đảo
-        worldpop_bbox=(106.10, 8.55, 107.65, 11.55),
-    ),
-}
-
-DEFAULT_METRO_CODES: tuple[str, ...] = ("01", "48", "79")
+HANOI_CODE = "01"
+HANOI_NAME = "Thành phố Hà Nội"
+DEFAULT_METRO_CODES: tuple[str, ...] = (HANOI_CODE,)
 
 # 6-sector taxonomy aligned with frontend POI & H3 metric definitions.
 SECTOR_ORDER: tuple[str, ...] = ("fnb", "retail", "health", "finance", "education", "anchor")
@@ -119,6 +77,8 @@ def load_metro_units(
 ) -> tuple[dict[str, MultiPolygon], list[MetroWard]]:
     """Load post-2025 province polygons and child ward/commune polygons for selected metro codes."""
     targets = tuple(str(c).zfill(2) for c in province_codes)
+    if targets != DEFAULT_METRO_CODES:
+        raise ValueError("Chỉ hỗ trợ địa bàn Hà Nội (01).")
     units_json = download_cached(POST2025_UNITS_URL, ADMIN_CACHE / "vn_units_post2025.json")
     geojson_zip = download_cached(POST2025_GEOJSON_ZIP_URL, ADMIN_CACHE / "vn_provinces_wards_geojson.zip")
 
@@ -157,7 +117,7 @@ def load_metro_units(
             wcode = str(props.get("code") or Path(entry).stem.split("_")[0]).zfill(5)
             pcode, pname, wname = ward_meta.get(
                 wcode,
-                (parent_code, METRO_CONFIGS[parent_code].name if parent_code in METRO_CONFIGS else parent_code, str(props.get("fullName") or props.get("name") or wcode)),
+                (parent_code, HANOI_NAME if parent_code == HANOI_CODE else parent_code, str(props.get("fullName") or props.get("name") or wcode)),
             )
             low = wname.lower()
             kind = "Phường" if low.startswith("phường") else ("Đặc khu" if low.startswith("đặc khu") else "Xã")

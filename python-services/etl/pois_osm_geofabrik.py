@@ -1,4 +1,4 @@
-"""Offline multi-city, multi-sector POI ETL powered by Geofabrik Vietnam OSM PBF.
+"""Offline Hanoi multi-sector POI ETL powered by Geofabrik Vietnam OSM PBF.
 
 Downloads ``vietnam-latest.osm.pbf`` once into ``python-services/.cache/osm/`` (zero API limits,
 Data © OpenStreetMap contributors, ODbL 1.0), streams both point nodes and polygon centroids
@@ -7,8 +7,7 @@ classifies them into the 6 standardized business sectors, attaches post-2025 ``a
 via spatial join, deduplicates node/way overlaps, and writes compact JSONB attributes.
 
 By default, Hà Nội F&B (``01:fnb``) is skipped so existing curated WeMap F&B rows
-(``source = 'wemap'``) stay untouched without duplication, while Hà Nội gets the 5 new sectors
-and TP.HCM (``79``) + Đà Nẵng (``48``) receive all 6 sectors.
+(``source = 'wemap'``) stay untouched without duplication, while Hà Nội gets the 5 additional sectors.
 
 Usage (from python-services/):
     .venv/Scripts/python -m etl.pois_osm_geofabrik                 # download (cached) + extract + report (dry-run)
@@ -45,7 +44,7 @@ from .db_env import (
 from .taxonomy import (
     CACHE_ROOT,
     DEFAULT_METRO_CODES,
-    METRO_CONFIGS,
+    HANOI_NAME,
     MetroWard,
     SECTOR_ORDER,
     classify_osm_poi,
@@ -232,7 +231,7 @@ def extract_metro_pois(
     print(
         "Đã nạp địa giới 2025: "
         + ", ".join(
-            f"{METRO_CONFIGS[c].name} ({sum(1 for w in wards if w.province_code == c)} xã/phường)"
+            f"{HANOI_NAME} ({sum(1 for w in wards if w.province_code == c)} xã/phường)"
             for c in province_codes
         ),
         flush=True,
@@ -244,7 +243,7 @@ def extract_metro_pois(
     collector.apply_file(str(pbf_path), locations=True, idx="flex_mem")
     print(
         f"  ... quét xong trong {time.monotonic() - started:.1f}s: "
-        f"{len(collector.raw_candidates):,} ứng viên trong bbox 3 thành phố.",
+        f"{len(collector.raw_candidates):,} ứng viên trong bbox Hà Nội.",
         flush=True,
     )
 
@@ -277,7 +276,7 @@ def extract_metro_pois(
         else:
             pcode = next((code for code, pg in prov_prepped.items() if pg.contains(pt)), "")
             if not pcode:
-                dropped["ngoài ranh giới 3 thành phố"] += 1
+                dropped["ngoài ranh giới Hà Nội"] += 1
                 continue
 
         if (pcode, cand["sector"]) in skip_pairs:
@@ -322,15 +321,7 @@ def extract_metro_pois(
             }
         )
 
-    by_province = collections.Counter(f["properties"]["province_code"] for f in features)
     by_sector = collections.Counter(f["properties"]["sector"] for f in features)
-    by_prov_sector: dict[str, dict[str, int]] = {}
-    for code in province_codes:
-        by_prov_sector[code] = dict(
-            collections.Counter(
-                f["properties"]["sector"] for f in features if f["properties"]["province_code"] == code
-            ).most_common()
-        )
     by_category = collections.Counter(f["properties"]["category"] for f in features)
 
     avg_attr_bytes = (
@@ -353,9 +344,9 @@ def extract_metro_pois(
         "without_ward": sum(1 for f in features if not f["properties"]["admin_unit_id"]),
         "avg_attributes_bytes": round(avg_attr_bytes, 1),
         "estimated_postgres_mb": est_db_mb,
-        "by_province": {METRO_CONFIGS[k].name: v for k, v in by_province.most_common()},
+        "by_province": {HANOI_NAME: len(features)},
         "by_sector": dict(by_sector.most_common()),
-        "by_province_sector": {METRO_CONFIGS[k].name: v for k, v in by_prov_sector.items()},
+        "by_province_sector": {HANOI_NAME: dict(by_sector.most_common())},
         "by_category": dict(by_category.most_common()),
         "dropped": dict(dropped.most_common()),
     }
@@ -460,7 +451,7 @@ def load_database(
             cur.execute(
                 """
                 delete from public.pois p
-                where p.source = %s
+                where p.source = %s and p.attributes->>'province_code' = '01'
                   and not exists (select 1 from poi_osm_stage s where s.external_id = p.external_id)
                 """,
                 (SOURCE,),
@@ -551,7 +542,7 @@ def load_database_via_cli(
     if prune:
         prune_sql = OSM_CACHE_DIR / "_prune_osm_pois.sql"
         prune_sql.write_text(
-            f"DELETE FROM public.pois WHERE source = {sql_literal(SOURCE)} AND updated_at < {sql_literal(loaded_tag)}::timestamptz;\n",
+            f"DELETE FROM public.pois WHERE source = {sql_literal(SOURCE)} AND attributes->>'province_code' = '01' AND updated_at < {sql_literal(loaded_tag)}::timestamptz;\n",
             encoding="utf-8",
         )
         try:
@@ -563,8 +554,8 @@ def load_database_via_cli(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Trích xuất POI đa ngành 3 thành phố từ Geofabrik Vietnam OSM PBF")
-    parser.add_argument("--provinces", default=",".join(DEFAULT_METRO_CODES), help="Mã tỉnh cách nhau dấu phẩy (mặc định: 01,48,79)")
+    parser = argparse.ArgumentParser(description="Trích xuất POI đa ngành Hà Nội từ Geofabrik Vietnam OSM PBF")
+    parser.add_argument("--provinces", default=",".join(DEFAULT_METRO_CODES), help="Phạm vi phân tích (mặc định: 01 — Hà Nội)")
     parser.add_argument("--sectors", default="all", help="Danh sách ngành hoặc 'all' (mặc định: all)")
     parser.add_argument(
         "--skip-province-sector",
@@ -580,10 +571,8 @@ def main() -> int:
     args = parser.parse_args()
 
     province_codes = tuple(c.strip().zfill(2) for c in args.provinces.split(",") if c.strip())
-    for code in province_codes:
-        if code not in METRO_CONFIGS:
-            print(f"LỖI: chưa cấu hình mã tỉnh {code}. Hỗ trợ: {', '.join(METRO_CONFIGS)}", file=sys.stderr)
-            return 2
+    if province_codes != DEFAULT_METRO_CODES:
+        parser.error("Phạm vi phân tích là Hà Nội (--provinces 01).")
 
     if args.sectors.strip().lower() == "all":
         allowed_sectors = set(SECTOR_ORDER)
@@ -614,7 +603,12 @@ def main() -> int:
         if not OUTPUT_GEOJSON.exists():
             print(f"LỖI: chưa có {OUTPUT_GEOJSON}. Hãy chạy trích xuất trước.", file=sys.stderr)
             return 2
-        features = json.loads(OUTPUT_GEOJSON.read_text(encoding="utf-8"))["features"]
+        # Older caches can contain several cities; scope both the point and its stored metadata.
+        features = [
+            feature for feature in json.loads(OUTPUT_GEOJSON.read_text(encoding="utf-8"))["features"]
+            if feature["properties"].get("province_code") in province_codes
+            and feature["properties"].get("attributes", {}).get("province_code") in province_codes
+        ]
         print(f"Đọc {len(features):,} POI từ {OUTPUT_GEOJSON.name}.", flush=True)
     else:
         pbf_path = download_pbf(offline=args.offline)
@@ -628,6 +622,8 @@ def main() -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         print(f"\nĐã ghi {OUTPUT_GEOJSON.name} và {OUTPUT_REPORT.name}.", flush=True)
 
+    if args.load and not features:
+        parser.error("Không có POI Hà Nội để nạp.")
     if args.load:
         if args.dsn:
             try:

@@ -75,7 +75,7 @@ export function AnalyticsPanel({
 
   const systemMetrics = [
     {
-      name: "Đơn vị hành chính",
+      name: "Phường, xã",
       value: summary ? number.format(summary.adminUnits) : "—",
       icon: AdminBoundaryIcon,
       kind: "admin",
@@ -87,7 +87,7 @@ export function AnalyticsPanel({
       kind: "poi",
     },
     {
-      name: "Kỳ dữ liệu dân số",
+      name: "Bản ghi dân số",
       value: summary ? number.format(summary.demographics) : "—",
       icon: DemographicsIcon,
       kind: "demographics",
@@ -185,7 +185,7 @@ export function AnalyticsPanel({
               </span>
             ) : (
               <span className="gis-scope-pill">
-                <GlobeIcon size={14} /> Phạm vi: Toàn hệ thống
+                <GlobeIcon size={14} /> Phạm vi: Hà Nội
               </span>
             )}
           </div>
@@ -299,7 +299,7 @@ export function AnalyticsPanel({
             </div>
           ) : (
             <>
-              <dl className="gis-kpis" aria-label="Chỉ tiêu tổng quan toàn hệ thống">
+              <dl className="gis-kpis" aria-label="Chỉ tiêu tổng quan Hà Nội">
                 {systemMetrics.map(({ name, value, icon: Icon, kind }) => (
                   <div className="gis-kpi" key={name} data-kind={kind}>
                     <dt>

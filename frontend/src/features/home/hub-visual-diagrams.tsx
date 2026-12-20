@@ -34,7 +34,7 @@ const HERO_SLIDES: readonly {
   {
     id: "h3",
     tabLabel: "Lưới H3",
-    tag: "H3 · 16 cấp",
+    tag: "H3 · 5 cấp",
     image: "/images/showcase/h3-hexagon-relief.jpg",
     caption: "Cực nóng thương mại lục giác H3",
     href: "/map?preset=h3-hotspot",
@@ -105,12 +105,12 @@ export function HeroVisualShowcase() {
    ============================================================================ */
 
 const TIME_POINTS = [
-  { x: 62, y: 146, yr: "2020", tip: "2020 · Quy đổi từ 63 Tỉnh/TP" },
+  { x: 62, y: 146, yr: "2020", tip: "2020 · Thành phố Hà Nội" },
   { x: 150, y: 130, yr: "2021", tip: "2021 · Chuỗi dân số & thu nhập" },
   { x: 238, y: 105, yr: "2022", tip: "2022 · Chuỗi dân số & thu nhập" },
   { x: 326, y: 84, yr: "2023", tip: "2023 · Chuỗi dân số & thu nhập" },
   { x: 414, y: 65, yr: "2024", tip: "2024 · Trước mốc sáp nhập" },
-  { x: 502, y: 46, yr: "2025", tip: "07/2025 · Chuẩn hóa 34 Tỉnh · 3.321 Phường/Xã" },
+  { x: 502, y: 46, yr: "2025", tip: "07/2025 · 126 phường, xã Hà Nội" },
 ] as const;
 
 export function AdminLineageFeatureStage() {
@@ -122,17 +122,17 @@ export function AdminLineageFeatureStage() {
       <div className={styles.lineageInfo}>
         <div>
           <span className={styles.eyebrow}>Mốc 01/07/2025</span>
-          <h2 className={styles.sectionH2}>Phả hệ địa giới 2 cấp</h2>
+          <h2 className={styles.sectionH2}>Địa giới Hà Nội</h2>
         </div>
 
         <div className={styles.lineageStats}>
           <div className={styles.lineageStat}>
-            <strong className={styles.tabular}>63 → 34</strong>
-            <span>Tỉnh / Thành phố</span>
+            <strong className={styles.tabular}>51</strong>
+            <span>Phường</span>
           </div>
           <div className={styles.lineageStat}>
-            <strong className={`${styles.tabular} ${styles.lineageStatEmerald}`}>3.321</strong>
-            <span>Phường / Xã</span>
+            <strong className={`${styles.tabular} ${styles.lineageStatEmerald}`}>75</strong>
+            <span>Xã</span>
           </div>
         </div>
 
@@ -147,7 +147,7 @@ export function AdminLineageFeatureStage() {
       <div className={styles.lineageStage}>
         <div className={styles.lineageStageBar}>
           <span className={styles.lineageStageLabel}>
-            {mode === "lineage" ? "Ánh xạ sáp nhập 2 chiều" : "Dân số & thu nhập 2020–2025"}
+            {mode === "lineage" ? "Hà Nội qua các thời kỳ" : "Dân số & thu nhập 2020–2025"}
           </span>
 
           <div className={styles.segmented} role="tablist" aria-label="Chế độ sơ đồ địa giới">
@@ -187,7 +187,7 @@ export function AdminLineageFeatureStage() {
               className={`${styles.diagramSvg} ${styles.sankeySvg}`}
               fill="none"
               role="img"
-              aria-label="Sơ đồ ánh xạ 63 tỉnh sang 34 tỉnh và 3.321 phường xã"
+              aria-label="Địa giới Hà Nội trước và sau tháng 7/2025"
             >
               <defs>
                 <linearGradient id="hubFlowEmerald" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -203,7 +203,7 @@ export function AdminLineageFeatureStage() {
 
               <g
                 className={styles.sankeyFlow}
-                onMouseEnter={() => setTooltip("63 Tỉnh/TP → 34 Tỉnh/TP hiện hành")}
+                onMouseEnter={() => setTooltip("Hà Nội giữ nguyên phạm vi cấp thành phố")}
                 onMouseLeave={() => setTooltip(null)}
               >
                 <path d="M 146 28 C 204 28, 214 96, 246 96 L 246 108 C 214 108, 204 50, 146 50 Z" fill="url(#hubFlowEmerald)" />
@@ -221,7 +221,7 @@ export function AdminLineageFeatureStage() {
 
               <g
                 className={styles.sankeyFlow}
-                onMouseEnter={() => setTooltip("Phường/Xã cũ ánh xạ sang 3.321 đơn vị mới")}
+                onMouseEnter={() => setTooltip("Hà Nội có 51 phường và 75 xã từ tháng 7/2025")}
                 onMouseLeave={() => setTooltip(null)}
               >
                 <path d="M 146 124 C 202 124, 214 106, 246 106 L 246 118 C 214 118, 202 144, 146 144 Z" fill="url(#hubFlowEmerald)" />
@@ -238,7 +238,7 @@ export function AdminLineageFeatureStage() {
 
               <g
                 className={styles.sankeyFlow}
-                onMouseEnter={() => setTooltip("34 Tỉnh/TP · Tra cứu 2 chiều")}
+                onMouseEnter={() => setTooltip("Hà Nội · Đối chiếu theo ngày")}
                 onMouseLeave={() => setTooltip(null)}
               >
                 <path d="M 322 98 C 354 98, 362 50, 392 50 L 392 84 C 362 84, 354 110, 322 110 Z" fill="url(#hubFlowEmerald)" />
@@ -247,7 +247,7 @@ export function AdminLineageFeatureStage() {
 
               <g
                 className={styles.sankeyFlow}
-                onMouseEnter={() => setTooltip("3.321 Phường/Xã · Đồng bộ POI & Dân cư")}
+                onMouseEnter={() => setTooltip("126 phường, xã · Đồng bộ POI & Dân cư")}
                 onMouseLeave={() => setTooltip(null)}
               >
                 <path d="M 322 108 C 354 108, 362 130, 392 130 L 392 168 C 362 168, 354 122, 322 122 Z" fill="url(#hubFlowEmerald)" />
@@ -255,7 +255,7 @@ export function AdminLineageFeatureStage() {
               </g>
 
               <rect x="14" y="21" width="132" height="36" rx="10" fill="#ffffff" stroke="#d5e0e8" />
-              <text x="28" y="43" fill="#0b1b28" fontSize="11.5" fontWeight="650">63 Tỉnh / TP</text>
+              <text x="28" y="43" fill="#0b1b28" fontSize="11.5" fontWeight="650">TP. Hà Nội</text>
 
               <rect x="14" y="68" width="132" height="36" rx="10" fill="#ffffff" stroke="#d5e0e8" />
               <text x="28" y="90" fill="#0b1b28" fontSize="11.5" fontWeight="650">Quận / Huyện</text>
@@ -271,11 +271,11 @@ export function AdminLineageFeatureStage() {
               <text x="284" y="110" textAnchor="middle" fill="#ffffff" fontSize="12" fontWeight="700">07/2025</text>
 
               <rect x="392" y="34" width="154" height="64" rx="13" fill="#ffffff" stroke="#0c9b79" strokeWidth="1.4" />
-              <text x="408" y="62" fill="#067a5f" fontSize="14.5" fontWeight="750">34 Tỉnh / TP</text>
+              <text x="408" y="62" fill="#067a5f" fontSize="14.5" fontWeight="750">TP. Hà Nội</text>
               <text x="408" y="81" fill="#6a7f91" fontSize="10.5" fontWeight="550">Tra cứu 2 chiều</text>
 
               <rect x="392" y="116" width="154" height="66" rx="13" fill="#ecf9f4" stroke="#067a5f" strokeWidth="1.4" />
-              <text x="408" y="145" fill="#045e49" fontSize="14.5" fontWeight="750">3.321 Phường/Xã</text>
+              <text x="408" y="145" fill="#045e49" fontSize="14.5" fontWeight="750">126 phường, xã</text>
               <text x="408" y="164" fill="#067a5f" fontSize="10.5" fontWeight="600">POI &amp; Dân cư</text>
             </svg>
           ) : (
@@ -364,7 +364,7 @@ const BUFFER_RING_SAMPLES = [
 ] as const;
 
 const H3_LEVELS = [
-  { label: "Res 6", area: "36,1 km²", scope: "Vùng / Tỉnh", scale: 1 },
+  { label: "Res 6", area: "36,1 km²", scope: "Thành phố", scale: 1 },
   { label: "Res 8", area: "0,74 km²", scope: "Phường / Xã", scale: 1.06 },
   { label: "Res 10", area: "0,015 km²", scope: "Mặt bằng", scale: 1.14 },
 ] as const;
@@ -503,7 +503,7 @@ export function DualSpatialMediaShowcase() {
               <small>Phạm vi</small>
             </div>
             <div className={styles.lensMetric}>
-              <strong className={styles.tabular}>16 cấp</strong>
+              <strong className={styles.tabular}>5 cấp</strong>
               <small>Phóng đại</small>
             </div>
           </div>
@@ -580,12 +580,12 @@ export function AiWorkflowSchematic({
         id: "lineage",
         label: "Biến động sáp nhập 07/2025",
         tag: "Phả hệ",
-        prompt: "Tổng quan biến động sáp nhập các tỉnh thành từ mốc 07/2025",
-        coord: "16.0544°N · 108.2022°E",
+        prompt: "Giải thích thay đổi địa giới Hà Nội từ tháng 7/2025",
+        coord: "21.0285°N · 105.8542°E",
         pin: { x: 128, y: 136 },
         rows: [
-          { name: "34 Tỉnh / Thành phố", metric: "Từ 63 tỉnh cũ", pct: 100 },
-          { name: "3.321 Phường / Xã", metric: "Mô hình 2 cấp", pct: 88 },
+          { name: "Hà Nội", metric: "51 phường, 75 xã", pct: 100 },
+          { name: "126 phường, xã", metric: "Mô hình 2 cấp", pct: 88 },
           { name: "Chuỗi 2020–2025", metric: "Quy đổi đồng bộ", pct: 80 },
         ],
       },

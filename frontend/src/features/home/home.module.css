@@ -1142,6 +1142,21 @@
 }
 
 @media (max-width: 600px) {
+  .topbar {
+    padding-inline: 0.75rem;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+  }
+  .navActions {
+    gap: 0.3rem;
+  }
+  .navActions a {
+    padding-inline: 0.65rem;
+    font-size: 0.8rem;
+  }
+  .navActions .btnGhost span {
+    display: none;
+  }
   .heroStats,
   .presetGrid,
   .kpiStrip,
@@ -1154,5 +1169,15 @@
   }
   .hubPrefToggle span:first-of-type {
     display: none;
+  }
+}
+
+@media (max-width: 375px) {
+  .topbar {
+    justify-content: center;
+    padding-block: 0.5rem;
+  }
+  .navActions .btnGhost span {
+    display: inline;
   }
 }

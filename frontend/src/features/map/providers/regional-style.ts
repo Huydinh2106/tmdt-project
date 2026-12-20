@@ -91,16 +91,6 @@ export function regionalStyle(): StyleSpecification {
   };
 }
 
-export const vietnamLabels: { at: [number, number]; text: string; type?: string }[] = [
+export const regionalLabels: { at: [number, number]; text: string; type?: string }[] = [
   { at: [105.85, 21.03], text: "Hà Nội", type: "city" },
-  { at: [105.69, 18.67], text: "Vinh" },
-  { at: [108.21, 16.05], text: "Đà Nẵng", type: "city" },
-  { at: [109.19, 12.24], text: "Nha Trang" },
-  { at: [106.70, 10.78], text: "TP. Hồ Chí Minh", type: "city" },
-  { at: [105.78, 10.04], text: "Cần Thơ", type: "city" },
-  { at: [112.0, 16.5], text: "QĐ. HOÀNG SA", type: "sea" },
-  { at: [114.2, 10.0], text: "QĐ. TRƯỜNG SA", type: "sea" },
-  { at: [112.8, 13.8], text: "BIỂN ĐÔNG", type: "sea" },
 ];
-
-export const regionalLabels = vietnamLabels;

@@ -1,8 +1,9 @@
+import { hanoiId, hanoiSince, historicalHanoiId, isHanoiUnit } from "./hanoi";
 import type { Feature } from "geojson";
 import { listDemographicsForUnit } from "@/features/demographics/repository";
 import demoFixture from "@/features/demographics/fixtures/demo-series.json";
 import { H3_NO_DATA_COLOR } from "@/features/h3/types";
-import { featureBoundsTuple, isGeometry } from "@/features/layers/geojson";
+import { featureBoundsTuple, isGeometry, searchText } from "@/features/layers/geojson";
 import type { LngLatBoundsTuple, MapChoroplethScale, MapSelection } from "@/features/map/types/map-provider";
 import {
   isUnitValidOnDate,
@@ -45,7 +46,7 @@ export function sameBounds(a: LngLatBoundsTuple | null, b: LngLatBoundsTuple | n
 
 export function buildAdminSelection(
   unit: SelectedAdminUnit,
-  fallbackCenter: [number, number] = [106.7, 10.78],
+  fallbackCenter: [number, number] = [105.85, 21.03],
 ): MapSelection {
   const center: [number, number] = unit.bounds
     ? [(unit.bounds[0] + unit.bounds[2]) / 2, (unit.bounds[1] + unit.bounds[3]) / 2]
@@ -210,27 +211,39 @@ export async function searchAdminUnits(
   params: { query: string; asOfDate: string; level: "auto" | AdminLevel; limit?: number },
   signal: AbortSignal,
 ): Promise<AdminSearchResponse> {
-  const { data, error } = await getSupabaseBrowser()
-    .rpc("search_admin_units", {
-      search_query: params.query.trim(),
-      as_of_date: params.asOfDate,
-      level_filter: params.level === "auto" ? undefined : params.level,
-      max_results: params.limit ?? 25,
-    })
-    .abortSignal(signal);
-
+  // Search the city's directory before applying the result limit. A national top-N
+  // search would hide local wards whose names also occur in other provinces.
+  const cityId = params.asOfDate >= hanoiSince ? hanoiId : historicalHanoiId;
+  const includeWards = cityId === hanoiId && (params.level === "auto" || params.level === "commune");
+  const [response, wards] = await Promise.all([
+    getSupabaseBrowser()
+      .rpc("search_admin_units", {
+        search_query: "01",
+        as_of_date: params.asOfDate,
+        level_filter: "province",
+        max_results: 1,
+      })
+      .abortSignal(signal),
+    includeWards
+      ? listCommunesForProvince({ id: cityId, name: "Thành phố Hà Nội", regionName: null }, params.asOfDate, signal)
+      : [],
+  ]);
+  const { data, error } = response;
   if (error) throw error;
   if (!isRecord(data) || !Array.isArray(data.items)) {
     throw new Error("Kết quả tra cứu địa giới không đúng định dạng.");
   }
-
+  const city = parseSearchItem(data.items[0]);
+  const items = city?.id === cityId && (params.level === "auto" || params.level === "province")
+    ? [city, ...wards]
+    : wards;
+  const q = searchText(params.query.trim());
   return {
     asOfDate: asString(data.asOfDate) ?? params.asOfDate,
     coverage: parseCoverage(data.coverage),
-    items: data.items.flatMap((item) => {
-      const parsed = parseSearchItem(item);
-      return parsed ? [parsed] : [];
-    }),
+    items: items
+      .filter((item) => searchText(item.name).includes(q) || item.code.includes(q))
+      .slice(0, params.limit ?? 25),
   };
 }
 
@@ -247,6 +260,7 @@ export async function getAdminUnitDetail(unitId: string, signal: AbortSignal): P
     throw new Error("Chi tiết địa bàn không đúng định dạng.");
   }
 
+  if (!isHanoiUnit(base)) return null;
   const geometry = isGeometry(data.geometry) ? data.geometry : null;
   const predecessors = Array.isArray(data.predecessors)
     ? data.predecessors.flatMap((entry) => {
@@ -482,8 +496,6 @@ function parseRankedUnit(raw: unknown): AdminRankedUnit | null {
 export async function rankAdminMarketUnits(
   params: {
     asOfDate: string;
-    level: "province" | "commune";
-    parentId?: string | null;
     poiCategory?: string;
     minPopulation?: number | null;
     minIncome?: number | null;
@@ -495,8 +507,8 @@ export async function rankAdminMarketUnits(
   const { data, error } = await getSupabaseBrowser()
     .rpc("rank_market_units", {
       p_as_of_date: params.asOfDate,
-      p_level: params.level,
-      p_parent_id: params.parentId ?? undefined,
+      p_level: "commune",
+      p_parent_id: hanoiId,
       p_poi_category: params.poiCategory?.trim() || undefined,
       p_min_population: params.minPopulation ?? undefined,
       p_min_income: params.minIncome ?? undefined,
@@ -517,22 +529,9 @@ export async function getPoiCountsForProvinces(
   referenceDate: string,
   signal: AbortSignal,
 ): Promise<Record<string, number>> {
-  const [topList, bottomList] = await Promise.all([
-    rankAdminMarketUnits(
-      { asOfDate: referenceDate, level: "province", sortBy: "pois_desc", limit: 20 },
-      signal,
-    ),
-    rankAdminMarketUnits(
-      { asOfDate: referenceDate, level: "province", sortBy: "pois_asc", limit: 20 },
-      signal,
-    ),
-  ]);
-
-  const counts: Record<string, number> = {};
-  for (const item of [...topList, ...bottomList]) {
-    counts[item.id] = item.poiCount;
-  }
-  return counts;
+  if (referenceDate < hanoiSince) return {};
+  const stats = await getPoiStats({ query: "", category: "", adminUnitId: hanoiId, bounds: null }, signal);
+  return { [hanoiId]: stats.total };
 }
 
 export async function getPoiCountsForProvinceCommunes(

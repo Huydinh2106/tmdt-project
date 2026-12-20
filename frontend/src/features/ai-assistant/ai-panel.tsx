@@ -278,7 +278,7 @@ export function AiPanel({
         tone: "accent",
       },
       {
-        prompt: "Xếp hạng biểu đồ 5 tỉnh/thành phố có dân số và thu nhập cao nhất",
+        prompt: "Xếp hạng 5 phường, xã đông dân nhất Hà Nội và so sánh thu nhập",
         icon: ChartBarIcon,
         tone: "blue",
       },
@@ -288,7 +288,7 @@ export function AiPanel({
         tone: "coral",
       },
       {
-        prompt: "So sánh các khu vực tiềm năng (dân đông, ít đối thủ) ở TP. Hồ Chí Minh",
+        prompt: "So sánh các khu vực tiềm năng (dân đông, ít đối thủ) ở Hà Nội",
         icon: ChartDonutIcon,
         tone: "amber",
       },

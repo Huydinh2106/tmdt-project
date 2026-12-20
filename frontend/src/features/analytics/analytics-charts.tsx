@@ -26,7 +26,7 @@ export function AnalyticsCharts({
   const shareDenominator = summary.pois > 0 ? summary.pois : totalDisplayed;
   const chartAriaLabel = scopeLabel
     ? `Biểu đồ phân bố điểm quan tâm tại ${scopeLabel}`
-    : "Biểu đồ phân bố điểm quan tâm toàn hệ thống";
+    : "Biểu đồ phân bố điểm quan tâm tại Hà Nội";
 
   return (
     <section className="gis-chart-card">

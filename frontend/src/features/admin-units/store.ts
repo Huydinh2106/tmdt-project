@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
 import type { AdminLevel } from "@/features/map/types/workspace-contracts";
 import type { LngLatBoundsTuple } from "@/features/map/types/map-provider";
+import { isHanoiUnit } from "./hanoi";
 import type { AdminChoroplethMode, AdminExplorerView, AdminSearchItem } from "./types";
 
 export const MAX_COMPARE_UNITS = 4;
@@ -177,7 +178,8 @@ function readPinnedSnapshot(userId: string | null): AdminSearchItem[] {
 export function usePinnedAdminUnits(userId: string | null) {
   const getSnapshot = useCallback(() => readPinnedSnapshot(userId), [userId]);
   const getServerSnapshot = useCallback(() => EMPTY_PINNED, []);
-  const pinnedUnits = useSyncExternalStore(subscribePinned, getSnapshot, getServerSnapshot);
+  const allPinned = useSyncExternalStore(subscribePinned, getSnapshot, getServerSnapshot);
+  const pinnedUnits = useMemo(() => allPinned.filter(isHanoiUnit), [allPinned]);
 
   const togglePinnedUnit = useCallback(
     (unit: AdminSearchItem) => {

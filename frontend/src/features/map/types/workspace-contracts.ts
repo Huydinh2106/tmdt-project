@@ -84,7 +84,7 @@ export function isUnitValidOnDate(validFrom: string | null, validTo: string | nu
 }
 
 export function adminLevelLabel(level: string): string {
-  if (level === "province") return "Tỉnh / Thành phố";
+  if (level === "province") return "Thành phố";
   if (level === "district") return "Quận / Huyện (lịch sử)";
   if (level === "commune") return "Phường / Xã";
   return level;

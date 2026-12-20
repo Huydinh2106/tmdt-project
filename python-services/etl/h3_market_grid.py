@@ -7,15 +7,14 @@ where Res 11–15 consumed 93.4% of rows) with a compact, analytics-ready struct
    analysis scale from district/region (Res 6) down to street-corner/intersection (Res 10).
 2. **Multi-metric JSONB ``metrics`` on a single row per cell**:
    ``{ "poiCount": 142, "sectors": { "fnb": 68, "retail": 34, ... }, "populationEst": 8450, "incomeEst": 9250000 }``
-3. **Zero-filled coverage cells at Resolutions 7 & 8** across the full boundary of all target metros
-   (Hà Nội ``01``, Đà Nẵng ``48``, TP.HCM ``79``), distinguishing observed ``0 POI`` cells from
+3. **Zero-filled coverage cells at Resolutions 7 & 8** across Hà Nội (``01``), distinguishing observed ``0 POI`` cells from
    unmeasured regions (``null``) per requirement ``H3-04``.
 
 Usage (from python-services/):
     # Offline / dry-run verification using local GeoJSON + WorldPop + SAE outputs (no DB required):
     .venv/Scripts/python -m etl.h3_market_grid --from-files
 
-    # Live DB dry-run (reads all POIs in target metros from Supabase, writes nothing):
+    # Live DB dry-run (reads all POIs in Hanoi from Supabase, writes nothing):
     .venv/Scripts/python -m etl.h3_market_grid --from-db
 
     # Load restructured Res 6-10 grid & optionally prune bloated legacy Res 0-5 / 11-15 rows:
@@ -26,6 +25,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import csv
 import datetime as dt
 import json
 import sys
@@ -50,14 +50,15 @@ from .db_env import (
     redact,
     sql_literal,
 )
-from .demographics_metro import load_metro_2025_worldpop_and_ward_income
+from .demographics_hanoi import HANOI_BBOX, NORMALIZED_CSV, SOURCE_SAE_HANOI, ensure_worldpop_hanoi_crop
 from .pois_osm_geofabrik import OUTPUT_GEOJSON as OSM_POI_GEOJSON
 from .taxonomy import (
     CACHE_ROOT,
     DEFAULT_METRO_CODES,
     H3_COMPACT_RESOLUTIONS,
     H3_ZERO_FILL_RESOLUTIONS,
-    METRO_CONFIGS,
+    HANOI_CODE,
+    HANOI_NAME,
     MetroWard,
     SECTOR_ORDER,
     load_metro_units,
@@ -72,6 +73,29 @@ SOURCE = "webgis_h3_v2"
 LEGACY_SOURCE = "wemap"
 WEMAP_HANOI_GEOJSON = CACHE_ROOT / "pois_fnb_hanoi.geojson"
 OUTPUT_REPORT = CACHE_ROOT / "h3_market_grid_v2_report.json"
+
+
+# Some source points have no ward match. Keep the Hanoi imports within the same
+# extent as the population raster. Both database readers use six decimal places.
+UNASSIGNED_HANOI_POI = f"""
+    p.admin_unit_id is null
+    and (p.attributes->>'province_code' = '01' or p.source = 'wemap')
+    and extensions.st_covers(extensions.st_makeenvelope({",".join(map(str, HANOI_BBOX))},4326), p.geom)
+"""
+
+
+def read_hanoi_ward_income() -> dict[str, int]:
+    """Local SAE estimates are a fallback when a ward has no live income value."""
+    if not NORMALIZED_CSV.exists():
+        return {}
+    with NORMALIZED_CSV.open(encoding="utf-8-sig", newline="") as source:
+        return {
+            row["admin_unit_id"]: round(float(row["income_per_capita_monthly_vnd"]))
+            for row in csv.DictReader(source)
+            if row["source"] == SOURCE_SAE_HANOI
+            and row["period_start"] == "2025-07-01"
+            and row["income_per_capita_monthly_vnd"]
+        }
 
 
 def cell_polygon(cell: str, resolution: int) -> Polygon:
@@ -207,26 +231,20 @@ def read_pois_from_db(
     conn: Any,
     ward_ids: list[str],
 ) -> tuple[list[tuple[float, float, str]], dict[str, int]]:
-    """Read (lat, lon, sector) tuples for all POIs inside the target metros from Supabase."""
+    """Read (lat, lon, sector) tuples for all POIs inside Hanoi from Supabase."""
     points: list[tuple[float, float, str]] = []
     source_counts: collections.Counter[str] = collections.Counter()
     with conn.cursor(name="h3_v2_pois") as cur:
+        cur.itersize = 5000
         cur.execute(
-            """
-            select extensions.st_y(p.geom), extensions.st_x(p.geom), coalesce(p.sector, 'fnb'), p.source
+            f"""
+            select round(extensions.st_y(p.geom)::numeric, 6),
+                   round(extensions.st_x(p.geom)::numeric, 6), coalesce(p.sector, 'fnb'), p.source
             from public.pois p
             where p.admin_unit_id = any(%s::uuid[])
-               or (
-                 p.admin_unit_id is null
-                 and exists (
-                   select 1 from public.admin_units u
-                   where u.id = any(%s::uuid[])
-                     and p.geom && u.geom
-                     and extensions.st_intersects(p.geom, u.geom)
-                 )
-               )
+               or ({UNASSIGNED_HANOI_POI})
             """,
-            (ward_ids, ward_ids),
+            (ward_ids,),
         )
         for lat, lon, sector, src in cur:
             points.append((float(lat), float(lon), str(sector)))
@@ -286,7 +304,7 @@ def build_compact_h3_cells(
             poi_totals[res][cell] += 1
             sector_counts[res][cell][sec] += 1
 
-    # 2. Generate zero-filled coverage cells at Res 7 & 8 across all 3 metros (H3-04)
+    # 2. Generate zero-filled coverage cells at Res 7 & 8 across Hà Nội (H3-04)
     zero_fill_added: dict[int, int] = {}
     for res in H3_ZERO_FILL_RESOLUTIONS:
         covered: set[str] = set()
@@ -305,8 +323,8 @@ def build_compact_h3_cells(
         cells_by_res[res] = [(cell, cell_polygon(cell, res)) for cell in sorted(poi_totals[res])]
 
     # 4. WorldPop 2025 populationEst + calibrated commune incomeEst
-    rasters_by_prov, local_ward_income = load_metro_2025_worldpop_and_ward_income(province_codes, offline=offline)
-    ward_income = {**local_ward_income, **(db_ward_income or {})}
+    rasters_by_prov = {HANOI_CODE: ensure_worldpop_hanoi_crop(2025, offline=offline)}
+    ward_income = {**read_hanoi_ward_income(), **(db_ward_income or {})}
 
     print(
         f"Đang tích phân WorldPop R2025A vào {sum(len(v) for v in cells_by_res.values()):,} ô H3 (Cấp 6–10) ...",
@@ -386,7 +404,7 @@ def build_compact_h3_cells(
         "source": SOURCE,
         "resolutions": list(H3_COMPACT_RESOLUTIONS),
         "zero_fill_resolutions": list(H3_ZERO_FILL_RESOLUTIONS),
-        "provinces": [f"{c}:{METRO_CONFIGS[c].name}" for c in province_codes],
+        "provinces": [f"{c}:{HANOI_NAME}" for c in province_codes],
         "input_pois_total": total_pois_read,
         "total_cells": total_cells,
         "legacy_hanoi_fnb_cells": 308_618,
@@ -487,7 +505,7 @@ def load_database(
 def read_pois_from_cli(
     ward_ids: list[str],
 ) -> tuple[list[tuple[float, float, str]], dict[str, int]]:
-    """Read (lat, lon, sector) tuples for all POIs in target metros via linked Supabase CLI in paged compact arrays."""
+    """Read (lat, lon, sector) tuples for all POIs in Hanoi via linked Supabase CLI in paged compact arrays."""
     points: list[tuple[float, float, str]] = []
     source_counts: collections.Counter[str] = collections.Counter()
     arr_sql = ", ".join(f"{sql_literal(u)}::uuid" for u in ward_ids)
@@ -504,7 +522,7 @@ def read_pois_from_cli(
                 p.source as src
               from public.pois p
               where p.admin_unit_id = any(array[{arr_sql}])
-                 or p.admin_unit_id is null
+                 or ({UNASSIGNED_HANOI_POI})
               order by p.id
               limit {page_size} offset {offset}
             )
@@ -639,11 +657,11 @@ def load_database_via_cli(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Tái cấu trúc lưới H3 gọn nhẹ Cấp 6–10 đa chỉ số cho 3 thành phố")
+    parser = argparse.ArgumentParser(description="Tái cấu trúc lưới H3 gọn nhẹ Cấp 6–10 đa chỉ số cho Hà Nội")
     input_mode = parser.add_mutually_exclusive_group()
     input_mode.add_argument("--from-files", action="store_true", help="Đọc POI từ cache GeoJSON cục bộ (không cần DB)")
-    input_mode.add_argument("--from-db", action="store_true", help="Đọc toàn bộ POI 3 thành phố trực tiếp từ Supabase")
-    parser.add_argument("--provinces", default=",".join(DEFAULT_METRO_CODES), help="Mã tỉnh cách nhau dấu phẩy (mặc định: 01,48,79)")
+    input_mode.add_argument("--from-db", action="store_true", help="Đọc toàn bộ POI Hà Nội trực tiếp từ Supabase")
+    parser.add_argument("--provinces", default=",".join(DEFAULT_METRO_CODES), help="Phạm vi phân tích (mặc định: 01 — Hà Nội)")
     parser.add_argument("--period", default=dt.date.today().isoformat(), help="Ngày bắt đầu kỳ YYYY-MM-DD (mặc định hôm nay)")
     parser.add_argument("--source", default=SOURCE, help=f"Mã bộ dữ liệu H3 (mặc định: {SOURCE})")
     parser.add_argument("--offline", action="store_true", help="Không tải mạng WorldPop, chỉ dùng cache")
@@ -654,10 +672,8 @@ def main() -> int:
     args = parser.parse_args()
 
     province_codes = tuple(c.strip().zfill(2) for c in args.provinces.split(",") if c.strip())
-    for c in province_codes:
-        if c not in METRO_CONFIGS:
-            print(f"LỖI: chưa hỗ trợ mã tỉnh {c}.", file=sys.stderr)
-            return 2
+    if province_codes != DEFAULT_METRO_CODES:
+        parser.error("Phạm vi phân tích là Hà Nội (--provinces 01).")
 
     period = dt.date.fromisoformat(args.period)
     has_cli = has_linked_supabase_cli()

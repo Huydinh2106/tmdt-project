@@ -17,6 +17,7 @@ import {
   getPoiCountsForProvinceCommunes,
   getPoiCountsForProvinces,
 } from "@/features/admin-units/repository";
+import { hanoiBounds, hanoiId, hanoiSince } from "@/features/admin-units/hanoi";
 import { useAdminExplorerStore } from "@/features/admin-units/store";
 import { choroplethForH3Metric, H3_MIN_ZOOM } from "@/features/h3/types";
 import { defaultCatalog, layerColorOf, type LayerDefinition } from "@/features/layers/catalog";
@@ -35,13 +36,10 @@ const CUSTOM_LAYER_LIMIT = 250;
 const LAYER_STALE_MS = 5 * 60_000;
 const LAYER_GC_MS = 15 * 60_000;
 
-const VIETNAM_PROVINCE_VIEWPORT: MapViewport = {
-  west: 101.0,
-  south: 6.5,
-  east: 118.5,
-  north: 24.5,
-  zoom: 5,
-  center: [109.75, 15.5],
+const HANOI_VIEWPORT: MapViewport = {
+  ...hanoiBounds,
+  zoom: 9,
+  center: [105.68, 20.975],
 };
 
 function snapFloor(value: number, step: number): number {
@@ -264,22 +262,28 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
           : null
       : null;
 
+  // Scope both the boundaries and their population polygons before the RPC limits results.
+  const showHanoiCommunes =
+    referenceDate >= hanoiSince &&
+    (effectiveAdminLevel === "commune" || (adminLevelFilter === "auto" && Boolean(scopedProvinceId)));
+  const displayLevel = showHanoiCommunes ? "commune" : "province";
+
   function optionsForLayer(layer: LayerDefinition): LayerQueryOptions {
     if (layer.kind === "admin") {
       return {
         asOfDate: referenceDate,
-        adminLevel: scopedProvinceId ? adminLevelFilter : effectiveAdminLevel,
-        filters: scopedProvinceId ? { parentId: scopedProvinceId } : undefined,
+        adminLevel: displayLevel,
+        filters: showHanoiCommunes ? { parentId: hanoiId } : undefined,
       };
     }
     if (layer.kind === "demographics") {
       return {
         asOfDate: referenceDate,
-        adminLevel: scopedProvinceId ? adminLevelFilter : effectiveAdminLevel,
+        adminLevel: displayLevel,
         filters: {
           periodStart: demographicsFilter.periodStart,
           source: demographicsFilter.source,
-          parentId: scopedProvinceId ?? undefined,
+          parentId: showHanoiCommunes ? hanoiId : undefined,
         },
       };
     }
@@ -308,30 +312,15 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     return {};
   }
 
-  function canonicalZoomForLayer(layer: LayerDefinition): number {
-    if (layer.kind === "admin" || layer.kind === "demographics") {
-      if (scopedProvinceId || effectiveAdminLevel === "province") return VIETNAM_PROVINCE_VIEWPORT.zoom;
-      if (effectiveAdminLevel === "district") return 9;
-      return 10;
-    }
-    return 10;
-  }
-
   function resolveTargetViewport(
     layer: LayerDefinition,
     currentRawViewport: MapViewport,
     options: LayerQueryOptions,
   ): MapViewport {
-    // Only 34/63 provinces exist nationwide, and any single province has at most ~170 communes:
-    // fetch them once at full-Vietnam bounds so panning/zooming never flickers or refetches unnecessarily.
-    if (
-      (layer.kind === "admin" || layer.kind === "demographics") &&
-      (Boolean(scopedProvinceId) || effectiveAdminLevel === "province")
-    ) {
-      return VIETNAM_PROVINCE_VIEWPORT;
-    }
+    // All 126 wards fit in one response. Panning must not change the administrative scope.
+    if (layer.kind === "admin" || layer.kind === "demographics") return HANOI_VIEWPORT;
 
-    const canonicalZoom = canonicalZoomForLayer(layer);
+    const canonicalZoom = 10;
     if (userId) {
       const cachedSuperset = findCachedSupersetViewport(
         queryClient,
@@ -516,14 +505,14 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   });
 
   const adminCommunePoiQuery = useQuery({
-    queryKey: ["admin-drilled-province-pois", userId, scopedProvinceId],
-    queryFn: ({ signal }) => getPoiCountsForProvinceCommunes(scopedProvinceId!, signal),
+    queryKey: ["admin-drilled-province-pois", userId, hanoiId],
+    queryFn: ({ signal }) => getPoiCountsForProvinceCommunes(hanoiId, signal),
     enabled:
       authenticated &&
       adminVisible &&
       adminChoroplethMode === "pois" &&
       adminChoroplethLevel === "commune" &&
-      Boolean(scopedProvinceId),
+      showHanoiCommunes,
     staleTime: 5 * 60_000,
   });
 

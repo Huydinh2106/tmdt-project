@@ -17,7 +17,7 @@ export function Brand({ tone = "brand" }: { tone?: AppLogoTone }) {
               : "mt-0.5 text-[11px] font-medium text-muted-foreground"
           }
         >
-          Thị trường Việt Nam
+          Thị trường Hà Nội
         </span>
       </span>
     </Link>

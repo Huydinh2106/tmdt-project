@@ -1,3 +1,4 @@
+import { hanoiId } from "@/features/admin-units/hanoi";
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
 import type {
   PoiCategoryCount,
@@ -37,7 +38,7 @@ function scopeParams(scope: PoiScopeArgs) {
     p_query: scope.query.trim() || undefined,
     p_sector: scope.sector?.trim() || undefined,
     p_category: scope.category || undefined,
-    p_admin_unit_id: scope.adminUnitId ?? undefined,
+    p_admin_unit_id: scope.adminUnitId ?? (scope.bounds ? undefined : hanoiId),
     p_west: scope.adminUnitId ? undefined : scope.bounds?.west,
     p_south: scope.adminUnitId ? undefined : scope.bounds?.south,
     p_east: scope.adminUnitId ? undefined : scope.bounds?.east,

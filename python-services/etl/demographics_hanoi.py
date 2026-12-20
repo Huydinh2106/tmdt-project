@@ -305,11 +305,14 @@ def load_hanoi_units() -> tuple[str, str, list[HanoiCommune]]:
     return pre_hanoi_id, post_hanoi_id, communes
 
 
-def ensure_worldpop_hanoi_crop(year: int) -> Path:
+def ensure_worldpop_hanoi_crop(year: int, *, offline: bool = False) -> Path:
     """Ensure cropped WorldPop R2025A Constrained UN-Adjusted GeoTIFF for Hà Nội exists in cache."""
     cropped_path = HANOI_CACHE / f"worldpop_hanoi_{year}_1km_ua.tif"
     if cropped_path.exists() and cropped_path.stat().st_size > 0:
         return cropped_path
+    if offline:
+        raise FileNotFoundError(f"Thiếu tệp WorldPop Hà Nội {year} trong cache.")
+    HANOI_CACHE.mkdir(parents=True, exist_ok=True)
 
     url = (
         f"https://data.worldpop.org/GIS/Population/Global_2015_2030/R2025A/"

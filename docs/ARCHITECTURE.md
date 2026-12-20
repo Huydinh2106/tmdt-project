@@ -10,11 +10,11 @@
 | `app/api/ai/chat/` | Endpoint SSE cho trợ lý **WebGIS AI**: xác thực phiên SSR, truyền JWT người dùng và stream tiến độ/phản hồi có cấu trúc. |
 | `app/(auth)/login/`, `features/auth/` | Biểu mẫu email OTP và server actions gửi mã, xác minh, đăng xuất. |
 | `features/home/` | Giao diện Trang giới thiệu cho khách, Trung tâm Không gian làm việc (`WorkspaceHub`) và lưu tùy chọn mở thẳng bản đồ. |
-| `features/map/` | Interface nhà cung cấp, adapter WeMap toàn Việt Nam, vòng đời bản đồ, highlight, viewport và khung Dashboard. |
+| `features/map/` | Interface nhà cung cấp, adapter WeMap với khung nhìn Hà Nội, vòng đời bản đồ, highlight, viewport và khung Dashboard. |
 | `features/ai-assistant/` | Trợ lý **WebGIS AI**: khung chat, lưu trữ & quản lý đa phiên hội thoại theo RLS, ngữ cảnh workspace, thực thi lệnh bản đồ (`MapAiAction`), provider và prompt hệ thống. Xem [WEBGIS_AI_INTEGRATION.md](WEBGIS_AI_INTEGRATION.md). |
 | `features/admin-units/` | Tra cứu địa giới hành chính theo tên/mã, ngày tham chiếu, lịch sử biến động và phạm vi phân tích dùng chung. |
 | `features/layers/` | Danh mục lớp, tìm lớp tiếng Việt có/không dấu, bật/tắt, độ đục, thứ tự và đọc GeoJSON qua RPC. |
-| `features/analytics/` | Đọc chỉ tiêu tổng quan toàn hệ thống (`get_workspace_summary`) và biểu đồ nhóm POI. |
+| `features/analytics/` | Tổng hợp số phường, xã, bản ghi nhân khẩu và cơ cấu POI của Hà Nội từ `admin_units`, `demographics_timeseries` và `get_poi_stats` theo RLS. |
 | `features/demographics/` | Module độc lập của Người 2: dân số, số hộ, thu nhập theo phiên bản địa bàn và kỳ. |
 | `features/poi/` | Module độc lập của Người 3: tìm kiếm, lọc nhóm và thống kê điểm quan tâm theo phạm vi. |
 | `features/h3/` | Module độc lập của Minh: lưới thị trường H3 theo kỳ, độ phân giải, chỉ số và thang màu. |

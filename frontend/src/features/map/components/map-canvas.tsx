@@ -37,7 +37,7 @@ import type {
 import type { MapFocusCommand } from "../types/workspace-contracts";
 
 // Keep exit zoom strictly below ADMIN_PROVINCE_EXIT_ZOOM so zooming out of a province
-// immediately restores the cached nationwide province boundaries without triggering a commune query.
+// immediately restores the cached Hanoi boundary without triggering a commune query.
 const PROVINCE_EXIT_MAX_ZOOM = ADMIN_PROVINCE_EXIT_ZOOM - 0.02;
 const PROVINCE_EXIT_ZOOM_OUT_STEP = 0.5;
 const VIEWPORT_SETTLE_MS = 110;
@@ -422,7 +422,7 @@ export function MapCanvas({
       className="gis-map"
       data-basemap={basemapMode}
       data-picking={bufferPickMode || undefined}
-      aria-label="Khung bản đồ Việt Nam"
+      aria-label="Khung bản đồ Hà Nội"
       id="ban-do"
       tabIndex={-1}
     >
@@ -551,8 +551,8 @@ export function MapCanvas({
         <button
           className="gis-icon gis-map-glass"
           type="button"
-          title="Về toàn cảnh Việt Nam"
-          aria-label="Về toàn cảnh Việt Nam"
+          title="Về toàn cảnh Hà Nội"
+          aria-label="Về toàn cảnh Hà Nội"
           disabled={!map}
           onClick={() => {
             onExitProvinceScope();

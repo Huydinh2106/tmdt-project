@@ -52,6 +52,8 @@ UI Panel (features/ai-assistant/ai-panel.tsx)
 
 ---
 
+WebGIS AI tra cứu và xếp hạng trong Hà Nội (mã `01`). Từ 01/07/2025, danh mục gồm 51 phường và 75 xã. Trước mốc này, tra cứu phiên bản thành phố theo ngày hiệu lực. Dữ liệu nền toàn quốc trên Cloud được giữ để đối chiếu lịch sử.
+
 ## 3. Checklist 6 điểm chạm khi phát triển tính năng mới
 
 ### A. Tầng dữ liệu & RPC trên Supabase Cloud
@@ -60,7 +62,7 @@ UI Panel (features/ai-assistant/ai-panel.tsx)
   - Không trả `MultiPolygon` / geometry GeoJSON nặng qua RPC dùng cho AI; chỉ trả `bounds: [west, south, east, north]`, tọa độ điểm `[lng, lat]`, số liệu tổng hợp và giới hạn bản ghi (`limit` chặt).
   - Luôn đính kèm siêu dữ liệu nghiệp vụ (`periodStart`, `periodEnd`, `source`) để AI trích dẫn rõ thời kỳ và nguồn, tránh hiểu nhầm giữa kỳ lịch sử và kỳ hiện hành.
   - Khi nguồn dữ liệu tách nhiều dòng theo từng chỉ tiêu (ví dụ dân số ở kỳ mới, thu nhập và số hộ ở kỳ khác), cân nhắc trả kèm thông tin đầy đủ từng chỉ tiêu mới nhất có giá trị thay vì chỉ cắt 1 dòng khiến chỉ tiêu khác bị `null`.
-- **Giữ tương thích ngược:** Khi đổi bảng/cột của `admin_units`, `demographics_timeseries`, `pois`, `h3_market_grid`, `layer_catalog`, `custom_layer_features`, `sdss_scenarios`, phải rà soát lại các RPC đang được `mcp-server` gọi (`get_workspace_summary`, `search_admin_units`, `get_admin_unit_detail`, `get_poi_summary`, `analyze_buffer_zone`, `analyze_multi_ring_buffer`, `rank_market_units`).
+- **Giữ tương thích ngược:** Khi đổi bảng/cột của `admin_units`, `demographics_timeseries`, `pois`, `h3_market_grid`, `layer_catalog`, `custom_layer_features`, `sdss_scenarios`, phải rà soát lại các RPC đang được `mcp-server` gọi (`get_poi_stats`, `search_admin_units`, `get_admin_unit_detail`, `get_poi_summary`, `analyze_buffer_zone`, `analyze_multi_ring_buffer`, `rank_market_units`).
 
 ### B. Tầng MCP Server chỉ đọc (`mcp-server/`)
 - **Đăng ký tool đúng chuẩn MCP Annotations:** Luôn dùng `server.registerTool(...)` kèm `annotations: READ_ONLY_TOOL_ANNOTATIONS`:

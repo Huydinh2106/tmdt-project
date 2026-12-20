@@ -214,7 +214,7 @@ export function DemographicsPanel({
       ) : !selectedAdminUnit ? (
         <div className="gis-empty">
           <DemographicsIcon size={20} />
-          <p>Chọn một tỉnh hoặc phường/xã trên bản đồ để xem dân số, số hộ và thu nhập.</p>
+          <p>Chọn Hà Nội hoặc một phường, xã trên bản đồ để xem dân số, số hộ và thu nhập.</p>
         </div>
       ) : bundleQuery.isPending ? (
         <div role="status" aria-label="Đang tải dữ liệu dân số và thu nhập" className="gis-skeleton-stack">

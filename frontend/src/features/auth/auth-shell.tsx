@@ -36,7 +36,7 @@ export function AuthShell({ title, subtitle, configured, oauthError, googleLabel
         <Brand tone="inverse" />
         <div className="my-auto hidden max-w-md py-20 lg:block">
           <span aria-hidden="true" className="mb-6 block h-0.5 w-10 bg-[#27b89c]" />
-          <p className="text-4xl font-bold leading-tight tracking-tight xl:text-5xl">Bản đồ thị trường Việt Nam</p>
+          <p className="text-4xl font-bold leading-tight tracking-tight xl:text-5xl">Bản đồ thị trường Hà Nội</p>
           <p className="mt-5 max-w-sm text-base leading-relaxed text-[#cee3df]">Khám phá địa bàn, điểm kinh doanh và các chỉ tiêu thị trường trên WeMap.</p>
         </div>
       </div>

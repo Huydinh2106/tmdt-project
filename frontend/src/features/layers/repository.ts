@@ -1,9 +1,10 @@
 import type { FeatureCollection } from "geojson";
 import type { MapViewport } from "@/features/map/types/map-provider";
 import type { AdminLevel } from "@/features/map/types/workspace-contracts";
+import { hanoiId, historicalHanoiId } from "@/features/admin-units/hanoi";
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
 import type { Json } from "@/lib/supabase/database.types";
-import { layerColors, type LayerDefinition } from "./catalog";
+import { defaultCatalog, layerColors, type LayerDefinition } from "./catalog";
 import { isFeatureCollection } from "./geojson";
 
 export type LayerQueryOptions = {
@@ -24,7 +25,10 @@ export async function listLayers(signal: AbortSignal): Promise<LayerDefinition[]
   return data.flatMap((layer) => {
     const kind = layer.kind;
     if (!Object.hasOwn(layerColors, kind)) return [];
-    return [{ ...layer, kind: kind as LayerDefinition["kind"] }];
+    const description = kind === "admin"
+      ? defaultCatalog.find((entry) => entry.slug === layer.slug)?.description ?? layer.description
+      : layer.description;
+    return [{ ...layer, description, kind: kind as LayerDefinition["kind"] }];
   });
 }
 
@@ -57,6 +61,13 @@ export async function getLayerGeoJson(
   if (error) throw error;
   if (!isFeatureCollection(data)) {
     throw new Error("Dữ liệu lớp bản đồ không đúng định dạng GeoJSON.");
+  }
+  // A bounding box also intersects neighboring provinces. Commune queries use parentId on the server.
+  if ((slug === "dia-gioi" || slug === "dan-so") && options.adminLevel === "province") {
+    return {
+      type: "FeatureCollection",
+      features: data.features.filter(({ id }) => id === hanoiId || id === historicalHanoiId),
+    };
   }
   return data;
 }

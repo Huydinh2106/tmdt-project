@@ -223,7 +223,7 @@ export function HubCommandPalette({
             type="text"
             className={styles.paletteInput}
             value={query}
-            placeholder="Tìm tỉnh/thành, phường/xã, mã hành chính hoặc nhập câu hỏi…"
+            placeholder="Tìm phường, xã Hà Nội hoặc nhập câu hỏi…"
             onChange={(event) => {
               setQuery(event.target.value);
               setActiveIndex(0);

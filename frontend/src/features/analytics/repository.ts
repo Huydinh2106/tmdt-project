@@ -1,3 +1,5 @@
+import { hanoiId, historicalHanoiId } from "@/features/admin-units/hanoi";
+import { getPoiStats } from "@/features/poi/repository";
 import { getSupabaseBrowser } from "@/lib/supabase/browser";
 
 export type WorkspaceSummary = {
@@ -7,36 +9,25 @@ export type WorkspaceSummary = {
   poiCategories: { category: string; count: number }[];
 };
 
-function isCategoryCount(value: unknown): value is { category: string; count: number } {
-  return Boolean(
-    value &&
-      typeof value === "object" &&
-      "category" in value &&
-      typeof value.category === "string" &&
-      "count" in value &&
-      typeof value.count === "number" &&
-      Number.isFinite(value.count),
-  );
-}
-
 export async function getWorkspaceSummary(signal: AbortSignal): Promise<WorkspaceSummary> {
-  const { data, error } = await getSupabaseBrowser().rpc("get_workspace_summary").abortSignal(signal);
+  const client = getSupabaseBrowser();
+  const [wards, poi] = await Promise.all([
+    client.from("admin_units").select("id").eq("parent_id", hanoiId).eq("level", "commune").abortSignal(signal),
+    getPoiStats({ query: "", category: "", adminUnitId: hanoiId, bounds: null }, signal),
+  ]);
+  if (wards.error) throw wards.error;
+  const ids = [historicalHanoiId, hanoiId, ...wards.data.map((ward) => ward.id)];
+  const { count, error } = await client
+    .from("demographics_timeseries")
+    .select("id", { head: true, count: "exact" })
+    .in("admin_unit_id", ids)
+    .abortSignal(signal);
   if (error) throw error;
 
-  if (
-    !data ||
-    typeof data !== "object" ||
-    !("adminUnits" in data) ||
-    typeof data.adminUnits !== "number" ||
-    !("pois" in data) ||
-    typeof data.pois !== "number" ||
-    !("demographics" in data) ||
-    typeof data.demographics !== "number" ||
-    !("poiCategories" in data) ||
-    !Array.isArray(data.poiCategories) ||
-    !data.poiCategories.every(isCategoryCount)
-  ) {
-    throw new Error("Dữ liệu tổng quan không đúng định dạng.");
-  }
-  return data as WorkspaceSummary;
+  return {
+    adminUnits: wards.data.length,
+    pois: poi.total,
+    demographics: count ?? 0,
+    poiCategories: poi.byCategory.slice(0, 6),
+  };
 }

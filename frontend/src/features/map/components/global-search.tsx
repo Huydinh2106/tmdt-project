@@ -119,10 +119,10 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           name="global-admin-search"
           autoComplete="off"
           aria-autocomplete="list"
-          aria-label="Tìm nhanh tỉnh, phường/xã hoặc mã địa bàn"
+          aria-label="Tìm nhanh Hà Nội, phường/xã hoặc mã địa bàn"
           aria-expanded={open}
           aria-controls="gis-omnibox-results"
-          placeholder="Tìm tỉnh, xã, mã…"
+          placeholder="Tìm phường, xã Hà Nội…"
           value={inputValue}
           onFocus={() => {
             setOpen(true);
@@ -196,7 +196,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           {!configured ? (
             <p className="gis-omnibox-empty">Dịch vụ tra cứu địa bàn hiện chưa sẵn sàng.</p>
           ) : !userId ? (
-            <p className="gis-omnibox-empty">Đăng nhập để tra cứu nhanh tỉnh, phường/xã trên bản đồ.</p>
+            <p className="gis-omnibox-empty">Đăng nhập để tra cứu nhanh Hà Nội, phường/xã trên bản đồ.</p>
           ) : searchQuery.isPending ? (
             <div className="gis-omnibox-skeletons" aria-busy="true">
               <div className="gis-skeleton gis-skeleton-row" />

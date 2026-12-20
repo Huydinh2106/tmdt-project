@@ -1,6 +1,6 @@
-# WebGIS Thị trường Việt Nam
+# WebGIS Thị trường Hà Nội
 
-Không gian làm việc WebGIS để xem bản đồ Việt Nam, quản lý lớp dữ liệu và theo dõi các chỉ tiêu thị trường. WeMap cung cấp bản đồ nền. Supabase quản lý dữ liệu, xác thực và tệp GIS.
+Không gian nghiên cứu thị trường Hà Nội (mã 01) gồm 51 phường và 75 xã từ 01/07/2025. Bản đồ, tìm kiếm, xếp hạng và WebGIS AI tập trung vào Hà Nội. Cơ sở dữ liệu dùng chung vẫn lưu địa giới và dân số nền 34 tỉnh, thành phố cùng các phiên bản lịch sử. WeMap cung cấp bản đồ nền. Supabase quản lý dữ liệu, xác thực và tệp GIS.
 
 ## Chạy frontend
 
