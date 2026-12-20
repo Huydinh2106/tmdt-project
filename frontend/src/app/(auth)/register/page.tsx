@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import styles from "@/features/auth/auth.module.css";
 import { AuthShell, oauthErrorMessage } from "@/features/auth/auth-shell";
 import { RegisterForm } from "@/features/auth/register-form";
 import { getSupabaseServer } from "@/lib/supabase/server";
@@ -18,7 +19,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
       configured={Boolean(supabase)}
       oauthError={oauthErrorMessage(error)}
       googleLabel="Đăng ký bằng Google"
-      footer={<>Đã có tài khoản? <Link href="/login" className="font-semibold text-primary underline-offset-2 hover:underline">Đăng nhập</Link></>}
+      footer={<>Đã có tài khoản? <Link href="/login" className={styles.link}>Đăng nhập</Link></>}
     >
       <RegisterForm defaultEmail={defaultEmail} />
     </AuthShell>

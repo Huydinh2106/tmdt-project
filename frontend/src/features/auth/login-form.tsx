@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { SpinnerIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { EmailField, FormAlert, inlineLinkClass, PasswordField, submitClass } from "./form-fields";
+import { EmailField, FormAlert, inlineLinkClass, PasswordField, SubmitButton } from "./form-fields";
+import styles from "./auth.module.css";
 import { signInWithPassword, type PasswordLoginState } from "./password-actions";
 
 export function LoginForm() {
@@ -16,12 +15,9 @@ export function LoginForm() {
       <PasswordField readOnly={pending} error={state.fields?.password}
         aside={<Link href="/forgot-password" className={inlineLinkClass}>Quên mật khẩu?</Link>} />
       <FormAlert message={state.error} action={state.unconfirmed && (
-        <Link href={`/register?email=${encodeURIComponent(state.email)}`} className="font-semibold underline underline-offset-2">Gửi lại mã xác minh</Link>
+        <Link href={`/register?email=${encodeURIComponent(state.email)}`} className={styles.link}>Gửi lại mã xác minh</Link>
       )} />
-      <Button type="submit" disabled={pending} className={submitClass}>
-        {pending && <SpinnerIcon size={16} className="animate-spin" />}
-        {pending ? "Đang đăng nhập…" : "Đăng nhập"}
-      </Button>
+      <SubmitButton pending={pending} label="Đăng nhập" pendingLabel="Đang đăng nhập…" />
     </form>
   );
 }

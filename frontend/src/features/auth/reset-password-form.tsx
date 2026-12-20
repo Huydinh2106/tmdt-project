@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { SpinnerIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { FormAlert, PasswordField, passwordHint, submitClass } from "./form-fields";
+import { FormAlert, PasswordField, passwordHint, SubmitButton } from "./form-fields";
+import styles from "./auth.module.css";
 import { updatePassword, type NewPasswordState } from "./password-actions";
 
 export function ResetPasswordForm({ email }: { email: string | null }) {
@@ -17,12 +16,9 @@ export function ResetPasswordForm({ email }: { email: string | null }) {
       <PasswordField label="Mật khẩu mới" autoComplete="new-password" strict readOnly={pending} error={state.fields?.password} hint={passwordHint} />
       <PasswordField name="confirmPassword" label="Nhập lại mật khẩu mới" autoComplete="new-password" strict readOnly={pending} error={state.fields?.confirmPassword} />
       <FormAlert message={state.error} action={state.expired && (
-        <Link href="/forgot-password?error=link_expired" className="font-semibold underline underline-offset-2">Gửi link mới</Link>
+        <Link href="/forgot-password?error=link_expired" className={styles.link}>Gửi link mới</Link>
       )} />
-      <Button type="submit" disabled={pending} className={submitClass}>
-        {pending && <SpinnerIcon size={16} className="animate-spin" />}
-        {pending ? "Đang lưu…" : "Lưu mật khẩu mới"}
-      </Button>
+      <SubmitButton pending={pending} label="Lưu mật khẩu mới" pendingLabel="Đang lưu…" />
     </form>
   );
 }
