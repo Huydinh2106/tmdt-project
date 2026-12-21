@@ -715,12 +715,10 @@ button.gis-scope-focus-link:hover strong {
 
 .gis-rail-overflow-popover {
   position: absolute;
-  bottom: 0;
+  top: 0;
   left: calc(100% + 0.62rem);
   z-index: 60;
-  width: min(15rem, calc(100vw - var(--gis-rail-w) - var(--gis-gutter) * 3));
-  max-height: min(17rem, 50dvh);
-  overflow-y: auto;
+  min-width: 12.5rem;
   padding: 0.38rem;
   border-radius: var(--gis-radius-card);
   border: 1px solid var(--gis-border);
@@ -730,7 +728,7 @@ button.gis-scope-focus-link:hover strong {
   box-shadow: var(--gis-specular-top), var(--gis-specular-bottom), var(--gis-shadow);
   display: grid;
   gap: 0.2rem;
-  transform-origin: bottom left;
+  transform-origin: top left;
   animation: gis-popover-rail-in 150ms var(--gis-ease-liquid);
 }
 

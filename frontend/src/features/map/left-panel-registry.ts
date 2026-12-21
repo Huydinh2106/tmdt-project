@@ -1,25 +1,14 @@
-import type { ComponentType } from "react";
 import {
   AdminBoundaryIcon,
   BufferZoneIcon,
   ChartBarIcon,
   CustomLayerIcon,
   H3GridIcon,
-  LayersIcon,
-  LineageIcon,
-  MapViewIcon,
   PoiMarkerIcon,
-  TrendingUpIcon,
-  UploadIcon,
   WebgisAiIcon,
   type AppIconComponent,
 } from "@/components/icons";
-import { workspacePanel as brands } from "@/features/brands/workspace-panel";
-import { workspacePanel as businessImport } from "@/features/business-import/workspace-panel";
-import { workspacePanel as coverageOverlap } from "@/features/coverage-overlap/workspace-panel";
-import { workspacePanel as isochrone } from "@/features/isochrone/workspace-panel";
-import { workspacePanel as networkOptimization } from "@/features/network-optimization/workspace-panel";
-import type { FeaturePanelProps, LeftWorkspaceTab } from "./types/workspace-contracts";
+import type { LeftWorkspaceTab } from "./types/workspace-contracts";
 
 export type LeftModulePlacement = "primary" | "overflow" | "bottom";
 
@@ -40,19 +29,7 @@ export type LeftWorkspaceModuleMeta = {
   isCopilot?: boolean;
   /** Tab tự quản lý thanh tiêu đề riêng (ví dụ khung hội thoại AI đa phiên) */
   customHeader?: boolean;
-  panel?: ComponentType<FeaturePanelProps>;
 };
-
-// Mỗi mảng tự bật panel trong thư mục của mình. Không hiện mục trống khi ghép từng nhánh.
-function optionalModule(
-  id: LeftWorkspaceTab,
-  label: string,
-  icon: AppIconComponent,
-  panel: ComponentType<FeaturePanelProps> | null,
-): LeftWorkspaceModuleMeta[] {
-  if (!panel) return [];
-  return [{ id, label, shortLabel: label, tooltip: label, icon, placement: "overflow", panel }];
-}
 
 /**
  * Danh mục khai báo tập trung các module của Panel bên trái.
@@ -111,11 +88,6 @@ export const LEFT_WORKSPACE_MODULES: readonly LeftWorkspaceModuleMeta[] = [
     icon: CustomLayerIcon,
     placement: "primary",
   },
-  ...optionalModule("isochrone", "Vùng di chuyển", MapViewIcon, isochrone),
-  ...optionalModule("coverage-overlap", "Chồng lấn vùng phục vụ", LayersIcon, coverageOverlap),
-  ...optionalModule("brands", "Thương hiệu và tuyến phố", TrendingUpIcon, brands),
-  ...optionalModule("network-optimization", "Mạng lưới chi nhánh", LineageIcon, networkOptimization),
-  ...optionalModule("business-import", "Nhập dữ liệu kinh doanh", UploadIcon, businessImport),
   {
     id: "ai",
     label: "WebGIS AI",

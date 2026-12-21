@@ -9,7 +9,6 @@
     "dev": "next dev",
     "start": "next start",
     "lint": "eslint .",
-    "test:phase-two": "node --experimental-strip-types --test src/features/phase-two/testing/*.test.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "build": "next build"
   },

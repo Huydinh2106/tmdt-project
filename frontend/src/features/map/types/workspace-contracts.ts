@@ -14,14 +14,9 @@ export type WorkspaceTab =
   | "research"
   | "buffer"
   | "custom-layers"
-  | "isochrone"
-  | "coverage-overlap"
-  | "brands"
-  | "network-optimization"
-  | "business-import"
   | "ai";
 
-export type LeftWorkspaceTab = Exclude<WorkspaceTab, "layers" | "overview" | "demographics">;
+export type LeftWorkspaceTab = "admin" | "poi" | "h3" | "research" | "buffer" | "custom-layers" | "ai";
 
 export type SelectedAdminUnit = {
   id: string;

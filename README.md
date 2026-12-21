@@ -2,8 +2,6 @@
 
 Không gian nghiên cứu thị trường Hà Nội (mã 01) gồm 51 phường và 75 xã từ 01/07/2025. Bản đồ, tìm kiếm, xếp hạng và WebGIS AI tập trung vào Hà Nội. Cơ sở dữ liệu dùng chung vẫn lưu địa giới và dân số nền 34 tỉnh, thành phố cùng các phiên bản lịch sử. WeMap cung cấp bản đồ nền. Supabase quản lý dữ liệu, xác thực và tệp GIS.
 
-**Giai đoạn 2** — [Chọn mảng, chạy kiểm thử mẫu và bàn giao cho nhóm](docs/phase-2/README.md).
-
 ## Chạy frontend
 
 Yêu cầu Node.js 22 trở lên và npm.

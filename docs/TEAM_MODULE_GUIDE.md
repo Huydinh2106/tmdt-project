@@ -2,8 +2,6 @@
 
 Tài liệu này mô tả ranh giới thư mục, hợp đồng dữ liệu và quy ước phát triển trên codebase nền để **5 thành viên** có thể pull nhánh chung và làm việc độc lập mà **không gây xung đột Git**.
 
-Phân công dưới đây áp dụng cho phần nền ban đầu. Ở [giai đoạn 2](phase-2/README.md), thành viên tự nhận mảng trên bảng tiến độ và dùng năm điểm vào riêng trên bản đồ.
-
 ## 1. Phân chia thư mục sở hữu độc lập
 
 | Thành viên | Tính năng | Thư mục sở hữu (chỉ sửa trong đây) | Nhánh đề xuất | Hướng dẫn riêng |
