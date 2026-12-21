@@ -68,6 +68,7 @@ import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import {
   BOTTOM_LEFT_MODULES,
   getLeftModuleMeta,
+  LEFT_WORKSPACE_MODULES,
   OVERFLOW_LEFT_MODULES,
   PRIMARY_LEFT_MODULES,
   type LeftWorkspaceModuleMeta,
@@ -855,15 +856,8 @@ export function MapWorkspace({
         setMobilePanel("map");
         return;
       }
-      if (
-        tab === "admin" ||
-        tab === "poi" ||
-        tab === "h3" ||
-        tab === "research" ||
-        tab === "buffer" ||
-        tab === "custom-layers" ||
-        tab === "ai"
-      ) {
+      if (tab !== "demographics" && tab !== "overview") {
+        if (!LEFT_WORKSPACE_MODULES.some((mod) => mod.id === tab)) return;
         setLayersOpen(false);
         setExpanded(false);
         setLeftTab(tab);
@@ -1203,7 +1197,9 @@ export function MapWorkspace({
             <nav ref={navRailRef} className="gis-nav-rail" id="gis-nav-rail" aria-label="Nhóm công cụ và tài khoản">
               <div className="gis-nav-rail-tabs" role="group" aria-label="Nhóm công cụ khám phá bản đồ">
                 {PRIMARY_LEFT_MODULES.map(renderRailButton)}
+              </div>
 
+              <div className="gis-nav-rail-bottom">
                 {OVERFLOW_LEFT_MODULES.length > 0 && (
                   <div className="gis-rail-overflow-wrap" ref={railOverflowRef}>
                     <button
@@ -1246,9 +1242,6 @@ export function MapWorkspace({
                     )}
                   </div>
                 )}
-              </div>
-
-              <div className="gis-nav-rail-bottom">
                 {BOTTOM_LEFT_MODULES.map(renderRailButton)}
 
                 <div className="gis-nav-rail-footer">
@@ -1346,6 +1339,8 @@ export function MapWorkspace({
                     />
                   ) : leftTab === "custom-layers" ? (
                     <CustomLayersPanel {...sharedPanelProps} />
+                  ) : activeLeftTabMeta.panel ? (
+                    <activeLeftTabMeta.panel key={userId ?? "guest"} {...sharedPanelProps} />
                   ) : null}
                   <div className="gis-ai-tab-host" hidden={leftTab !== "ai"}>
                     <AiPanel

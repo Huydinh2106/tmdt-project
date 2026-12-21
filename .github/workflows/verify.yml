@@ -24,6 +24,7 @@ jobs:
             mcp-server/package-lock.json
       - run: npm ci --prefix ../mcp-server
       - run: npm ci
+      - run: npm run test:phase-two
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run build
