@@ -210,10 +210,13 @@ function parseBufferZonePayload(
 
 function parseMetricsSlice(raw: unknown): MultiRingMetricsSlice {
   const rec = isRecord(raw) ? raw : {};
+  const areaKm2 = asNumber(rec.areaKm2) ?? 0;
+  const count = asNumber(rec.totalPois);
   return {
-    areaKm2: asNumber(rec.areaKm2) ?? 0,
-    totalPois: Math.max(0, Math.round(asNumber(rec.totalPois) ?? 0)),
-    densityPerKm2: asNumber(rec.densityPerKm2) ?? 0,
+    areaKm2,
+    totalPois: Math.max(0, Math.round(count ?? 0)),
+    densityPerKm2: asNumber(rec.densityPerKm2) ??
+      (areaKm2 > 0 && count !== null && count >= 0 ? Number((count / areaKm2).toFixed(2)) : null),
     poisPer10kPop: asNumber(rec.poisPer10kPop),
     estimatedPopulation: asNumber(rec.estimatedPopulation),
     populationDensityPerKm2: asNumber(rec.populationDensityPerKm2),
@@ -351,7 +354,7 @@ export async function analyzeMultiRingBuffer(
         band: {
           areaKm2: bandArea,
           totalPois: bandPois,
-          densityPerKm2: bandArea > 0 ? Number((bandPois / bandArea).toFixed(2)) : 0,
+          densityPerKm2: bandArea > 0 ? Number((bandPois / bandArea).toFixed(2)) : null,
           poisPer10kPop: bandPop !== null && bandPop > 0 ? Number(((bandPois * 10_000) / bandPop).toFixed(2)) : null,
           estimatedPopulation: bandPop,
           populationDensityPerKm2:

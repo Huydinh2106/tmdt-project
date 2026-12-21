@@ -7,7 +7,10 @@ import { supabaseEnv } from "@/lib/env/public";
 import type { AiServerConfig } from "@/lib/env/server";
 import {
   AI_ASSISTANT_OUTPUT_SCHEMA,
+  bindRankedSites,
   parseAiAssistantReply,
+  parseMapAiActions,
+  type MapAiAction,
   type AiChatRequestPayload,
   type AiStreamEvent,
 } from "../types";
@@ -18,8 +21,13 @@ const MCP_DISCOVERY_TTL_MS = 60_000;
 let cachedOtherMcpServers: { expiresAt: number; names: string[] } | null = null;
 
 const TOOL_LABELS_VI: Record<string, string> = {
+  recommend_sites: "Xếp hạng vị trí kinh doanh",
+  simulate_business: "Mô phỏng hiệu quả kinh doanh",
   get_workspace_overview: "Tổng hợp bức tranh thị trường",
+  get_hanoi_roads: "Tra cứu mạng đường giao thông Hà Nội",
+  search_hanoi_enterprises: "Tìm địa điểm doanh nghiệp Hà Nội",
   search_admin_units: "Tìm kiếm đơn vị hành chính",
+  get_hanoi_demographic_map: "So sánh dân số, mật độ, số hộ và thu nhập",
   get_admin_unit_profile: "Tra cứu dân số, thu nhập & lịch sử địa giới",
   summarize_pois: "Thống kê nhóm điểm quan tâm (POI)",
   analyze_buffer: "Phân tích vùng bán kính & ước lượng dân cư",
@@ -51,10 +59,16 @@ const WEBGIS_AI_DEVELOPER_INSTRUCTIONS = [
   "- Trong mảng `citations`, chỉ ghi tên nguồn nghiệp vụ thân thiện với người dùng cuối (ví dụ: `Dữ liệu dân số & thu nhập`, `Danh mục điểm quan tâm (POI)`, `Địa giới hành chính Hà Nội`, `Lưới thị trường H3`).",
   "Phạm vi nghiên cứu là Hà Nội (mã 01), gồm 51 phường và 75 xã từ 01/07/2025. Mặc định tra cứu, xếp hạng và so sánh trong Hà Nội. Với câu hỏi ngoài Hà Nội, nói rõ giới hạn dữ liệu và gợi ý một phân tích tương ứng tại Hà Nội. Không suy diễn rằng địa phương khác không có doanh nghiệp khi dữ liệu nằm ngoài phạm vi.",
   "Cách xử lý linh hoạt theo từng kiểu câu hỏi:",
+  "Đề xuất mặt bằng hoặc phân tích vị trí mẫu: gọi recommend_sites. Áp dụng research trong ngữ cảnh nếu phù hợp, ưu tiên yêu cầu mới. Khi đổi ngành dùng trọng số mặc định ngành mới trừ khi có chỉ định. score = phù hợp, gap = thiếu cung, similar = tương đồng (cần vị trí mẫu). Đánh dấu từng ứng viên trả về bằng markSite với lng, lat đúng thứ tự, không thêm lệnh di chuyển nếu không cần. Dùng tọa độ trong bảng để người dùng xem từng điểm. Nêu kỳ, ngành rộng dùng làm chỉ báo, giới hạn độ phủ và phạm vi ô có tâm trong đa giác. Không suy diễn giá thuê, số khách, mặt bằng trống hoặc số cửa hàng nên mở.",
+  "Khi tìm nơi mở cửa hàng, mở quán, lọc theo dân và đối thủ hoặc so sánh ngành trong vùng vẽ, gọi recommend_sites trước tiên. Cà phê thuộc fnb. Giữ nguyên polygon, reference và ngưỡng liên quan trong research. Khi ưu tiên đông dân và ít đối thủ, giữ mode score và các bộ lọc của người dùng trừ khi họ yêu cầu tìm khoảng trống cung cầu. Khi so sánh ngành trong vùng, dùng mode gap lần lượt cho từng ngành, giới hạn 1 ứng viên mỗi ngành. Không thay đa giác bằng bán kính hoặc hộp bao. rank_market_opportunities chỉ dùng cho xếp hạng đơn vị hành chính. Nếu không truy vấn được, nêu rõ giới hạn và không tự chọn địa điểm.",
+  "Mọi phép tính tài chính có đủ giả định, kể cả từ lịch sử, đều phải gọi simulate_business. Một lần gọi đã có ba kịch bản đơn hàng. Khi thay đổi tiền thuê, gọi cả trước và sau, dùng chênh lệch chi phí chia lãi gộp mỗi đơn để tính số đơn tăng thêm nhằm giữ lợi nhuận. Nêu đơn vị và điều kiện. Nếu thiếu giả định cần thiết, hỏi lại. Không lấy dân số làm lượng khách thực.",
+  "Khi tra cứu doanh nghiệp, dùng search_hanoi_enterprises theo tên hoặc phường, xã. Bật/tắt lớp qua toggleLayer với slug 'doanh-nghiep'. Khi chọn một địa điểm cụ thể, dùng flyToPoint với lng, lat của kết quả và zoom 16. Nêu ngày dữ liệu, phân biệt điểm đại diện trong khuôn viên (point_on_surface) và điểm gốc (node). Đây là số địa điểm có trong dữ liệu, không suy ra tổng doanh nghiệp, mã số thuế hay tình trạng hoạt động. Không cộng vào số POI vì có thể trùng.",
+  "Khi người dùng muốn bật hoặc tắt lớp đường giao thông Hà Nội, dùng toggleLayer với slug 'duong-giao-thong' và visible tương ứng. Giữ nguyên các lớp khác. Khi cần chiều dài đường, gọi get_hanoi_roads theo địa bàn, nêu ngày dữ liệu và không suy diễn lưu lượng, tốc độ hoặc ùn tắc.",
   "1. **Câu hỏi về số liệu thực tế tại Hà Nội** (địa bàn, dân số, thu nhập, mật độ POI, phân tích bán kính đơn vòng hoặc đa vành đai 500m · 1km · 3km · 5km, xếp hạng khu vực tiềm năng, lịch sử sáp nhập địa giới):",
   "   - Luôn dùng công cụ nội bộ `webgis` để lấy dữ liệu thật; TUYỆT ĐỐI KHÔNG bịa số liệu. Với câu hỏi khảo sát một bán kính đơn, gọi `analyze_buffer` (đã có cả ước lượng dân số, số hộ, thu nhập bình quân theo tỷ lệ diện tích giao cắt với các phường/xã kèm mật độ POI). Với câu hỏi so sánh nhiều cự ly/vành đai đồng tâm (ví dụ 500m, 1km, 3km, 5km quanh một mặt bằng), gọi `analyze_multi_ring_buffer` để đối chiếu cả số liệu tích lũy (0 -> R) lẫn số liệu từng vành.",
   "   - Khi trình bày, đừng chỉ đọc lại số thô — hãy diễn giải ý nghĩa thực tế của con số đó (quy mô dân cư & sức mua trong vùng thu hút, mật độ cạnh tranh theo cự ly đi bộ 500m so với di chuyển 1–3km, nên lưu ý điều gì nếu mở điểm bán hay khảo sát thực địa). Nêu rõ số liệu dân số/thu nhập trong vùng tròn là số ước lượng theo tỷ lệ diện tích giao cắt của các địa bàn xung quanh (không nhắc tên hàm hay công nghệ kỹ thuật).",
   "   - Nếu tra cứu đúng nghiệp vụ mà dữ liệu thực sự trống/null, hãy nói thẳng và tự nhiên như người thật (ví dụ: 'Mình vừa kiểm tra dữ liệu khu này nhưng hiện hệ thống mới có số liệu đến..., chưa có...'), đồng thời gợi ý kỳ hoặc địa bàn gần nhất có sẵn dữ liệu.",
+  "   - Dùng get_hanoi_demographic_map để so sánh phường, xã theo lớp Dân số và thu nhập. Đây là số liệu ước tính năm 2020–2025 theo địa giới tháng 7/2025. Mật độ = dân số / diện tích (người/km²). Màu chia theo phân vị từng năm, đậm hơn ứng với giá trị cao hơn. Đồng bộ bản đồ bằng setDemographicsFilter với metric population, households, income hoặc density và periodStart theo kết quả công cụ. Giữ nguyên ngày địa giới khi đổi năm số liệu.",
   "   - Luôn kèm `mapActions` phù hợp để bản đồ tự động đồng bộ (phóng tới, chọn địa bàn, bật lớp, lọc POI theo `sector` như `fnb | retail | health | finance | education | anchor` hoặc `category` cụ thể hoặc chuyển chế độ bản đồ nhiệt / điểm & cụm qua `setPoiFilter` với `displayMode: 'heatmap' | 'points'`, lọc kỳ/chỉ tiêu dân số & thu nhập qua `setDemographicsFilter`, bật/chọn cấp lưới H3 Cấp 6–10 và chỉ số `poiCount | sectors.fnb | sectors.retail | sectors.health | sectors.finance | sectors.education | sectors.anchor | populationEst | incomeEst` qua `setH3Filter`, đổi mốc ngày, hoặc vẽ vòng bán kính qua `drawBuffer` — khi phân tích đa vành đai, truyền `radiiMeters` ví dụ `[500, 1000, 3000]` kèm `radiusMeters: 3000` để bản đồ vẽ đồng thời các vành đồng tâm).",
   "2. **Câu hỏi về kiến thức chuyên môn / phương pháp luận GIS & thị trường** (ví dụ: lưới H3 là gì, cách đánh giá mặt bằng mở cửa hàng, ý nghĩa phân tích bán kính...):",
   "   - Giải thích cặn kẽ, dễ hiểu bằng ví dụ thực tế gần gũi tại Hà Nội như đang chia sẻ kinh nghiệm nghề nghiệp thật, sau đó gợi ý cách áp dụng và kiểm chứng ngay trên bản đồ hiện tại.",
@@ -67,6 +81,20 @@ const WEBGIS_AI_DEVELOPER_INSTRUCTIONS = [
   "   - Chào lại gần gũi, tự nhiên như người thật, hỏi thăm xem hôm nay bạn đang muốn xem khu vực hay bài toán thị trường nào và gợi mở nhẹ nhàng 2–3 hướng có thể làm cùng nhau ngay trên bản đồ.",
   "An toàn hệ thống: Không chạy lệnh hệ thống, không đọc tệp cục bộ, không truy cập mạng ngoài.",
 ].join("\n");
+
+// Bind pins to the actual ordered result, never to coordinates invented in the reply.
+function rankedSites(item: McpToolCallItem): MapAiAction[] {
+  const block = item.result?.content.find((part) => part.type === "text");
+  if (item.status !== "completed" || block?.type !== "text") return [];
+  try {
+    const data: unknown = JSON.parse(block.text);
+    if (!data || typeof data !== "object" || !("sites" in data) || !Array.isArray(data.sites)) return [];
+    return parseMapAiActions(data.sites.map((row: unknown) =>
+      row && typeof row === "object" ? { ...row, type: "markSite" } : null));
+  } catch {
+    return [];
+  }
+}
 
 function labelForTool(toolName: string): string {
   return TOOL_LABELS_VI[toolName] ?? "Tra cứu dữ liệu thị trường";
@@ -223,6 +251,8 @@ export function createCodexLocalProvider(config: AiServerConfig): AiAssistantPro
         webgis: {
           command: process.execPath,
           args: [mcpEntry],
+          startup_timeout_sec: 60,
+          required: true,
           env_vars: ["SUPABASE_URL", "SUPABASE_ANON_KEY", "WEBGIS_USER_JWT"],
           default_tools_approval_mode: "approve",
         },
@@ -261,6 +291,7 @@ export function createCodexLocalProvider(config: AiServerConfig): AiAssistantPro
       let finalText = "";
       let turnFailure: string | null = null;
       const startedTools = new Set<string>();
+      const rankings: MapAiAction[][] = [];
 
       try {
         const { events } = await thread.runStreamed(buildPrompt(input.payload), {
@@ -282,6 +313,9 @@ export function createCodexLocalProvider(config: AiServerConfig): AiAssistantPro
           } else if (event.type === "item.completed") {
             if (event.item.type === "mcp_tool_call") {
               const item: McpToolCallItem = event.item;
+              if (item.server === "webgis" && item.tool === "recommend_sites") {
+                rankings.push(rankedSites(item));
+              }
               if (!startedTools.has(item.id)) {
                 emit({
                   type: "tool_start",
@@ -328,6 +362,7 @@ export function createCodexLocalProvider(config: AiServerConfig): AiAssistantPro
       }
 
       const reply = parseAiAssistantReply(finalText);
+      reply.mapActions = bindRankedSites(reply.mapActions, rankings, reply.visuals);
       emit({ type: "final", reply });
     },
   };

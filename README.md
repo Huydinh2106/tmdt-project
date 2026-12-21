@@ -7,6 +7,8 @@ Không gian nghiên cứu thị trường Hà Nội (mã 01) gồm 51 phường 
 Yêu cầu Node.js 22 trở lên và npm.
 
 ```powershell
+npm ci --prefix mcp-server
+npm run build --prefix mcp-server
 cd frontend
 npm ci
 if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }

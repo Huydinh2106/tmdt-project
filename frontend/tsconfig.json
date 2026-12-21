@@ -22,6 +22,7 @@
       }
     ],
     "paths": {
+      "@market": ["../mcp-server/src/market-engine.ts"],
       "@/*": [
         "./src/*"
       ]

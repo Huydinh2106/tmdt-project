@@ -18,9 +18,11 @@ import {
   getPoiCountsForProvinces,
 } from "@/features/admin-units/repository";
 import { hanoiBounds, hanoiId, hanoiSince } from "@/features/admin-units/hanoi";
+import { decorateWards, metrics, wardPeriod, wardScale, wardSource } from "@/features/demographics/map-metrics";
 import { useAdminExplorerStore } from "@/features/admin-units/store";
 import { choroplethForH3Metric, H3_MIN_ZOOM } from "@/features/h3/types";
-import { defaultCatalog, layerColorOf, type LayerDefinition } from "@/features/layers/catalog";
+import { defaultCatalog, enterpriseLayer, layerColorOf, type LayerDefinition } from "@/features/layers/catalog";
+import { getEnterpriseLocations } from "@/features/enterprises/repository";
 import type { LayerStatus } from "@/features/layers/layer-panel";
 import { getLayerGeoJson, listLayers, type LayerQueryOptions } from "@/features/layers/repository";
 import { useFilterStore } from "@/stores/filter-store";
@@ -229,7 +231,10 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     staleTime: LAYER_STALE_MS,
   });
 
-  const available = authenticated ? catalog.data ?? noLayers : defaultCatalog;
+  const available = useMemo(
+    () => [enterpriseLayer, ...(authenticated ? catalog.data ?? noLayers : defaultCatalog)],
+    [authenticated, catalog.data],
+  );
   const layers = useMemo(() => {
     const position = new Map(ordering.map((slug, index) => [slug, index]));
     return [...available].sort((a, b) => (position.get(a.slug) ?? Infinity) - (position.get(b.slug) ?? Infinity));
@@ -247,10 +252,11 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   const queriedLayers = useMemo(
     () =>
       activeLayers.filter(({ kind }) => {
+        if (!authenticated && kind !== "enterprise") return false;
         if (kind === "h3" && (!rawViewport || !h3ZoomActive)) return false;
         return true;
       }),
-    [activeLayers, h3ZoomActive, rawViewport],
+    [activeLayers, authenticated, h3ZoomActive, rawViewport],
   );
 
   const scopedProvinceId =
@@ -268,6 +274,9 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     (effectiveAdminLevel === "commune" || (adminLevelFilter === "auto" && Boolean(scopedProvinceId)));
   const displayLevel = showHanoiCommunes ? "commune" : "province";
 
+  const mapPeriod = wardPeriod(demographicsFilter.periodStart);
+  const demographicColor = metrics[demographicsFilter.metric].colors[3];
+
   function optionsForLayer(layer: LayerDefinition): LayerQueryOptions {
     if (layer.kind === "admin") {
       return {
@@ -278,12 +287,12 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     }
     if (layer.kind === "demographics") {
       return {
-        asOfDate: referenceDate,
-        adminLevel: displayLevel,
+        asOfDate: hanoiSince,
+        adminLevel: "commune",
         filters: {
-          periodStart: demographicsFilter.periodStart,
-          source: demographicsFilter.source,
-          parentId: showHanoiCommunes ? hanoiId : undefined,
+          periodStart: mapPeriod,
+          source: wardSource,
+          parentId: hanoiId,
         },
       };
     }
@@ -318,7 +327,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     options: LayerQueryOptions,
   ): MapViewport {
     // All 126 wards fit in one response. Panning must not change the administrative scope.
-    if (layer.kind === "admin" || layer.kind === "demographics") return HANOI_VIEWPORT;
+    if (layer.kind === "admin" || layer.kind === "demographics" || layer.kind === "enterprise") return HANOI_VIEWPORT;
 
     const canonicalZoom = 10;
     if (userId) {
@@ -341,18 +350,20 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
 
   const queries = useQueries({
     queries:
-      authenticated && rawViewport && userId
+      rawViewport
         ? queriedLayers.map((layer) => {
             const options = optionsForLayer(layer);
             const targetViewport = resolveTargetViewport(layer, rawViewport, options);
             return {
               queryKey: ["layer-geojson", userId, layer.slug, options, targetViewport],
               queryFn: async ({ signal }: { signal: AbortSignal }) => {
+                if (layer.kind === "enterprise") return getEnterpriseLocations(authenticated, signal);
                 const raw = await getLayerGeoJson(layer.slug, targetViewport, options, signal);
+                if (layer.kind === "demographics") return decorateWards(raw);
                 return layer.kind === "admin" ? decorateAdminCollection(raw) : raw;
               },
               // Keep previous GeoJSON on screen while new viewport loads -> ZERO blue flash!
-              placeholderData: keepPreviousData,
+              placeholderData: layer.kind === "demographics" ? undefined : keepPreviousData,
               staleTime: LAYER_STALE_MS,
               gcTime: LAYER_GC_MS,
             };
@@ -370,11 +381,11 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     const queriedIndex = new Map(queriedLayers.map((layer, index) => [layer.slug, index]));
 
     for (const layer of layers) {
-      if (!configured) {
+      if (!configured && layer.kind !== "enterprise") {
         statuses.set(layer.slug, { state: "unconfigured" });
         continue;
       }
-      if (!userId) {
+      if (!userId && layer.kind !== "enterprise") {
         statuses.set(layer.slug, { state: "guest" });
         continue;
       }
@@ -415,7 +426,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       }
 
       const layerLimit = limitForLayerKind(layer.kind);
-      const limited = collection.features.length >= layerLimit;
+      const limited = layer.kind !== "enterprise" && collection.features.length >= layerLimit;
       if (limited) anyLimited = true;
       statuses.set(layer.slug, { state: "ready", count: collection.features.length, limited });
       results.set(layer.slug, collection);
@@ -572,7 +583,13 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   const h3ZoomHint = authenticated && h3Visible && Boolean(rawViewport && !h3ZoomActive);
   const h3Rendering = h3Visible && Boolean(rawViewport && h3ZoomActive);
   const demographicsVisible = activeLayers.some(({ kind }) => kind === "demographics");
-  const suppressAdminTint = (h3Rendering || demographicsVisible) && !adminChoroplethScale;
+  const suppressAdminTint = demographicsVisible || (h3Rendering && !adminChoroplethScale);
+  const demographicsLayer = layers.find(({ kind }) => kind === "demographics");
+  const demographicsCollection = demographicsLayer ? layerMetrics.results.get(demographicsLayer.slug) : undefined;
+  const demographicScale = useMemo(
+    () => wardScale(demographicsCollection ?? EMPTY_COLLECTION, demographicsFilter.metric, mapPeriod),
+    [demographicsCollection, demographicsFilter.metric, mapPeriod],
+  );
 
   const effectiveH3Scale =
     h3Filter.resolution !== null && h3Layer && choropleths[h3Layer.slug]
@@ -591,21 +608,20 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
       if (!entry && !authenticated) continue;
       const status = layerMetrics.statuses.get(slug);
       const isLayerLimited = status?.state === "ready" ? status.limited : false;
+      let choropleth = choropleths[slug];
+      if (kind === "demographics") choropleth = demographicScale;
+      if (kind === "h3") choropleth = effectiveH3Scale;
+      if (kind === "admin") choropleth = suppressAdminTint ? undefined : adminChoroplethScale ?? choropleth;
       next.push({
         id: slug,
         kind,
         data: entry ?? EMPTY_COLLECTION,
-        color: layerColorOf(layer),
+        color: kind === "demographics" ? demographicColor : layerColorOf(layer),
         opacity: setting.opacity,
         outlineOnly: kind === "admin" ? suppressAdminTint : undefined,
         poiMode: kind === "poi" ? poiDisplayMode : undefined,
         limited: isLayerLimited,
-        choropleth:
-          kind === "h3"
-            ? effectiveH3Scale
-            : kind === "admin"
-              ? (adminChoroplethScale ?? choropleths[slug])
-              : choropleths[slug],
+        choropleth,
       });
     }
     return next;
@@ -613,6 +629,8 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     adminChoroplethScale,
     authenticated,
     choropleths,
+    demographicColor,
+    demographicScale,
     effectiveH3Scale,
     enrichedAdminCollection,
     h3ZoomActive,
@@ -632,12 +650,13 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
           const setting = settings[slug] ?? defaultLayerSetting(slug);
           return setting.visible && setting.opacity > 0;
         })
-        .map((layer) => ({ slug: layer.slug, name: layer.name, kind: layer.kind, color: layerColorOf(layer) })),
-    [layers, settings],
+        .map((layer) => ({
+          slug: layer.slug, name: layer.name, kind: layer.kind,
+          color: layer.kind === "demographics" ? demographicColor : layerColorOf(layer),
+        })),
+    [demographicColor, layers, settings],
   );
 
-  const demographicsLayer = layers.find(({ kind }) => kind === "demographics");
-  const demographicsCollection = demographicsLayer ? layerMetrics.results.get(demographicsLayer.slug) : undefined;
   const demographicsShowingCommunes =
     demographicsCollection && demographicsCollection.features.length > 0
       ? demographicsCollection.features.some((feature) => feature.properties?.level === "commune")
@@ -669,10 +688,10 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
 
   const activeChoropleth = h3Rendering
     ? effectiveH3Scale
-    : adminVisible && adminChoroplethScale
+    : adminVisible && !suppressAdminTint && adminChoroplethScale
       ? adminChoroplethScale
       : null;
-  const anyLayerFetching = authenticated && queries.fetching.some(Boolean);
+  const anyLayerFetching = queries.fetching.some(Boolean);
 
   return {
     authenticated,

@@ -2,7 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { AdminBoundaryIcon, CloseIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
+import type { Feature, FeatureCollection } from "geojson";
+import { AdminBoundaryIcon, CloseIcon, EnterpriseIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
+import { enterpriseLayer } from "@/features/layers/catalog";
+import { featureName, property, searchText } from "@/features/layers/geojson";
+import type { MapSelection } from "../types/map-provider";
 import { adminUnitsSearchQueryKey, searchAdminUnits } from "@/features/admin-units/repository";
 import type { AdminSearchItem } from "@/features/admin-units/types";
 import { usePickAdminUnit } from "@/features/admin-units/use-pick-admin-unit";
@@ -12,13 +16,15 @@ import { useMapStore } from "@/stores/map-store";
 const OMNIBOX_LIMIT = 12;
 
 type GlobalSearchProps = {
+  enterprises?: FeatureCollection;
+  onSelectEnterprise: (selection: MapSelection) => void;
   userId: string | null;
   configured: boolean;
   referenceDate: string;
   onSelectAdminUnit: (unit: SelectedAdminUnit) => void;
 };
 
-export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminUnit }: GlobalSearchProps) {
+export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminUnit, enterprises, onSelectEnterprise }: GlobalSearchProps) {
   const [draftValue, setDraftValue] = useState<string | null>(null);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -98,10 +104,24 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
     staleTime: 60_000,
   });
 
-  const items = searchQuery.data?.items ?? [];
+  const needle = searchText(debouncedQuery);
+  const sites = open && enterprises && needle
+    ? enterprises.features.filter((feature) => searchText(featureName(feature)).includes(needle)).slice(0, OMNIBOX_LIMIT)
+    : [];
+  const items = [...(authenticated ? searchQuery.data?.items ?? [] : []), ...sites];
   const activeIndex = items.length > 0 ? Math.min(highlightedIndex, items.length - 1) : -1;
 
-  function selectItem(item: AdminSearchItem) {
+  function selectItem(item: AdminSearchItem | Feature) {
+    if ("geometry" in item) {
+      if (item.geometry.type !== "Point") return;
+      const [lng, lat] = item.geometry.coordinates;
+      onSelectEnterprise({ layerId: enterpriseLayer.slug, feature: item, at: [lng, lat] });
+      setOpen(false);
+      setDraftValue(null);
+      setDebouncedQuery("");
+      inputRef.current?.blur();
+      return;
+    }
     void pickUnit(item, () => {
       setOpen(false);
       setDraftValue(null);
@@ -119,10 +139,10 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           name="global-admin-search"
           autoComplete="off"
           aria-autocomplete="list"
-          aria-label="Tìm nhanh Hà Nội, phường/xã hoặc mã địa bàn"
+          aria-label={enterprises ? "Tìm địa bàn hoặc doanh nghiệp" : "Tìm nhanh Hà Nội, phường/xã hoặc mã địa bàn"}
           aria-expanded={open}
           aria-controls="gis-omnibox-results"
-          placeholder="Tìm phường, xã Hà Nội…"
+          placeholder={enterprises ? "Tìm doanh nghiệp, phường, xã…" : "Tìm phường, xã Hà Nội…"}
           value={inputValue}
           onFocus={() => {
             setOpen(true);
@@ -141,7 +161,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
               inputRef.current?.blur();
               return;
             }
-            if (!authenticated || items.length === 0) return;
+            if (items.length === 0) return;
             if (event.key === "ArrowDown") {
               event.preventDefault();
               setHighlightedIndex((prev) => (prev + 1) % items.length);
@@ -193,17 +213,19 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
 
       {open && (
         <div id="gis-omnibox-results" className="gis-omnibox-popover" role="listbox" aria-label="Kết quả tìm nhanh">
-          {!configured ? (
+          {!authenticated && enterprises && !items.length ? (
+            <p className="gis-omnibox-empty">{needle ? "Không tìm thấy doanh nghiệp phù hợp." : "Nhập tên doanh nghiệp để tìm vị trí."}</p>
+          ) : !configured && !sites.length ? (
             <p className="gis-omnibox-empty">Dịch vụ tra cứu địa bàn hiện chưa sẵn sàng.</p>
-          ) : !userId ? (
+          ) : !userId && !sites.length ? (
             <p className="gis-omnibox-empty">Đăng nhập để tra cứu nhanh Hà Nội, phường/xã trên bản đồ.</p>
-          ) : searchQuery.isPending ? (
+          ) : searchQuery.isPending && !sites.length ? (
             <div className="gis-omnibox-skeletons" aria-busy="true">
               <div className="gis-skeleton gis-skeleton-row" />
               <div className="gis-skeleton gis-skeleton-row" />
               <div className="gis-skeleton gis-skeleton-row" />
             </div>
-          ) : searchQuery.isError ? (
+          ) : searchQuery.isError && !sites.length ? (
             <p className="gis-omnibox-empty" role="alert">
               Không thể tra cứu lúc này.{" "}
               <button type="button" className="gis-text-button" onClick={() => void searchQuery.refetch()}>
@@ -213,12 +235,24 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           ) : items.length === 0 ? (
             <p className="gis-omnibox-empty">
               {debouncedQuery
-                ? `Không tìm thấy địa bàn phù hợp với "${debouncedQuery}".`
+                ? `Không tìm thấy kết quả phù hợp với "${debouncedQuery}".`
                 : "Chưa có dữ liệu địa bàn cho mốc thời kỳ đang chọn."}
             </p>
           ) : (
             <ul>
-              {items.map((item, index) => (
+              {items.map((item, index) => "geometry" in item ? (
+                <li key={item.id} role="option" aria-selected={index === activeIndex}>
+                  <button type="button" data-highlighted={index === activeIndex}
+                    onMouseEnter={() => setHighlightedIndex(index)} onClick={() => selectItem(item)}>
+                    <EnterpriseIcon size={16} className="gis-omnibox-pin" />
+                    <span className="gis-omnibox-meta">
+                      <strong>{featureName(item)}</strong>
+                      <small>{property(item, "adminUnitName")}</small>
+                    </span>
+                    <span className="gis-badge">Doanh nghiệp</span>
+                  </button>
+                </li>
+              ) : (
                 <li key={item.id} role="option" aria-selected={index === activeIndex}>
                   <button
                     type="button"

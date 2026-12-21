@@ -91,12 +91,12 @@ export function scenarioErrorMessage(error: unknown): string {
 }
 
 export async function listScenarios(signal: AbortSignal): Promise<SiteScenario[]> {
-  const { data, error } = await getSupabaseBrowser()
+  const { data, error, status } = await getSupabaseBrowser()
     .from("site_survey_scenarios")
     .select(COLUMNS)
     .order("updated_at", { ascending: false })
     .abortSignal(signal);
-  if (error) throw error;
+  if (error) throw Object.assign(error, { status });
   return (data ?? []).map(parseScenario).filter((item): item is SiteScenario => item !== null);
 }
 

@@ -6,6 +6,8 @@ Phạm vi nghiên cứu là Hà Nội (mã `01`). Dự án giữ bộ địa gi�
 
 ## 1. Địa giới hành chính (`admin_regions`, `admin_units`, `admin_lineage`)
 
+Tệp [hanoi-boundary.json](../mcp-server/src/hanoi-boundary.json) chứa mảng tọa độ MultiPolygon của Hà Nội theo bộ sau sáp nhập 2025 (MIT, nguồn bên dưới). Frontend và WebGIS AI dùng chung đường biên để kiểm tra điểm mẫu, tâm ô và ghim. Khi thay kỳ địa giới, trích lại trường `coordinates` của `extensions.st_asgeojson(geom, 12)::json` từ `public.admin_units` trên Cloud. Bản hiện tại dùng `level = 'province'`, `id = 'bfbb83d3-4861-5483-b844-2f49b301b48b'` và `valid_during @> date '2025-07-01'`. Sau khi cập nhật, chạy kiểm thử GIS và biên dịch lại cả hai ứng dụng.
+
 Tất cả hình học được chuẩn hóa về `EPSG:4326` (`MultiPolygon`, thứ tự kinh độ trước vĩ độ), kiểm định hợp lệ (`make_valid`) và đơn giản hóa bảo toàn topology trước khi nạp qua [admin_boundaries.py](../python-services/etl/admin_boundaries.py).
 
 | Bộ dữ liệu | Phạm vi & thời kỳ | Nguồn gốc | Giấy phép |
@@ -21,6 +23,20 @@ Tất cả hình học được chuẩn hóa về `EPSG:4326` (`MultiPolygon`, t
 | **Bản đồ nền chuẩn (Vector)** | Toàn Việt Nam (`[[101.7, 7.0], [118.4, 24.0]]`) | WeMap Vector Style v2 & OpenStreetMap (proxy qua `/api/wemap/`) | Theo token `WEMAP_WEB_TOKEN` và điều khoản © WeMap, © OpenStreetMap |
 | **Lớp ảnh vệ tinh độ nét cao** | Toàn Việt Nam (tới zoom gốc 18, overzoom 20) | Esri World Imagery (`server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`, nguồn Maxar / Earthstar Geographics) | Phục vụ hiển thị nền trực quan cho demo học thuật (không tải hàng loạt/số hóa); hiển thị attribution © Esri, Maxar · có thể nâng cấp sang ArcGIS Location Platform API Key khi triển khai thương mại |
 | **Nền dự phòng offline** | Đường bờ biển & ranh giới đất liền (`frontend/public/maps/nam-bo.geojson`) | Natural Earth 1:10m v5.1.2 | **Public Domain** |
+
+### Đường giao thông Hà Nội
+
+Nguồn © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), bản trích [Geofabrik Việt Nam](https://download.geofabrik.de/asia/vietnam.html) có mốc đồng bộ `2026-12-12T21:21:21Z`. Ranh giới cắt theo mã 01 và 126 phường, xã từ bộ địa giới 2025 ở mục 1. Dữ liệu mô tả mạng đường, không phản ánh lưu lượng hay ùn tắc theo thời gian thực.
+
+| Nhóm hiển thị | Giá trị `highway` trong nguồn | Từ mức thu phóng |
+| --- | --- | --- |
+| Trục chính | motorway, trunk, primary | 5 |
+| Liên khu vực | secondary, tertiary | 10 |
+| Nội bộ | unclassified, residential, living_street, service | 12 |
+
+Các nhánh nối `*_link` thuộc cùng nhóm với đường tương ứng. Loại vùng `area=yes`. Nhóm hiển thị dùng để đọc bản đồ, không phải phân cấp đường theo pháp luật. Khoảng cách đo trên hình học gốc sau khi cắt, chiếu UTM 48N (EPSG:32648). Hai chiều vẽ riêng được tính riêng. Tổng toàn thành phố tính trực tiếp trên địa giới thành phố để tránh cộng trùng đường dọc ranh giới phường, xã.
+
+Tái tạo bằng `.venv/Scripts/python -m etl.hanoi_roads` trong `python-services/` với tệp `.cache/osm/vietnam-latest.osm.pbf` cùng kỳ và dữ liệu địa giới đã lưu. [ETL](../python-services/etl/hanoi_roads.py) xuất đồng thời [ô vector](../frontend/public/maps/hanoi-roads/) và [chiều dài theo mã địa bàn](../mcp-server/src/hanoi-roads.json). Chạy lại `npm run build` trong `mcp-server/` khi thay đổi dữ liệu.
 
 ## 3. Nhân khẩu học và thu nhập (`demographics_timeseries`)
 
@@ -40,3 +56,22 @@ Tất cả hình học được chuẩn hóa về `EPSG:4326` (`MultiPolygon`, t
 | **Lưới thị trường H3 đa chỉ số (`source = 'webgis_h3_v2'`)** | 25.958 ô tại Hà Nội, cấp 6–10, kỳ `2026-12-13`. Mỗi ô có nhiều chỉ số (`poiCount`, `sectors: { fnb, retail, health, finance, education, anchor }`, `populationEst` từ WorldPop R2025A, `incomeEst` từ SAE phường/xã). Các ô có giá trị `0` phủ ranh giới Hà Nội ở **Cấp 7–8** theo `H3-04` | Tổng hợp từ `public.pois`, WorldPop R2025A (`CC BY 4.0`) và thu nhập SAE qua [h3_market_grid.py](../python-services/etl/h3_market_grid.py) | ODbL 1.0 (POI) · CC BY 4.0 (WorldPop / `xa.csv`) · Cục Thống kê |
 
 Đối chiếu ngày 20/12/2026 ghi nhận 84.343 POI từ hai nguồn. Trong đó 84.310 điểm gắn được với 126 phường, xã. Thống kê theo địa bàn chỉ tính các điểm đã gắn mã. Lưới H3 tính cả 33 điểm có tọa độ nhưng chưa khớp ranh giới phường, xã.
+
+## 5. Địa điểm doanh nghiệp Hà Nội
+
+[Tệp GeoJSON](../frontend/public/maps/hanoi-enterprises.geojson) có **604 địa điểm tại 84/126 phường, xã**, trích từ [Geofabrik Việt Nam](https://download.geofabrik.de/asia/vietnam/) lúc `2026-12-12T21:21:21Z`. Dữ liệu phái sinh © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Mỗi `id` là tham chiếu đối tượng nguồn, ví dụ `node/11773132251`. Địa giới dùng bộ 2025 tại mục 1. Tọa độ EPSG:4326 theo thứ tự kinh độ, vĩ độ.
+
+| Chỉ tiêu | Số địa điểm |
+| --- | ---: |
+| Văn phòng | 364 |
+| Sản xuất và kho vận | 116 |
+| Cơ sở doanh nghiệp khác | 124 |
+| Điểm gốc trên bản đồ | 311 |
+| Điểm đại diện bên trong khuôn viên | 293 |
+| Có thông tin địa chỉ từ nguồn, có thể thiếu số nhà hoặc dùng địa danh cũ | 370 |
+
+[Quy trình trích xuất](../python-services/etl/hanoi_enterprises.py) chọn điểm và vùng có tên theo nhóm thẻ văn phòng hoặc dấu hiệu doanh nghiệp trong tên. Loại điểm dừng xe, khu tập thể, cơ quan và các nhãn không rõ nghĩa. Giữ điểm nằm trong Hà Nội và đúng một phường, xã. Gộp tên trùng sau chuẩn hóa trong 120 m, ưu tiên điểm gốc và kiểm tra thêm các biến thể tên gần nhau. Ngưỡng này có thể gộp các cơ sở cùng tên ở gần nhau. Vị trí khuôn viên không xác định cổng vào.
+
+Kết quả phản ánh độ phủ dữ liệu bản đồ. Một công ty có thể có nhiều địa điểm. Không dùng để xác minh pháp nhân, mã số thuế, trụ sở đăng ký hay tình trạng hoạt động. Không suy ra 42 phường, xã còn lại không có doanh nghiệp. Lớp tách khỏi thống kê POI và H3 để tránh đếm trùng.
+
+Chạy `.venv/Scripts/python -m etl.hanoi_enterprises` trong `python-services/` với tệp `.cache/osm/vietnam-latest.osm.pbf` cùng kỳ và ranh giới ở mục 1 để tạo lại GeoJSON, `output/doanh-nghiep-ha-noi.csv` và SQL nạp dữ liệu. Tùy chọn `--sql-only` tạo lại SQL từ chính GeoJSON trong Git, không cần tệp PBF. Các lệnh này không ghi lên Cloud.

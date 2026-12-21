@@ -39,7 +39,7 @@ import numpy as np
 import rasterio
 from rasterio.features import rasterize
 from rasterio.transform import Affine
-from shapely import STRtree
+from shapely import STRtree, from_wkb
 from shapely.geometry import MultiPolygon, Point, Polygon, mapping
 
 from .db_env import (
@@ -273,12 +273,36 @@ def read_ward_income_from_db(conn: Any, ward_ids: list[str]) -> dict[str, int]:
     return ward_income
 
 
+def income_boundaries(ward_ids: list[str], conn: Any = None) -> dict[str, MultiPolygon]:
+    """Use the published boundaries for the income join, including file-based imports."""
+    if conn is not None:
+        with conn.cursor() as cur:
+            cur.execute(
+                "select id::text, extensions.st_asbinary(geom) from public.admin_units where id = any(%s::uuid[])",
+                (ward_ids,),
+            )
+            geoms = {uid: from_wkb(bytes(wkb)) for uid, wkb in cur.fetchall()}
+    else:
+        geoms = {}
+        for offset in range(0, len(ward_ids), 20):
+            ids = ", ".join(f"{sql_literal(uid)}::uuid" for uid in ward_ids[offset:offset + 20])
+            rows = query_linked_rows(
+                f"select id::text as uid, encode(extensions.st_asbinary(geom), 'hex') as wkb "
+                f"from public.admin_units where id in ({ids})"
+            )
+            geoms.update({row["uid"]: from_wkb(row["wkb"]) for row in rows})
+    if set(geoms) != set(ward_ids) or any(g is None or g.is_empty or not g.is_valid for g in geoms.values()):
+        raise ValueError("Thiếu địa giới đã công bố để gán thu nhập theo tâm H3.")
+    return geoms
+
+
 def build_compact_h3_cells(
     poi_points: Iterable[tuple[float, float, str]],
     province_codes: tuple[str, ...],
     *,
     offline: bool = False,
     db_ward_income: dict[str, int] | None = None,
+    boundaries: dict[str, MultiPolygon] | None = None,
 ) -> tuple[list[tuple[str, int, dict[str, Any], dict[str, Any]]], dict[str, Any]]:
     """Build compact Res 6-10 multi-metric H3 cells + validation & storage report."""
     started = time.monotonic()
@@ -333,7 +357,7 @@ def build_compact_h3_cells(
     pop_by_cell = integrate_worldpop_onto_cells(cells_by_res, rasters_by_prov)
 
     # Spatial join cell centroids -> ward incomeEst
-    ward_tree = STRtree([w.geom for w in wards])
+    ward_tree = STRtree([boundaries[w.id] if boundaries is not None else w.geom for w in wards])
     rows: list[tuple[str, int, dict[str, Any], dict[str, Any]]] = []
     res_stats: dict[str, Any] = {}
     total_metrics_bytes = 0
@@ -702,6 +726,7 @@ def main() -> int:
                     province_codes,
                     offline=args.offline,
                     db_ward_income=db_ward_income,
+                    boundaries=income_boundaries(ward_ids, conn),
                 )
                 report["poi_sources"] = source_breakdown
                 report["period_start"] = period.isoformat()
@@ -734,6 +759,7 @@ def main() -> int:
                 province_codes,
                 offline=args.offline,
                 db_ward_income=db_ward_income,
+                boundaries=income_boundaries(ward_ids),
             )
             report["poi_sources"] = source_breakdown
             report["period_start"] = period.isoformat()
@@ -756,7 +782,19 @@ def main() -> int:
 
     # Offline / file-based dry-run (can still --load if --dsn or linked CLI provided)
     poi_points, source_breakdown = read_pois_from_files(province_codes)
-    rows, report = build_compact_h3_cells(poi_points, province_codes, offline=args.offline)
+    boundaries = None
+    if args.load:
+        _, wards = load_metro_units(province_codes)
+        ward_ids = [w.id for w in wards]
+        if args.dsn:
+            import psycopg
+
+            with psycopg.connect(args.dsn) as conn:
+                conn.read_only = True
+                boundaries = income_boundaries(ward_ids, conn)
+        elif has_cli:
+            boundaries = income_boundaries(ward_ids)
+    rows, report = build_compact_h3_cells(poi_points, province_codes, offline=args.offline, boundaries=boundaries)
     report["poi_sources"] = source_breakdown
     report["period_start"] = period.isoformat()
     CACHE_ROOT.mkdir(parents=True, exist_ok=True)

@@ -1,3 +1,4 @@
+import { useResearch } from "@/features/market-research/store";
 import { getAdminUnitDetail } from "@/features/admin-units/repository";
 import {
   choroplethForH3Metric,
@@ -9,7 +10,7 @@ import type { LngLatBoundsTuple } from "@/features/map/types/map-provider";
 import { adminFocusMaxZoom, type SelectedAdminUnit } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
 import { useMapStore } from "@/stores/map-store";
-import type { MapAiAction } from "./types";
+import { parseMapAiActions, type MapAiAction } from "./types";
 
 function bufferBounds(lng: number, lat: number, radiusMeters: number): LngLatBoundsTuple {
   const latDelta = radiusMeters / 111_320;
@@ -28,10 +29,20 @@ export async function executeMapAiActions(
   const mapStore = useMapStore.getState();
   const filterStore = useFilterStore.getState();
   let appliedCount = 0;
+  const sites = parseMapAiActions(actions.filter((a) => a.type === "markSite"))
+    .flatMap((a) => (a.type === "markSite" ? [[a.lng, a.lat] as [number, number]] : []));
+  if (sites.length) {
+    useResearch.setState({ aiSites: sites, focusedAiSite: null });
+    const x = sites.map((p) => p[0]),
+      y = sites.map((p) => p[1]);
+    mapStore.focusBounds(
+      [Math.min(...x) - 0.003, Math.min(...y) - 0.003, Math.max(...x) + 0.003, Math.max(...y) + 0.003],
+      { maxZoom: 14 },
+    );
+    appliedCount += sites.length;
+  }
 
-  const hasExplicitFocus = actions.some(
-    (action) => action.type === "flyToBounds" || action.type === "flyToPoint",
-  );
+  const hasExplicitFocus = actions.some((action) => action.type === "flyToBounds" || action.type === "flyToPoint");
   let pendingUnitId: string | null = null;
   let pendingBufferBounds: LngLatBoundsTuple | null = null;
 

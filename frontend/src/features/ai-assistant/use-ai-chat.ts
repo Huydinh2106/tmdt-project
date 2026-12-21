@@ -3,10 +3,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useAdminExplorerStore } from "@/features/admin-units/store";
+import { wardPeriod, wardSource } from "@/features/demographics/map-metrics";
 import { recommendedH3ResolutionForZoom } from "@/features/h3/types";
 import type { SelectedAdminUnit } from "@/features/map/types/workspace-contracts";
 import { useFilterStore } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
+import { clearAiSites, useResearch, type FocusedAiSite } from "@/features/market-research/store";
 import { executeMapAiActions } from "./map-action-executor";
 import {
   clearAllAiConversations,
@@ -178,7 +180,9 @@ function buildWorkspaceContext(): AiWorkspaceContext {
       ...filterState.poi,
       displayMode: mapState.poiDisplayMode,
     },
-    demographicsFilter: filterState.demographics,
+    demographicsFilter: visibleLayers.includes("dan-so")
+      ? { metric: filterState.demographics.metric, periodStart: wardPeriod(filterState.demographics.periodStart), source: wardSource }
+      : filterState.demographics,
     h3Filter: {
       periodStart: filterState.h3.periodStart,
       resolution: filterState.h3.resolution,
@@ -198,6 +202,7 @@ function buildWorkspaceContext(): AiWorkspaceContext {
       })),
     },
     bufferZone: mapState.bufferZone,
+    research: useResearch.getState().search,
   };
 }
 
@@ -264,6 +269,7 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
   }, [canPersist, conversations, conversationsQuery.isSuccess, streamingConversationId, threadChoice]);
 
   useEffect(() => {
+    if (activeConversationIdRef.current !== activeConversationId) clearAiSites();
     activeConversationIdRef.current = activeConversationId;
   }, [activeConversationId]);
 
@@ -314,6 +320,8 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
   }, []);
 
   const startNewConversation = useCallback(() => {
+    activeConversationIdRef.current = null;
+    clearAiSites();
     writeStoredThreadChoice(userId, NEW_THREAD_SENTINEL);
     setSyncError(null);
   }, [userId]);
@@ -344,7 +352,8 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
   }, [requestedAiConversationId, selectConversation, setRequestedAiConversationId, startNewConversation]);
 
   const replayActions = useCallback(
-    async (actions: MapAiAction[]) => {
+    async (actions: MapAiAction[], focusedAiSite: FocusedAiSite | null = null) => {
+      useResearch.setState({ focusedAiSite });
       await executeMapAiActions(actions, { onSelectAdminUnit });
     },
     [onSelectAdminUnit],
@@ -362,6 +371,7 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
       const controller = new AbortController();
       abortRef.current = controller;
 
+      clearAiSites();
       setStreamingConversationId(conversationId);
       setStatusText("WebGIS AI đang tiếp nhận câu hỏi…");
       setLiveSteps([]);
@@ -496,7 +506,9 @@ export function useAiChat({ userId, configured, onSelectAdminUnit }: UseAiChatOp
                 ),
               );
 
-              if (reply.mapActions.length > 0 && activeConversationIdRef.current === conversationId) {
+              if (!controller.signal.aborted && activeConversationIdRef.current === conversationId) {
+                if (!reply.mapActions.some((action) => action.type === "markSite"))
+                  clearAiSites();
                 void executeMapAiActions(reply.mapActions, { onSelectAdminUnit });
               }
 

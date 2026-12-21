@@ -1,7 +1,10 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { readFile } from "node:fs/promises";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
+import { isPoint, loadHanoiMarket, marketIncomeFilters, countPolygonOutlets, profiles, research, sectors, simulate } from "./market-engine.js";
 import { createUserScopedSupabase } from "./supabase-client.js";
+import roadSnapshot from "./hanoi-roads.json" with { type: "json" };
 
 const server = new McpServer({
   name: "webgis-vietnam-readonly",
@@ -93,7 +96,108 @@ server.registerTool(
           scope: "Hà Nội", adminUnits: wards.data.length, pois: poi.total,
           demographics: demos.count, poiCategories: poi.byCategory.slice(0, 6),
         },
-        layers: layersRes.data ?? [],
+        layers: [...(layersRes.data ?? []), {
+          slug: "doanh-nghiep", kind: "enterprise", name: "Doanh nghiệp Hà Nội",
+          description: "Địa điểm doanh nghiệp có tọa độ, tra cứu theo tên và địa bàn.",
+        }, {
+          slug: "duong-giao-thong", kind: "roads", name: "Đường giao thông Hà Nội",
+          description: "Trục chính, đường liên khu vực và đường nội bộ.",
+        }],
+      });
+    } catch (err) {
+      return failText(errorMessage(err));
+    }
+  },
+);
+
+const enterpriseCollection = z.object({
+  type: z.literal("FeatureCollection"),
+  features: z.array(z.object({
+    id: z.string(),
+    geometry: z.object({ type: z.literal("Point"), coordinates: z.tuple([
+      z.number().min(105.27).max(106.09), z.number().min(20.53).max(21.42),
+    ]) }),
+    properties: z.object({
+      name: z.string(), siteType: z.string(), address: z.string().nullable(),
+      adminUnitId: z.string().uuid(), adminUnitName: z.string(), asOf: z.string(),
+      locationMethod: z.enum(["node", "point_on_surface"]),
+    }),
+  })),
+});
+
+server.registerTool(
+  "search_hanoi_enterprises",
+  {
+    description: "Tìm địa điểm doanh nghiệp Hà Nội theo tên, phường/xã. Trả tổng số điểm khớp và danh sách có kinh độ, vĩ độ. Không phải sổ đăng ký doanh nghiệp.",
+    inputSchema: {
+      query: z.string().max(160).default("").describe("Một phần tên, ví dụ Viettel, có hoặc không dấu."),
+      unitId: z.string().uuid().optional().describe("UUID phường, xã hiện hành. Bỏ trống cho Hà Nội."),
+      limit: z.number().int().min(1).max(30).default(10),
+    },
+    annotations: READ_ONLY_TOOL_ANNOTATIONS,
+  },
+  async ({ query, unitId, limit }) => {
+    try {
+      const db = createUserScopedSupabase();
+      const { data, error } = await db.rpc("get_hanoi_enterprises");
+      let snapshot: unknown = data;
+      let allowed: Set<string> | undefined;
+      if (error) {
+        if (error.code !== "PGRST202") return failText(errorMessage(error));
+        // Only expose locations within wards visible to this session during the migration rollout.
+        const wards = await db.from("admin_units").select("id").eq("parent_id", hanoiId).eq("level", "commune");
+        if (wards.error) return failText(errorMessage(wards.error));
+        allowed = new Set(wards.data.map((ward) => ward.id));
+        const file = new URL("../../frontend/public/maps/hanoi-enterprises.geojson", import.meta.url);
+        snapshot = JSON.parse(await readFile(file, "utf8"));
+      }
+      const parsed = enterpriseCollection.safeParse(snapshot);
+      if (!parsed.success) return failText("Dữ liệu địa điểm doanh nghiệp chưa sẵn sàng.");
+      const needle = searchKey(query);
+      const matches = parsed.data.features.filter(({ properties: site }) =>
+        (!allowed || allowed.has(site.adminUnitId)) &&
+        (!unitId || unitId === hanoiId || unitId === site.adminUnitId) &&
+        searchKey(site.name).includes(needle),
+      );
+      return okJson({
+        totalLocations: matches.length,
+        note: "Dữ liệu địa điểm tham khảo, có thể có nhiều địa điểm cho cùng một doanh nghiệp. Không suy ra số pháp nhân hay trạng thái hoạt động.",
+        locations: matches.slice(0, limit).map(({ id, geometry, properties }) => ({
+          id, ...properties, lng: geometry.coordinates[0], lat: geometry.coordinates[1],
+        })),
+      });
+    } catch {
+      return failText("Chưa thể tra cứu địa điểm doanh nghiệp.");
+    }
+  },
+);
+
+server.registerTool(
+  "get_hanoi_roads",
+  {
+    description: "Chiều dài đường bộ theo nhóm tại Hà Nội hoặc một phường, xã hiện hành. Không có lưu lượng hay tình trạng ùn tắc.",
+    inputSchema: {
+      unitId: z.string().uuid().optional().describe("UUID phường, xã từ search_admin_units. Bỏ trống để xem toàn thành phố."),
+    },
+    annotations: READ_ONLY_TOOL_ANNOTATIONS,
+  },
+  async ({ unitId = hanoiId }) => {
+    try {
+      const { data, error } = await createUserScopedSupabase().rpc("get_admin_unit_detail", { unit_id: unitId });
+      if (error) return failText(errorMessage(error));
+      const unit = z.object({
+        code: z.string(), name: z.string(), parentId: z.string().nullable(),
+      }).safeParse(data);
+      if (!unit.success || (unitId !== hanoiId && unit.data.parentId !== hanoiId)) {
+        return failText("Chỉ có dữ liệu đường của Hà Nội và các phường, xã hiện hành trực thuộc.");
+      }
+      const lengths: Record<string, number[]> = roadSnapshot.km;
+      const km = lengths[unit.data.code];
+      if (!km) return failText("Chưa có dữ liệu đường tại địa bàn này.");
+      return okJson({
+        unitId, name: unit.data.name, asOf: roadSnapshot.asOf,
+        km: { "Trục chính": km[0], "Liên khu vực": km[1], "Nội bộ": km[2] },
+        note: "Chiều dài các đoạn đường trên bản đồ. Hai chiều được vẽ riêng sẽ tính riêng. Không phải chiều dài tuyến công bố.",
       });
     } catch (err) {
       return failText(errorMessage(err));
@@ -159,6 +263,60 @@ server.registerTool(
       return okJson({ ...result, items });
     } catch (err) {
       return failText(errorMessage(err));
+    }
+  },
+);
+
+server.registerTool(
+  "get_hanoi_demographic_map",
+  {
+    description: "Xếp hạng phường, xã theo lớp Dân số và thu nhập Hà Nội. Trả về kỳ, đơn vị, ngưỡng màu và giá trị ước tính theo địa giới 2025. Có thể tra riêng một địa bàn theo unitId.",
+    inputSchema: {
+      metric: z.enum(["population", "income", "households", "density"]),
+      year: z.number().int().optional(),
+      unitId: z.string().uuid().optional(),
+      order: z.enum(["asc", "desc"]).default("desc"),
+      limit: z.number().int().min(1).max(30).default(10),
+    },
+    annotations: READ_ONLY_TOOL_ANNOTATIONS,
+  },
+  async ({ metric, year, unitId, order, limit }) => {
+    try {
+      const file = new URL("../../frontend/src/features/demographics/hanoi-wards.json", import.meta.url);
+      const { periods, source, areasKm2 } = z.object({
+        periods: z.array(z.string()), source: z.string(), areasKm2: z.record(z.number().positive()),
+      }).parse(JSON.parse(await readFile(file, "utf8")));
+      const periodStart = year === undefined ? periods[0] : periods.find((p) => p.slice(0, 4) === String(year));
+      if (!periodStart) return failText(`Chưa có số liệu năm này. Các kỳ khả dụng gồm ${periods.join(", ")}.`);
+      const { data, error } = await createUserScopedSupabase().from("demographics_timeseries")
+        .select("admin_unit_id,population,households,income_per_capita_monthly_vnd,admin_units!inner(name,parent_id)")
+        .eq("admin_units.parent_id", hanoiId).eq("source", source).eq("period_start", periodStart);
+      if (error) return failText(errorMessage(error));
+      const number = z.union([z.number(), z.string().regex(/^\d+(\.\d+)?$/).transform(Number)]).nullable();
+      const rows = z.array(z.object({
+        admin_unit_id: z.string(), admin_units: z.object({ name: z.string() }),
+        population: number, households: number, income_per_capita_monthly_vnd: number,
+      })).parse(data);
+      const ranked = rows.flatMap((r) => {
+        const area = areasKm2[r.admin_unit_id];
+        const value = {
+          population: r.population, households: r.households, income: r.income_per_capita_monthly_vnd,
+          density: area && r.population !== null ? Math.round(r.population / area) : null,
+        }[metric];
+        return value === null ? [] : [{ unitId: r.admin_unit_id, name: r.admin_units.name, value }];
+      }).sort((a, b) => a.value - b.value);
+      const lowerBounds = ranked.length
+        ? [...new Set(Array.from({ length: 5 }, (_, i) => ranked[Math.floor(i * ranked.length / 5)]!.value))]
+        : [];
+      if (order === "desc") ranked.reverse();
+      const unit = { population: "người", households: "hộ", income: "đ/người/tháng", density: "người/km²" }[metric];
+      return okJson({
+        metric, periodStart, source, unit, boundaries: hanoiSince, estimated: true,
+        count: ranked.length, lowerBounds, order,
+        wards: unitId ? ranked.filter((r) => r.unitId === unitId) : ranked.slice(0, limit),
+      });
+    } catch (error) {
+      return failText(errorMessage(error));
     }
   },
 );
@@ -546,6 +704,123 @@ server.registerTool(
     } catch (err) {
       return failText(errorMessage(err));
     }
+  },
+);
+
+// The AI host requires a single JSON Schema for items, not a positional tuple.
+const pointSchema = () => z.array(z.number().finite()).length(2)
+  .refine(isPoint, "Tọa độ phải là [kinh độ, vĩ độ] hợp lệ.")
+  .describe("[kinh độ, vĩ độ] theo độ thập phân");
+server.registerTool(
+  "recommend_sites",
+  {
+    description:
+      "Chấm điểm, tìm khu vực thiếu cung hoặc tương đồng tại Hà Nội, theo ô lưới cấp 8. Dùng đúng bộ lọc, đa giác và trọng số trong ngữ cảnh nghiên cứu nếu có. Tọa độ [kinh độ, vĩ độ].",
+    inputSchema: {
+      sector: z.enum(sectors),
+      mode: z.enum(["score", "similar", "gap"]).default("score"),
+      weights: z
+        .array(z.number().min(0).max(100))
+        .length(5)
+        .optional()
+        .describe("Dân số, thu nhập, ít cạnh tranh, tiện ích, ngành bổ trợ"),
+      polygon: z.array(pointSchema()).max(50).default([]),
+      reference: pointSchema().nullable().default(null),
+      minPopulation: z.number().int().nonnegative().default(0),
+      maxSupply: z.number().int().nonnegative().nullable().default(null),
+      limit: z.number().int().min(1).max(10).default(5),
+    },
+    annotations: READ_ONLY_TOOL_ANNOTATIONS,
+  },
+  async (args) => {
+    try {
+      const db = createUserScopedSupabase();
+      const meta = await db.rpc("list_h3_datasets");
+      if (meta.error) throw meta.error;
+      const grid = await loadHanoiMarket(meta.data, async (bounds, periodStart) => {
+        const { data, error } = await db.rpc("get_layer_geojson", {
+          ...bounds,
+          layer_slug: "h3",
+          map_zoom: 10,
+          filters: { resolution: 8, periodStart, source: "webgis_h3_v2", metric: "poiCount" },
+        });
+        if (error) throw error;
+        return data;
+      }, async () => {
+        const { data, error } = await db.rpc("get_layer_geojson", {
+          layer_slug: "dan-so", west: 105.27, east: 106.09, south: 20.53, north: 21.42,
+          map_zoom: 10, admin_level: "commune", as_of_date: hanoiSince, filters: marketIncomeFilters,
+        });
+        if (error) throw error;
+        return data;
+      });
+      if (!grid.cells.length) return failText("Chưa có kỳ dữ liệu thị trường Hà Nội để phân tích.");
+      const weights = args.weights ?? profiles[args.sector].weights;
+      const { origin, outsideHanoi, sectorGaps, candidates, missing, included, population, supply } = research(grid, {
+        ...args,
+        weights,
+      });
+      if (outsideHanoi) return failText("Điểm mẫu nằm ngoài địa giới Hà Nội. Hãy chọn điểm khác.");
+      let withinBoundary;
+      if (args.polygon.length) {
+        withinBoundary = await countPolygonOutlets(args.polygon, args.sector, async (params) => {
+          const { data, error } = await db.rpc("search_pois", params);
+          if (error) throw error;
+          return data;
+        }).catch(() => null);
+      }
+      const describe = ({ cell, factors, ...row }: NonNullable<typeof origin>) => ({
+        ...row,
+        id: cell.id,
+        lng: cell.center[0],
+        lat: cell.center[1],
+        factors: factors.map(Math.round),
+        anchors: cell.supply.anchor,
+      });
+      return okJson({
+        period: grid.period,
+        incomePeriod: marketIncomeFilters.periodStart,
+        sector: args.sector,
+        mode: args.mode,
+        withinBoundary,
+        weights,
+        included,
+        missing,
+        population: included === missing ? null : population,
+        supply: included === missing ? null : supply,
+        reference: origin ? describe(origin) : null,
+        sectorGaps,
+        eligible: candidates.length,
+        sites: candidates.slice(0, args.limit).map(describe),
+        note: "withinBoundary đếm điểm trong đường biên, null nếu không thể đếm đủ. Các chỉ số khác tính trọn ô có tâm trong vùng. Loại ô thiếu dân số hoặc thu nhập. Gap = cung tham chiếu theo dân số và tổng thu nhập ước tính (mỗi phần 50%) trừ số cơ sở cùng ngành. Điểm tương đối theo phân vị Hà Nội. Không xác nhận mặt bằng cho thuê hay doanh số.",
+      });
+    } catch (err) {
+      return failText(errorMessage(err));
+    }
+  },
+);
+
+const amount = z.number().finite().min(0).max(1e8);
+server.registerTool(
+  "simulate_business",
+  {
+    description:
+      "Mô phỏng hòa vốn. capital, rent, payroll, other theo triệu đồng (3 mục sau chi phí tháng), ticket theo đồng, cost % giá vốn, orders số đơn/ngày, days ngày/tháng. Kết quả tiền đồng, payback tháng. Chỉ dùng giả định được cung cấp.",
+    inputSchema: {
+      capital: amount,
+      rent: amount,
+      payroll: amount,
+      other: amount,
+      ticket: amount.min(1),
+      cost: amount.max(100),
+      orders: amount.int(),
+      days: amount.int().min(1).max(31),
+    },
+    annotations: READ_ONLY_TOOL_ANNOTATIONS,
+  },
+  async (input) => {
+    const result = simulate(input);
+    return result ? okJson(result) : failText("Giả định tài chính không hợp lệ.");
   },
 );
 

@@ -45,7 +45,7 @@ export async function getLayerGeoJson(
     }
   }
 
-  const { data, error } = await getSupabaseBrowser()
+  const { data, error, status } = await getSupabaseBrowser()
     .rpc("get_layer_geojson", {
       layer_slug: slug,
       west: viewport.west,
@@ -58,7 +58,7 @@ export async function getLayerGeoJson(
       filters: cleanFilters,
     })
     .abortSignal(signal);
-  if (error) throw error;
+  if (error) throw Object.assign(error, { status });
   if (!isFeatureCollection(data)) {
     throw new Error("Dữ liệu lớp bản đồ không đúng định dạng GeoJSON.");
   }

@@ -1660,11 +1660,44 @@
   transform: translateX(0);
   transition: transform 200ms var(--gis-ease-liquid);
 }
+.gis-roads {
+  padding: 0.36rem 0.78rem;
+  border-bottom: 1px solid var(--gis-border-subtle);
+}
+.gis-roads .gis-layer-row {
+  width: 100%;
+  gap: 0.5rem;
+}
+.gis-roads .gis-switch {
+  margin-left: auto;
+}
+.gis-roads-key {
+  display: flex;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  margin: 0.2rem 0;
+  font-size: 0.68rem;
+  color: var(--gis-text);
+}
+.gis-roads-key span::before {
+  content: "";
+  display: inline-block;
+  width: 0.86rem;
+  margin-right: 0.25rem;
+  vertical-align: middle;
+  border-top: 3px solid #d94814;
+  border-radius: 2px;
+}
+.gis-roads-key span:nth-child(2)::before { border-color: #e79a13; }
+.gis-roads-key span:nth-child(3)::before { border-color: #3686a5; }
+.gis-roads .gis-text-button { margin-top: 0.36rem; }
+.gis-roads [aria-checked="true"] .gis-switch,
 .gis-switch[aria-checked="true"] {
   background: var(--gis-accent);
   border-color: transparent;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
 }
+.gis-roads [aria-checked="true"] .gis-switch > span,
 .gis-switch[aria-checked="true"] > span {
   background: #ffffff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.24);
@@ -2425,6 +2458,52 @@
   flex: none;
   color: var(--gis-muted);
 }
+
+.gis-ward-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  gap: 0.38rem 0.55rem;
+  padding: 0 0.85rem 0.7rem;
+  color: var(--gis-muted);
+  font-size: 0.7rem;
+}
+.gis-ward-controls label {
+  display: grid;
+  gap: 0.18rem;
+  font-weight: 600;
+}
+.gis-ward-controls select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.34rem 0.4rem;
+  border-radius: 0.6rem;
+  border: 1px solid var(--gis-border-subtle);
+  color: var(--gis-text);
+  background: white;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.gis-ward-controls > span { grid-column: 1 / -1; }
+.gis-ward-key {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.44rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid var(--gis-border-subtle);
+  color: var(--gis-text);
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+}
+.gis-ward-key > span { color: var(--gis-muted); margin-bottom: 0.15rem; }
+.gis-ward-key > div { display: flex; align-items: center; gap: 0.5rem; }
+.gis-ward-key i {
+  width: 1.4rem;
+  height: 0.82rem;
+  border: 1px solid rgb(0 0 0 / 10%);
+  border-radius: 0.22rem;
+}
+.gis-legend:has(.gis-ward-key) { max-height: 55dvh; overflow-y: auto; }
+.gis-legend ul:empty { display: none; }
 
 .gis-legend {
   position: absolute;
@@ -4382,6 +4461,73 @@
   .gis-legend-score {
     display: none;
   }
+}
+
+.gis-research-rank {
+  position: absolute;
+  top: -13px;
+  left: -13px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 26px;
+  height: 26px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #075e54;
+  color: white;
+  font: 700 12px/1 system-ui, sans-serif;
+  box-shadow: 0 1px 4px #0005;
+}
+.gis-ai-site-marker {
+  z-index: 5;
+}
+.gis-ai-site-marker .gis-research-rank {
+  top: -17px;
+  left: -17px;
+  width: 34px;
+  height: 34px;
+  border-width: 3px;
+  background: #c2410c;
+  font-size: 15px;
+  box-shadow: 0 0 0 2px #9a3412, 0 3px 8px #0006;
+}
+.gis-ai-site-marker .gis-research-rank[data-rank=""]::before {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: white;
+}
+.gis-ai-site-marker .gis-research-rank::after {
+  content: attr(data-focus-label);
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(230px, 65vw);
+  padding: 6px 10px;
+  border: 2px solid white;
+  border-radius: 10px;
+  background: #9a3412;
+  color: white;
+  font: 650 14px/1.35 var(--font-sans, system-ui);
+  text-align: center;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  box-shadow: 0 2px 8px #0004;
+}
+.gis-research-leader {
+  position: absolute;
+  top: -1px;
+  height: 2px;
+  transform-origin: left center;
+  background: #075e54;
+  box-shadow: 0 0 0 1px white;
 }
 
 @media (prefers-reduced-motion: reduce) {

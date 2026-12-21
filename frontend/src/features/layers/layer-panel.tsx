@@ -8,6 +8,7 @@ import {
   ChevronRightIcon,
   CustomLayerIcon,
   DemographicsIcon,
+  EnterpriseIcon,
   GripIcon,
   H3GridIcon,
   PoiMarkerIcon,
@@ -15,11 +16,14 @@ import {
   SlidersIcon,
   SpinnerIcon,
 } from "@/components/icons";
+import { metrics, wardPeriod, wardPeriods, type DemographicMetric } from "@/features/demographics/map-metrics";
+import { useFilterStore } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import { layerColorOf, type LayerDefinition } from "./catalog";
 import { searchText } from "./geojson";
 
 export const layerIcons = {
+  enterprise: EnterpriseIcon,
   admin: AdminBoundaryIcon,
   demographics: DemographicsIcon,
   poi: PoiMarkerIcon,
@@ -54,6 +58,8 @@ export function LayerPanel({
   const [settingsOpen, setSettingsOpen] = useState<string | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<string | null>(null);
+  const demographics = useFilterStore((state) => state.demographics);
+  const setDemographics = useFilterStore((state) => state.setDemographicsFilter);
   const settings = useMapStore((state) => state.layerSettings);
   const setSetting = useMapStore((state) => state.setLayerSetting);
   const moveLayer = useMapStore((state) => state.moveLayer);
@@ -116,12 +122,12 @@ export function LayerPanel({
         <ol className="gis-layer-items">
           {filteredLayers.map((layer) => {
             const { slug, name, kind, description } = layer;
-            const swatchColor = layerColorOf(layer);
+            const swatchColor = kind === "demographics" ? metrics[demographics.metric].colors[3] : layerColorOf(layer);
             const Icon = layerIcons[kind];
             const setting = settings[slug] ?? defaultLayerSetting(slug);
             const status = statuses.get(slug);
 
-            if (!authenticated) {
+            if (!authenticated && kind !== "enterprise") {
               return (
                 <li key={slug} className="gis-layer gis-layer-readonly" data-visible="false">
                   <div className="gis-layer-row">
@@ -169,7 +175,7 @@ export function LayerPanel({
                 }}
               >
                 <div className="gis-layer-row">
-                  <button
+                  {authenticated && <button
                     type="button"
                     className="gis-icon gis-grip"
                     draggable
@@ -192,7 +198,7 @@ export function LayerPanel({
                     }}
                   >
                     <GripIcon size={14} />
-                  </button>
+                  </button>}
 
                   <span className="gis-layer-icon">
                     <Icon size={16} />
@@ -221,8 +227,8 @@ export function LayerPanel({
                         ) : status.state === "ready" ? (
                           <span className="gis-layer-pill" data-tone="ready">
                             {status.count > 0
-                              ? `${status.count}${status.limited ? "+" : ""} đối tượng`
-                              : "Trống trong khung nhìn"}
+                              ? kind === "demographics" ? `${status.count} phường, xã` : kind === "enterprise" ? `${status.count} địa điểm` : `${status.count}${status.limited ? "+" : ""} đối tượng`
+                              : kind === "demographics" ? "Chưa có số liệu năm này" : "Trống trong khung nhìn"}
                           </span>
                         ) : status.state === "zoom-required" ? (
                           <span className="gis-layer-pill" data-tone="warn">
@@ -258,6 +264,38 @@ export function LayerPanel({
                   </button>
                 </div>
 
+                {kind === "demographics" && setting.visible && (
+                  <div className="gis-ward-controls">
+                    <label>
+                      Chỉ tiêu
+                      <select
+                        value={demographics.metric}
+                        onChange={(event) => setDemographics({
+                          metric: event.target.value as DemographicMetric,
+                          periodStart: wardPeriod(demographics.periodStart),
+                          source: null,
+                        })}
+                      >
+                        {Object.entries(metrics).map(([key, metric]) => (
+                          <option value={key} key={key}>{metric.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Năm
+                      <select
+                        value={wardPeriod(demographics.periodStart)}
+                        onChange={(event) => setDemographics({ periodStart: event.target.value, source: null })}
+                      >
+                        {wardPeriods.map((date) => (
+                          <option key={date} value={date}>{date.slice(0, 4)}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <span>Số liệu ước tính theo địa giới năm 2025</span>
+                  </div>
+                )}
+
                 {status?.state === "error" && (
                   <div className="gis-layer-alert" role="alert">
                     <span>Không thể tải lớp trong vùng này.</span>
@@ -269,6 +307,11 @@ export function LayerPanel({
 
                 <div id={`layer-controls-${slug}`} hidden={!expanded} className="gis-layer-controls">
                   {description && <p className="gis-layer-desc-detail">{description}</p>}
+                  {kind === "enterprise" && (
+                    <a className="gis-text-button" href="/maps/hanoi-enterprises.geojson" download>
+                      Tải dữ liệu tọa độ
+                    </a>
+                  )}
                   {kind === "poi" && (
                     <div className="gis-layer-poi-mode">
                       <span>Kiểu hiển thị trên bản đồ</span>
@@ -307,7 +350,7 @@ export function LayerPanel({
                         onChange={(event) => setSetting(slug, { opacity: Number(event.target.value) / 100 })}
                       />
                     </label>
-                    <div className="gis-order-buttons">
+                    {authenticated && <div className="gis-order-buttons">
                       <button
                         type="button"
                         className="gis-icon"
@@ -328,7 +371,7 @@ export function LayerPanel({
                       >
                         <ArrowDownIcon size={14} />
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 </div>
               </li>
@@ -338,7 +381,7 @@ export function LayerPanel({
 
         {configured && !authenticated && (
           <p className="gis-layer-guest-foot">
-            Đăng nhập để bật/tắt, chỉnh độ mờ và xếp thứ tự các lớp dữ liệu.
+            Đăng nhập để bật và tùy chỉnh các lớp phân tích.
           </p>
         )}
       </div>

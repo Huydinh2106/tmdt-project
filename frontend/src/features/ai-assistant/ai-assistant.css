@@ -1574,6 +1574,17 @@ tr[data-clickable="true"]:hover .gis-ai-row-pin,
 .gis-ai-hbar-row:hover {
   background: rgba(15, 23, 42, 0.045);
 }
+.gis-ai-table tbody tr[aria-current="true"],
+.gis-ai-hbar-row[aria-current="true"] {
+  background-color: #fff1e9;
+  box-shadow: inset 3px 0 #c2410c;
+}
+.gis-ai-table tr[aria-current="true"] .gis-ai-td-content,
+.gis-ai-hbar-row[aria-current="true"] .gis-ai-hbar-label,
+.gis-ai-panel [aria-current="true"] .gis-ai-row-pin {
+  color: #9a3412;
+  opacity: 1;
+}
 
 .gis-ai-hbar-top {
   display: flex;

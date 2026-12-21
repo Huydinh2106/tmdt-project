@@ -7,6 +7,8 @@ Dự án dùng **100% Supabase Cloud** (`tmdt-project` · project ref `ttimfsuhv
 Yêu cầu máy cá nhân: **Node.js 22+** và npm.
 
 ```powershell
+npm ci --prefix mcp-server
+npm run build --prefix mcp-server
 cd frontend
 npm ci
 if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
@@ -57,7 +59,7 @@ npx --yes oxfmt frontend/src/lib/supabase/database.types.ts
 
 ## Triển khai frontend
 
-Vercel dùng `frontend/` làm Root Directory và chạy `npm ci` cùng `npm run build`. Khai báo các biến môi trường tương ứng với dự án Supabase Cloud (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `WEMAP_WEB_TOKEN`). Các biến `NEXT_PUBLIC_*` được đóng vào bundle lúc build. Thiết lập Site URL và redirect allowlist của Supabase Auth cho domain thật trước khi dùng các luồng email OTP và Google OAuth.
+Vercel dùng `frontend/` làm Root Directory. Cho phép truy cập tệp ngoài thư mục gốc để dùng bộ tính toán chung trong `mcp-server/`. Đặt Install Command là `npm ci --prefix ../mcp-server && npm ci` và Build Command là `npm run build --prefix ../mcp-server && npm run build`. Khai báo các biến môi trường tương ứng với dự án Supabase Cloud (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `WEMAP_WEB_TOKEN`). Các biến `NEXT_PUBLIC_*` được đóng vào bundle lúc build. Thiết lập Site URL và redirect allowlist của Supabase Auth cho domain thật trước khi dùng các luồng email OTP và Google OAuth.
 
 - [Supabase CLI — Quản lý dự án Cloud](https://supabase.com/docs/guides/local-development/local-and-hosted-projects)
 - [Next.js App Router](https://nextjs.org/docs/app/getting-started/installation)

@@ -1,5 +1,8 @@
 "use client";
 
+import { polygonError } from "@market";
+import { showSites } from "@/features/market-research/overlay";
+import { useResearch, cancelPick } from "@/features/market-research/store";
 import type { Feature } from "geojson";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import {
@@ -19,7 +22,7 @@ import {
   ZoomInIcon,
 } from "@/components/icons";
 import { H3_FOCUS_ZOOM, H3_MIN_ZOOM, H3_NO_DATA_COLOR } from "@/features/h3/types";
-import type { LayerDefinition } from "@/features/layers/catalog";
+import { roadLayerSlug, type LayerDefinition } from "@/features/layers/catalog";
 import { POI_LEGEND_CATEGORIES, poiCategoryColor } from "@/features/poi/types";
 import { useFilterStore } from "@/stores/filter-store";
 import { ADMIN_PROVINCE_EXIT_ZOOM, useMapStore } from "@/stores/map-store";
@@ -33,6 +36,7 @@ import type {
   MapPickedPoint,
   MapSelection,
   MapZoomEvent,
+  RoadLayerStatus,
 } from "../types/map-provider";
 import type { MapFocusCommand } from "../types/workspace-contracts";
 
@@ -134,6 +138,7 @@ type CanvasProps = {
   bufferZone: MapBufferOverlay | null;
   bufferPickMode: boolean;
   isBufferPanelActive: boolean;
+  onFinishResearch: () => void;
   onPickBufferPoint: (picked: MapPickedPoint) => void;
   onCancelBufferPick: () => void;
   onOpenBufferPanel: () => void;
@@ -165,6 +170,7 @@ export function MapCanvas({
   bufferZone,
   bufferPickMode,
   isBufferPanelActive,
+  onFinishResearch,
   onPickBufferPoint,
   onCancelBufferPick,
   onOpenBufferPanel,
@@ -185,6 +191,10 @@ export function MapCanvas({
   layerControl,
 }: CanvasProps) {
   const host = useRef<HTMLDivElement>(null);
+  const tab = useMapStore(s => s.leftTab);
+  const { picking, draft, update, configure, overlay, aiSites, focusedAiSite } = useResearch();
+  const researchPick = tab === "research" ? picking : null;
+  const invalidPolygon = researchPick === "polygon" ? polygonError(draft) : "";
   const mapRef = useRef<MapController | null>(null);
   const viewportTimerRef = useRef<number | null>(null);
   const scopeTrackRef = useRef<{ provinceId: string | null; anchorZoom: number | null; fitted: boolean }>({
@@ -196,6 +206,9 @@ export function MapCanvas({
   const [failed, setFailed] = useState(false);
   const [overlayFailed, setOverlayFailed] = useState(false);
   const [basemapError, setBasemapError] = useState(false);
+  const roadsVisible = useMapStore((state) => state.layerSettings[roadLayerSlug]?.visible ?? false);
+  const [roadStatus, setRoadStatus] = useState<RoadLayerStatus>("loading");
+  const [roadAttempt, setRoadAttempt] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [localFallback, setLocalFallback] = useState(false);
   const basemapMode = useMapStore((state) => state.basemapMode);
@@ -206,7 +219,10 @@ export function MapCanvas({
   const setPoiFilter = useFilterStore((state) => state.setPoiFilter);
   const poiLegendVisible = legendLayers.some((layer) => layer.kind === "poi");
   const useFallbackBasemap = !mapEnabled || localFallback;
-  const reportSelection = useEffectEvent((next: MapSelection | null) => onSelect(next));
+  const reportSelection = useEffectEvent((next: MapSelection | null) => {
+    if (focusedAiSite) update({ focusedAiSite: null });
+    onSelect(next);
+  });
   const reportPickedPoint = useEffectEvent((picked: MapPickedPoint) => onPickBufferPoint(picked));
   const getFitPadding = useEffectEvent(() => computeFitPadding(host.current, expanded));
   const handleZoom = useEffectEvent((event: MapZoomEvent) => {
@@ -331,6 +347,10 @@ export function MapCanvas({
   }, [map, basemapMode]);
 
   useEffect(() => {
+    if (map && roadsVisible) return map.showRoads(setRoadStatus);
+  }, [map, roadsVisible, roadAttempt]);
+
+  useEffect(() => {
     map?.setHighlight(highlightFeature);
   }, [map, highlightFeature]);
 
@@ -343,12 +363,17 @@ export function MapCanvas({
   }, [map, bufferZone]);
 
   useEffect(() => {
-    map?.setPointPickMode(bufferPickMode);
-  }, [map, bufferPickMode]);
+    map?.setPointPickMode(bufferPickMode || Boolean(researchPick));
+  }, [map, bufferPickMode, researchPick]);
 
   useEffect(() => {
+    map?.setResearch(tab === "research" ? overlay : tab === "ai" ? showSites(aiSites, focusedAiSite) : null);
+  }, [map, tab, overlay, aiSites, focusedAiSite]);
+
+  const wardKey = overlays.find((layer) => layer.kind === "demographics" && layer.data.features.length)?.choropleth;
+  useEffect(() => {
     map?.showSelection(selection);
-  }, [map, selection]);
+  }, [map, selection, wardKey]);
 
   useEffect(() => {
     if (!provinceScopeId) {
@@ -375,7 +400,8 @@ export function MapCanvas({
         maxZoom: focusCommand.maxZoom,
       });
     } else {
-      targetZoom = map.flyTo(focusCommand.at, focusCommand.zoom);
+      const padding = useMapStore.getState().leftTab === "ai" ? getFitPadding() : undefined;
+      targetZoom = map.flyTo(focusCommand.at, focusCommand.zoom, padding);
     }
     if (targetZoom !== null && scopeTrackRef.current.provinceId) {
       scopeTrackRef.current = {
@@ -407,13 +433,16 @@ export function MapCanvas({
     () => typeof window !== "undefined" && window.matchMedia("(min-width: 1200px)").matches,
   );
   const showBasemapError = basemapError && basemapMode !== "vector";
+  const showRoadStatus = map && roadsVisible && roadStatus !== "ready";
   const showTopLeft = Boolean(
     periodControl ||
       useFallbackBasemap ||
       scopedProvince ||
+      researchPick ||
       bufferPickMode ||
       bufferZone ||
       anyLayerFetching ||
+      showRoadStatus ||
       showBasemapError,
   );
 
@@ -421,7 +450,7 @@ export function MapCanvas({
     <section
       className="gis-map"
       data-basemap={basemapMode}
-      data-picking={bufferPickMode || undefined}
+      data-picking={bufferPickMode || Boolean(researchPick) || undefined}
       aria-label="Khung bản đồ Hà Nội"
       id="ban-do"
       tabIndex={-1}
@@ -431,6 +460,19 @@ export function MapCanvas({
       {showTopLeft && (
         <div className="gis-map-top-left">
           {periodControl}
+          {researchPick && (
+            <div className="gis-map-buffer-pill gis-map-pick-pill gis-map-glass" role="status" style={{flexWrap:"wrap"}}>
+              <span>{researchPick === "point" ? "Chọn mặt bằng trên bản đồ" :
+                draft.length >= 3 && invalidPolygon ? invalidPolygon : `Vẽ vùng · ${draft.length}/50 đỉnh`}</span>
+              {researchPick === "polygon" && <>
+                <button type="button" className="gis-inline-chip" disabled={!draft.length}
+                  onClick={()=>update({draft:draft.slice(0,-1)})}>Lùi</button>
+                <button type="button" className="gis-inline-chip" disabled={!!invalidPolygon}
+                  onClick={()=>{configure({polygon:draft}); cancelPick(); onFinishResearch();}}>Hoàn tất</button>
+              </>}
+              <button type="button" className="gis-inline-chip" onClick={()=>{cancelPick(); onFinishResearch();}}>Hủy</button>
+            </div>
+          )}
           {bufferPickMode && (
             <div className="gis-map-buffer-pill gis-map-pick-pill gis-map-glass" role="status" aria-live="polite">
               <CrosshairIcon size={14} className="gis-map-pill-accent" />
@@ -462,7 +504,7 @@ export function MapCanvas({
               </button>
             </div>
           )}
-          {bufferZone && !bufferPickMode && (
+          {bufferZone && !bufferPickMode && !researchPick && (
             <div className="gis-map-buffer-pill gis-map-glass" role="status">
               <BufferZoneIcon size={14} className="gis-map-pill-accent" />
               <span>{formatHudBufferSummary(bufferZone)}</span>
@@ -486,10 +528,24 @@ export function MapCanvas({
               </button>
             </div>
           )}
-          {anyLayerFetching && (
+          {(anyLayerFetching || (showRoadStatus && roadStatus === "loading")) && (
             <div className="gis-map-fetching-pill gis-map-glass" role="status" aria-live="polite">
               <SpinnerIcon size={13} className="gis-spin" />
               <span>Đang tải dữ liệu…</span>
+            </div>
+          )}
+          {showRoadStatus && roadStatus === "empty" && (
+            <div className="gis-map-context-pill gis-map-glass" role="status">
+              Chưa có đường trong khung nhìn này.
+            </div>
+          )}
+          {showRoadStatus && roadStatus === "error" && (
+            <div className="gis-map-basemap-error-pill gis-map-glass" role="status">
+              <AlertIcon size={14} />
+              <span>Không tải được lớp đường</span>
+              <button type="button" className="gis-inline-chip" onClick={() => setRoadAttempt((n) => n + 1)}>
+                Thử lại
+              </button>
             </div>
           )}
           {showBasemapError && (
@@ -584,9 +640,31 @@ export function MapCanvas({
           open={legendOpen}
           onToggle={(event) => setLegendOpen(event.currentTarget.open)}
         >
-          <summary>Chú giải</summary>
+          <summary>
+            {wardKey && !legendOpen ? `${wardKey.label} · ${wardKey.contextLabel}` : "Chú giải"}
+          </summary>
+          {wardKey?.quantiles && (
+            <div className="gis-ward-key">
+              <strong>{wardKey.label} · {wardKey.contextLabel}</strong>
+              <span>{wardKey.unit} · Ước tính</span>
+              {wardKey.stops.map(([lower, color], index) => {
+                const next = wardKey.stops[index + 1];
+                const upper = next ? next[0] - 1 : wardKey.quantiles?.maximum;
+                return (
+                  <div key={lower}>
+                    <i style={{ backgroundColor: color }} aria-hidden="true" />
+                    {lower.toLocaleString("vi-VN")}
+                    {upper != null && upper > lower && ` – ${upper.toLocaleString("vi-VN")}`}
+                  </div>
+                );
+              })}
+              {wardKey.quantiles.missing > 0 && (
+                <div><i style={{ backgroundColor: wardKey.fallbackColor }} />Chưa có số liệu</div>
+              )}
+            </div>
+          )}
           <ul>
-            {legendLayers.map((layer) => (
+            {legendLayers.filter((layer) => !wardKey || layer.kind !== "demographics").map((layer) => (
               <li key={layer.slug}>
                 <i data-kind={layer.kind} style={{ color: layer.color }} aria-hidden="true" />
                 <span title={layer.name}>{layer.name}</span>

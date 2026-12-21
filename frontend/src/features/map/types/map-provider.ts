@@ -25,6 +25,7 @@ export type MapViewport = {
 export type MapChoroplethScale = {
   property: string;
   stops: [number, string][];
+  quantiles?: { maximum: number | null; missing: number };
   fallbackColor?: string;
   label?: string;
   unit?: string;
@@ -56,6 +57,7 @@ export type MapZoomEvent = {
 };
 
 export type MapBasemapMode = "vector" | "hybrid" | "satellite";
+export type RoadLayerStatus = "loading" | "ready" | "empty" | "error";
 
 export type MapBufferOverlay = {
   lng: number;
@@ -80,13 +82,15 @@ export interface MapController {
   onBasemapError(listener: (failed: boolean) => void): () => void;
   setPointPickMode(active: boolean): void;
   setBasemapMode(mode: MapBasemapMode): void;
+  showRoads(onStatus: (status: RoadLayerStatus) => void): () => void;
   setOverlays(overlays: MapOverlay[]): void;
   setHighlight(feature: Feature | null): void;
   setExternalHover(feature: Feature | null): void;
+  setResearch(data: FeatureCollection | null): void;
   setBufferZone(zone: MapBufferOverlay | null): void;
   showSelection(selection: MapSelection | null): void;
   focus(selection: MapSelection): void;
-  flyTo(center: [number, number], zoom?: number): number;
+  flyTo(center: [number, number], zoom?: number, padding?: MapPadding): number;
   fitBounds(bounds: LngLatBoundsTuple, options?: { padding?: MapPadding; maxZoom?: number }): number | null;
   resize(): void;
   zoomIn(): void;

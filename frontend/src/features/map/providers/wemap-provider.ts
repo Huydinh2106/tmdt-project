@@ -28,6 +28,7 @@ import type {
   MapProvider,
 } from "../types/map-provider";
 import { regionalStyle, regionalLabels } from "./regional-style";
+import { showHanoiRoads } from "./hanoi-roads";
 
 const HANOI_BOUNDS: LngLatBoundsLike = [
   [hanoiBounds.west, hanoiBounds.south],
@@ -60,6 +61,8 @@ const HIGHLIGHT_FILL_ID = "webgis-selected-highlight-fill";
 const HIGHLIGHT_CASING_ID = "webgis-selected-highlight-casing";
 const HIGHLIGHT_LINE_ID = "webgis-selected-highlight-line";
 
+const RESEARCH_SOURCE = "research-overlay";
+const RESEARCH_LAYERS = ["research-casing", "research-line", "research-point"] as const;
 const BUFFER_SOURCE_ID = "webgis-ai-buffer";
 const BUFFER_FILL_ID = "webgis-ai-buffer-fill";
 const BUFFER_CASING_ID = "webgis-ai-buffer-casing";
@@ -296,6 +299,15 @@ function buildAdminFillColor(): ExpressionSpecification {
 }
 
 function buildFillColor(overlay: MapOverlay): string | ExpressionSpecification {
+  if (overlay.choropleth?.quantiles) {
+    const { stops, property, fallbackColor = H3_NO_DATA_COLOR } = overlay.choropleth;
+    if (!stops.length) return fallbackColor;
+    const value = ["get", property];
+    const color = stops.length === 1
+      ? stops[0][1]
+      : ["step", ["number", value], stops[0][1], ...stops.slice(1).flat()];
+    return ["case", ["==", ["typeof", value], "number"], color, fallbackColor] as unknown as ExpressionSpecification;
+  }
   if (overlay.choropleth && overlay.choropleth.stops.length >= 2) {
     const flatStops: (number | string)[] = [];
     for (const [value, color] of overlay.choropleth.stops) {
@@ -719,6 +731,7 @@ function makeController(
   hoverPopup: Popup,
   coincidentPopup: Popup,
   pin: Marker,
+  MapMarker: typeof Marker,
   fallbackBasemap: boolean,
 ): MapController {
   const overlays = new Map<string, MapOverlay>();
@@ -808,6 +821,7 @@ function makeController(
   let externalHoverFeature: Feature | null = null;
   let pointPickMode = false;
   let currentBasemapMode: MapBasemapMode = "vector";
+  let removeRoads: (() => void) | undefined;
   let basemapFailed = false;
   const basemapErrorListeners = new Set<(failed: boolean) => void>();
 
@@ -827,7 +841,7 @@ function makeController(
     }
   }
 
-  function getSatelliteBeforeId(): string | undefined {
+  function firstOverlayId(): string | undefined {
     const styleLayers = map.getStyle()?.layers ?? [];
     const firstWebgisLayer = styleLayers.find(
       ({ id }) => id.startsWith("webgis-overlay-") || id === HOVER_FILL_ID,
@@ -858,7 +872,7 @@ function makeController(
             "raster-fade-duration": 180,
           },
         },
-        getSatelliteBeforeId(),
+        firstOverlayId(),
       );
     }
   }
@@ -895,6 +909,7 @@ function makeController(
   map.on("error", handleMapError);
   map.on("sourcedata", handleSourceData);
 
+  const hoverFillOpacity: ExpressionSpecification = ["case", ["==", ["get", "_outlineOnly"], true], 0, 0.16];
   // Hover highlight layers (subtle live feedback as cursor crosses provinces/communes or POI markers).
   map.addSource(HOVER_SOURCE_ID, { type: "geojson", data: EMPTY_COLLECTION, maxzoom: 18 });
   map.addLayer(
@@ -905,7 +920,7 @@ function makeController(
       filter: ["==", "$type", "Polygon"],
       paint: {
         "fill-color": "#1d4ed8",
-        "fill-opacity": 0.16,
+        "fill-opacity": hoverFillOpacity,
         "fill-opacity-transition": NO_TRANSITION,
       },
     },
@@ -1084,6 +1099,73 @@ function makeController(
     );
   }
 
+  const ranks: { marker: Marker; badge: HTMLElement; leader: HTMLElement }[] = [];
+  // The marker remains at its geographic coordinate. Only move the numbered badge.
+  function placeRanks() {
+    const placed: { x: number; y: number }[] = [];
+    const { clientWidth: width, clientHeight: height } = map.getCanvas();
+    const margin = ranks[0]?.badge.dataset.focusLabel ? 23 : 16;
+    for (const { marker, badge, leader } of ranks) {
+      const { x, y } = map.project(marker.getLngLat());
+      const visible = x >= 0 && x <= width && y >= 0 && y <= height;
+      let dx = 0, dy = 0;
+      if (visible) {
+        // Keep the badge inside the canvas while the leader stays anchored to the site.
+        const clamp = (v: number, size: number) => Math.max(margin, Math.min(size - margin, v));
+        let best = -1;
+        for (let step = -1; step < 40; step++) {
+          const radius = step < 0 ? 0 : 32 * (1 + Math.floor(step / 8));
+          const angle = step * Math.PI / 4;
+          const px = clamp(x + radius * Math.cos(angle), width);
+          const py = clamp(y + radius * Math.sin(angle), height);
+          const distance = Math.min(...placed.map((p) => Math.hypot(px - p.x, py - p.y)));
+          if (distance > best) {
+            best = distance;
+            dx = px - x;
+            dy = py - y;
+          }
+          if (best >= margin * 2 - 2) break;
+        }
+        placed.push({ x: x + dx, y: y + dy });
+      }
+      badge.style.transform = `translate(${dx}px, ${dy}px)`;
+      leader.style.width = `${Math.hypot(dx, dy)}px`;
+      leader.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+    }
+  }
+  map.on("move", placeRanks);
+  map.addSource(RESEARCH_SOURCE, { type: "geojson", data: EMPTY_COLLECTION, maxzoom: 16 });
+  for (const [i, id] of RESEARCH_LAYERS.slice(0, 2).entries()) {
+    map.addLayer(
+      {
+        id,
+        source: RESEARCH_SOURCE,
+        type: "line",
+        filter: ["==", "$type", "LineString"],
+        paint: {
+          "line-width": i === 0 ? 6 : 3,
+          "line-color": i === 0 ? "#ffffff" : ["case", ["==", ["get", "kind"], "selected"], "#b44c24", "#08665e"],
+        },
+      },
+      labelLayer,
+    );
+  }
+  map.addLayer(
+    {
+      id: RESEARCH_LAYERS[2],
+      source: RESEARCH_SOURCE,
+      type: "circle",
+      filter: ["==", "$type", "Point"],
+      paint: {
+        "circle-color": ["match", ["get", "kind"], "reference", "#c04a1c", "vertex", "#158575", "#075e54"],
+        "circle-radius": ["match", ["get", "kind"], "rank", 3, "reference", 7, 5],
+        "circle-stroke-color": "#ffffff",
+        "circle-stroke-width": 2,
+      },
+    },
+    labelLayer,
+  );
+
   function removeOverlay(id: string) {
     for (const shape of SHAPE_NAMES) {
       const layer = layerId(id, shape);
@@ -1162,12 +1244,13 @@ function makeController(
     }
     if (kind === "h3") return (isSatellite ? 0.36 : 0.46) * opacity;
     if (kind === "custom") return CUSTOM_FILL_OPACITY * opacity;
+    if (kind === "demographics") return (isSatellite ? 0.001 : 0.74) * opacity;
     if (choropleth) return (isSatellite ? 0.001 : 0.46) * opacity;
     return (isSatellite ? 0.04 : 0.28) * opacity;
   }
 
   function updateInteractivePaint(isSatellite: boolean) {
-    map.setPaintProperty(HOVER_FILL_ID, "fill-opacity", isSatellite ? 0 : 0.16);
+    map.setPaintProperty(HOVER_FILL_ID, "fill-opacity", isSatellite ? 0 : hoverFillOpacity);
     map.setPaintProperty(HOVER_LINE_ID, "line-color", isSatellite ? "#38bdf8" : "#1e3a8a");
     map.setPaintProperty(
       HIGHLIGHT_FILL_ID,
@@ -1249,8 +1332,13 @@ function makeController(
       map.setPaintProperty(layerId(id, "fill"), "fill-color", buildFillColor(overlay));
       map.setPaintProperty(layerId(id, "fill"), "fill-opacity", overlayFillOpacity(overlay, isSatellite));
       map.setPaintProperty(layerId(id, "casing"), "line-opacity", 0);
-      map.setPaintProperty(layerId(id, "edge"), "line-color", color);
-      map.setPaintProperty(layerId(id, "edge"), "line-opacity", (kind === "custom" ? 1 : 0.78) * opacity);
+      const wardOutline = kind === "demographics" && isSatellite;
+      map.setPaintProperty(layerId(id, "edge"), "line-color", wardOutline ? buildFillColor(overlay) : color);
+      if (kind === "demographics") {
+        map.setPaintProperty(layerId(id, "edge"), "line-width", wardOutline ? 3 : 1);
+        map.setPaintProperty(layerId(id, "edge"), "line-offset", wardOutline ? -2 : 0);
+      }
+      map.setPaintProperty(layerId(id, "edge"), "line-opacity", (kind === "custom" || wardOutline ? 1 : 0.78) * opacity);
     }
     map.setPaintProperty(layerId(id, "line"), "line-opacity", opacity);
     if (map.getLayer(layerId(id, "heatmap"))) {
@@ -1286,7 +1374,7 @@ function makeController(
         ? (["interpolate", ["linear"], ["zoom"], 13.8, 0, 15.2, opacity] as unknown as ExpressionSpecification)
         : opacity,
     );
-    if (kind === "poi") {
+    if (kind === "poi" || kind === "enterprise") {
       map.setPaintProperty(layerId(id, "point"), "circle-stroke-width", isSatellite ? 1.8 : 1.5);
       map.setPaintProperty(layerId(id, "point"), "circle-stroke-color", "#ffffff");
     } else if (kind === "custom") {
@@ -1378,6 +1466,7 @@ function makeController(
       BUFFER_LINE_ID,
       BUFFER_CENTER_ID,
       BUFFER_LABEL_ID,
+      ...RESEARCH_LAYERS,
     ]) {
       if (map.getLayer(id)) map.moveLayer(id, labelLayer);
     }
@@ -1459,7 +1548,10 @@ function makeController(
     }
     // For polygon borders/fills (provinces, communes, H3), prefer the exact fill containing the pointer.
     const exactHits = map.queryRenderedFeatures([x, y], { layers });
-    const exactFill = exactHits.find((candidate) => candidate.layer?.type === "fill");
+    // A transparent administrative fill can sit above the visible metric after reordering.
+    const exactFill = exactHits.find((candidate) =>
+      candidate.layer?.type === "fill" && !overlays.get(layerOwners.get(candidate.layer.id) ?? "")?.outlineOnly,
+    );
     return exactFill ?? exactHits[0] ?? firstBoxHit;
   }
 
@@ -1467,7 +1559,7 @@ function makeController(
     const overlay = overlays.get(ownerId);
     return formatFeatureSubtitle(overlay?.kind, feature, {
       h3Unit: overlay?.choropleth?.unit,
-      choropleth: overlay?.kind === "admin" ? overlay.choropleth : undefined,
+      choropleth: overlay?.choropleth,
     });
   }
 
@@ -1562,7 +1654,8 @@ function makeController(
     }
 
     const resolved = resolveHitFeature(ownerId, hit);
-    const key = `${ownerId}:${String(resolved.id ?? featureName(resolved))}`;
+    const scale = overlays.get(ownerId)?.choropleth;
+    const key = `${ownerId}:${String(resolved.id ?? featureName(resolved))}:${scale?.property}:${scale?.contextLabel}`;
 
     if (key !== hoveredKey) {
       hoveredKey = key;
@@ -1588,7 +1681,10 @@ function makeController(
 
       const source = map.getSource<GeoJSONSource>(HOVER_SOURCE_ID);
       if (source && resolved.geometry) {
-        source.setData({ type: "FeatureCollection", features: [resolved] });
+        const hover = scale?.quantiles
+          ? { ...resolved, properties: { ...resolved.properties, _outlineOnly: true } }
+          : resolved;
+        source.setData({ type: "FeatureCollection", features: [hover] });
       } else {
         source?.setData(EMPTY_COLLECTION);
       }
@@ -1689,7 +1785,7 @@ function makeController(
             : [event.lngLat.lng, event.lngLat.lat];
 
         const ownerOverlay = overlays.get(id);
-        if (ownerOverlay?.kind === "poi" && map.getZoom() >= 14.2) {
+        if ((ownerOverlay?.kind === "poi" || ownerOverlay?.kind === "enterprise") && map.getZoom() >= 14.2) {
           const poiHitLayers = [layerId(id, "point"), layerId(id, "poi-symbol")].filter((lid) =>
             Boolean(map.getLayer(lid)),
           );
@@ -1751,7 +1847,7 @@ function makeController(
                     ? entry.feature.properties.category
                     : null;
                 const dot = document.createElement("i");
-                dot.style.backgroundColor = poiCategoryColor(cat);
+                dot.style.backgroundColor = ownerOverlay.kind === "enterprise" ? ownerOverlay.color : poiCategoryColor(cat);
                 btn.appendChild(dot);
 
                 const meta = document.createElement("span");
@@ -1840,6 +1936,13 @@ function makeController(
       if (mode === currentBasemapMode) return;
       applyBasemapMode(mode);
     },
+    showRoads(onStatus) {
+      removeRoads = showHanoiRoads(map, firstOverlayId(), fallbackBasemap, onStatus);
+      return () => {
+        removeRoads?.();
+        removeRoads = undefined;
+      };
+    },
     setOverlays(nextOverlays) {
       const nextOrder = nextOverlays.map(({ id }) => id);
       const nextIds = new Set(nextOrder);
@@ -1853,7 +1956,7 @@ function makeController(
         const source = sourceId(id);
         if (
           previous &&
-          previous.color === color &&
+          (previous.color === color || kind === "demographics") &&
           previous.kind === kind &&
           previous.poiMode === overlay.poiMode
         ) {
@@ -1871,20 +1974,23 @@ function makeController(
           if (previous) removeOverlay(id);
           const sourceData = prepareSourceData(overlay);
           const isPoi = kind === "poi";
+          const clusteredPoints = isPoi || kind === "enterprise";
           const isPoiHeatmap = isPoi && overlay.poiMode === "heatmap";
           const isPolygonGrid = kind === "admin" || kind === "demographics" || kind === "h3";
           map.addSource(
             source,
-            isPoi && !isPoiHeatmap
+            clusteredPoints && !isPoiHeatmap
               ? {
                   type: "geojson",
                   data: sourceData,
                   maxzoom: 16,
                   tolerance: 0.35,
                   cluster: true,
-                  clusterMaxZoom: 14,
+                  clusterMaxZoom: kind === "enterprise" && fallbackBasemap ? 12 : 14,
                   clusterRadius: 44,
-                  clusterProperties: buildPoiClusterProperties(),
+                  ...(isPoi ? { clusterProperties: buildPoiClusterProperties() } : fallbackBasemap ? {
+                    attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',
+                  } : {}),
                 }
               : isPoi
                 ? {
@@ -1949,11 +2055,13 @@ function makeController(
                       ? isSatellite
                         ? "rgba(255, 255, 255, 0.55)"
                         : "#0d7a64"
-                      : color,
+                      : kind === "demographics" && isSatellite ? buildFillColor(overlay) : color,
+                "line-offset": kind === "demographics" && isSatellite ? -2 : 0,
                 "line-width":
+                  kind === "demographics" ? (isSatellite ? 3 : 1) :
                   kind === "admin" ? adminEdgeWidth() : kind === "h3" ? h3EdgeWidth() : kind === "custom" ? CUSTOM_EDGE_WIDTH : 1.3,
                 "line-opacity":
-                  (kind === "admin" ? 0.92 : kind === "h3" ? (isSatellite ? 0.46 : 0.34) : kind === "custom" ? 1 : 0.78) * opacity,
+                  (kind === "admin" ? 0.92 : kind === "h3" ? (isSatellite ? 0.46 : 0.34) : kind === "custom" || (kind === "demographics" && isSatellite) ? 1 : 0.78) * opacity,
                 "line-opacity-transition": NO_TRANSITION,
               },
             },
@@ -2029,7 +2137,7 @@ function makeController(
               },
               labelLayer,
             );
-          } else if (isPoi) {
+          } else if (clusteredPoints) {
             map.addLayer(
               {
                 id: layerId(id, "cluster"),
@@ -2037,7 +2145,7 @@ function makeController(
                 type: "circle",
                 filter: ["has", "point_count"],
                 paint: {
-                  "circle-color": buildPoiClusterColor(color),
+                  "circle-color": isPoi ? buildPoiClusterColor(color) : color,
                   "circle-radius": [
                     "step",
                     ["get", "point_count"],
@@ -2092,7 +2200,7 @@ function makeController(
               source,
               type: "circle",
               ...(isPoiHeatmap ? { minzoom: 13.8 } : {}),
-              filter: isPoi ? ["all", ["==", "$type", "Point"], ["!has", "point_count"]] : ["==", "$type", "Point"],
+              filter: clusteredPoints ? ["all", ["==", "$type", "Point"], ["!has", "point_count"]] : ["==", "$type", "Point"],
               paint: {
                 "circle-color": isPoi ? buildPoiCircleColor(color) : color,
                 "circle-radius": isPoi
@@ -2104,12 +2212,12 @@ function makeController(
                   ? (["interpolate", ["linear"], ["zoom"], 13.8, 0, 15.2, opacity] as unknown as ExpressionSpecification)
                   : opacity,
                 "circle-opacity-transition": NO_TRANSITION,
-                "circle-stroke-width": isPoi
+                "circle-stroke-width": clusteredPoints
                   ? (isSatellite ? 1.8 : 1.5)
                   : kind === "custom"
                     ? CUSTOM_POINT_STROKE_WIDTH
                     : isSatellite ? 1.6 : 1,
-                "circle-stroke-color": isPoi || kind === "custom" ? "#ffffff" : isSatellite ? "#ffffff" : "#1a2233",
+                "circle-stroke-color": clusteredPoints || kind === "custom" ? "#ffffff" : isSatellite ? "#ffffff" : "#1a2233",
                 "circle-stroke-opacity": isPoiHeatmap
                   ? (["interpolate", ["linear"], ["zoom"], 13.8, 0, 15.2, opacity] as unknown as ExpressionSpecification)
                   : opacity,
@@ -2256,6 +2364,33 @@ function makeController(
         renderExternalHover();
       }
     },
+    setResearch(data) {
+      for (const { marker } of ranks.splice(0)) marker.remove();
+      if (data) {
+        for (const { geometry, properties } of data.features) {
+          if (geometry.type !== "Point" || properties?.kind !== "rank") continue;
+          const element = document.createElement("span");
+          element.style.pointerEvents = "none";
+          element.setAttribute("aria-hidden", "true");
+          const badge = document.createElement("span");
+          badge.className = "gis-research-rank";
+          badge.dataset.rank = badge.textContent = String(properties.label);
+          if (typeof properties.focusLabel === "string") {
+            element.className = "gis-ai-site-marker";
+            badge.dataset.focusLabel = properties.focusLabel;
+          }
+          const leader = document.createElement("span");
+          leader.className = "gis-research-leader";
+          element.append(leader, badge);
+          const [lng, lat] = geometry.coordinates;
+          const marker = new MapMarker({ element, anchor: "center" }).setLngLat([lng!, lat!]).addTo(map);
+          ranks.push({ marker, badge, leader });
+        }
+        placeRanks();
+      }
+      map.getSource<GeoJSONSource>(RESEARCH_SOURCE)?.setData(data ?? EMPTY_COLLECTION);
+      raiseInteractiveLayers();
+    },
     setBufferZone(zone) {
       const source = map.getSource<GeoJSONSource>(BUFFER_SOURCE_ID);
       if (!source) return;
@@ -2281,7 +2416,7 @@ function makeController(
       const ownerOverlay = overlays.get(selection.layerId);
       const subtitle = formatFeatureSubtitle(ownerOverlay?.kind ?? (category ? "poi" : undefined), selection.feature, {
         h3Unit: ownerOverlay?.choropleth?.unit,
-        choropleth: ownerOverlay?.kind === "admin" ? ownerOverlay.choropleth : undefined,
+        choropleth: ownerOverlay?.choropleth,
       });
       if (subtitle) {
         const sub = document.createElement("span");
@@ -2301,13 +2436,15 @@ function makeController(
     focus(selection) {
       map.easeTo({ center: selection.at, duration: 400 }, PROGRAMMATIC_CAMERA_EVENT);
     },
-    flyTo(center, zoom) {
+    flyTo(center, zoom, padding) {
       const targetZoom = zoom ?? Math.max(map.getZoom(), 11);
       clearHover();
       map.easeTo(
         {
           center,
           zoom: targetZoom,
+          padding,
+          retainPadding: false,
           duration: 450,
         },
         PROGRAMMATIC_CAMERA_EVENT,
@@ -2371,6 +2508,8 @@ function makeController(
       );
     },
     destroy: () => {
+      removeRoads?.();
+      removeRoads = undefined;
       map.off("mousemove", handleMouseMove);
       map.off("mouseout", clearHover);
       map.off("dragstart", clearHover);
@@ -2382,6 +2521,8 @@ function makeController(
       hoverPopup.remove();
       popup.remove();
       pin.remove();
+      map.off("move", placeRanks);
+      for (const { marker } of ranks) marker.remove();
       map.remove();
     },
   };
@@ -2484,6 +2625,7 @@ export const wemapProvider: MapProvider = {
       hoverPopup,
       coincidentPopup,
       new Marker({ element: selectionPin, anchor: "center" }),
+      Marker,
       fallbackBasemap,
     );
   },

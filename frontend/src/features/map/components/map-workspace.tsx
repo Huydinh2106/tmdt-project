@@ -40,6 +40,8 @@ import "@/components/workspace-panel/workspace-panel.css";
 import { AdminUnitPanel } from "@/features/admin-units/admin-unit-panel";
 import { buildAdminSelection, selectedAdminUnitFromFeature } from "@/features/admin-units/repository";
 import { useAdminExplorerStore } from "@/features/admin-units/store";
+import { ResearchPanel } from "@/features/market-research/research-panel";
+import { useResearch, cancelPick, pickResearchPoint } from "@/features/market-research/store";
 import { AiPanel } from "@/features/ai-assistant/ai-panel";
 import { AnalyticsPanel } from "@/features/analytics/analytics-panel";
 import { BufferPanel } from "@/features/buffer/buffer-panel";
@@ -49,6 +51,7 @@ import {
   maxZoomForBufferRadius,
 } from "@/features/buffer/types";
 import { CustomLayersPanel } from "@/features/custom-layers/custom-layers-panel";
+import { metrics, wardPeriod } from "@/features/demographics/map-metrics";
 import { DemographicsPanel } from "@/features/demographics/demographics-panel";
 import { H3Panel } from "@/features/h3/h3-panel";
 import { H3_FOCUS_ZOOM } from "@/features/h3/types";
@@ -59,6 +62,7 @@ import {
 } from "@/features/layers/geojson";
 import { LayerPopover } from "@/features/layers/layer-popover";
 import { PoiPanel } from "@/features/poi/poi-panel";
+import { useSessionSync } from "@/lib/supabase/use-session-sync";
 import { useFilterStore } from "@/stores/filter-store";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
 import {
@@ -148,9 +152,12 @@ export function MapWorkspace({
   authAction: ReactNode;
   initialLaunchParams?: MapLaunchParams | null;
 }) {
+  useSessionSync(userId);
+  useEffect(() => () => useResearch.getState().reset(), []);
   const previousUserId = useRef<string | null | undefined>(undefined);
   useEffect(() => {
     if (previousUserId.current !== undefined && previousUserId.current !== userId) {
+      useResearch.getState().reset();
       useMapStore.getState().resetSessionState();
       useFilterStore.getState().resetAllFilters();
       useAdminExplorerStore.getState().resetAdminExplorerState();
@@ -178,6 +185,9 @@ export function MapWorkspace({
   const adminLevelFilter = useMapStore((state) => state.adminLevelFilter);
   const leftTab = useMapStore((state) => state.leftTab);
   const setLeftTab = useMapStore((state) => state.setLeftTab);
+  useEffect(() => {
+    if (leftTab !== "research") cancelPick();
+  }, [leftTab]);
   const setLayerSetting = useMapStore((state) => state.setLayerSetting);
   const focusCommand = useMapStore((state) => state.focusCommand);
   const focusBounds = useMapStore((state) => state.focusBounds);
@@ -604,9 +614,7 @@ export function MapWorkspace({
     }
 
     if (selectedLayer.kind === "demographics") {
-      const filterMismatch =
-        (Boolean(demographicsFilter.periodStart) && props.periodStart !== demographicsFilter.periodStart) ||
-        (Boolean(demographicsFilter.source) && props.source !== demographicsFilter.source);
+      const filterMismatch = props.periodStart !== wardPeriod(demographicsFilter.periodStart);
       if (selectedLayerSettled && selectedOverlay) {
         const adminUnitId = typeof props.adminUnitId === "string" ? props.adminUnitId : null;
         const matched = selectedOverlay.data.features.find(
@@ -624,7 +632,6 @@ export function MapWorkspace({
   }, [
     data.h3ZoomHint,
     demographicsFilter.periodStart,
-    demographicsFilter.source,
     h3Filter.metric,
     h3Filter.periodStart,
     h3Filter.resolution,
@@ -656,9 +663,10 @@ export function MapWorkspace({
           ? autoAdminLevel
           : adminLevelFilter;
 
+  const showingWardColors = data.overlays.some(({ kind, data }) => kind === "demographics" && data.features.length > 0);
   const highlightFeature = useMemo<Feature | null>(() => {
     if (selectedAdminUnit?.geometry) {
-      const outlineOnly = displayedAdminLevel === "commune" && selectedAdminUnit.level !== "commune";
+      const outlineOnly = showingWardColors || (displayedAdminLevel === "commune" && selectedAdminUnit.level !== "commune");
       return {
         type: "Feature",
         id: selectedAdminUnit.id,
@@ -674,7 +682,7 @@ export function MapWorkspace({
       return selection.feature;
     }
     return null;
-  }, [displayedAdminLevel, selectedAdminUnit, selection]);
+  }, [displayedAdminLevel, selectedAdminUnit, selection, showingWardColors]);
 
   const handleClearAdminScope = useCallback(() => {
     setSelectedAdminUnit(null);
@@ -724,7 +732,8 @@ export function MapWorkspace({
     function onGlobalKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented) return;
       if (event.key === "Escape") {
-        if (bufferPickMode) setBufferPickMode(false);
+        if (useResearch.getState().picking) cancelPick();
+        else if (bufferPickMode) setBufferPickMode(false);
         else if (railOverflowOpen) setRailOverflowOpen(false);
         else if (expanded) setExpanded(false);
         else if (selection) closeSelection();
@@ -850,6 +859,7 @@ export function MapWorkspace({
         tab === "admin" ||
         tab === "poi" ||
         tab === "h3" ||
+        tab === "research" ||
         tab === "buffer" ||
         tab === "custom-layers" ||
         tab === "ai"
@@ -1132,6 +1142,11 @@ export function MapWorkspace({
 
         <div className="gis-header-center">
           <GlobalSearch
+            enterprises={data.overlays.find((overlay) => overlay.kind === "enterprise")?.data}
+            onSelectEnterprise={(selection) => {
+              handleSelectFeature(selection);
+              focusPoint(selection.at, 16);
+            }}
             userId={userId}
             configured={configured}
             referenceDate={referenceDate}
@@ -1320,6 +1335,8 @@ export function MapWorkspace({
                     <PoiPanel {...sharedPanelProps} />
                   ) : leftTab === "h3" ? (
                     <H3Panel {...sharedPanelProps} />
+                  ) : leftTab === "research" ? (
+                    <ResearchPanel {...sharedPanelProps} onShowMap={() => setMobilePanel("map")} />
                   ) : leftTab === "buffer" ? (
                     <BufferPanel
                       {...sharedPanelProps}
@@ -1407,7 +1424,14 @@ export function MapWorkspace({
           bufferZone={bufferZone}
           bufferPickMode={bufferPickMode}
           isBufferPanelActive={leftPanelOpen && leftTab === "buffer"}
-          onPickBufferPoint={handlePickBufferPoint}
+          onPickBufferPoint={(picked) => {
+            const {picking} = useResearch.getState();
+            if (leftTab === "research" && picking) {
+              pickResearchPoint(picked.at);
+              if (picking === "point") handleNavigateTab("research");
+            } else if (bufferPickMode) handlePickBufferPoint(picked);
+          }}
+          onFinishResearch={() => handleNavigateTab("research")}
           onCancelBufferPick={() => setBufferPickMode(false)}
           onOpenBufferPanel={() => handleNavigateTab("buffer")}
           onClearBuffer={() => {
@@ -1677,7 +1701,7 @@ export function MapWorkspace({
                             title={`Phân tích xu hướng nhân khẩu học tại ${selectedAdminUnit.name} bằng WebGIS AI`}
                             onClick={() => {
                               setAiPendingPrompt(
-                                `Phân tích xu hướng dân số, số hộ, thu nhập bình quân qua các năm và đánh giá tiềm năng thị trường tại ${selectedAdminUnit.name}`,
+                                `Phân tích ${metrics[demographicsFilter.metric].label.toLowerCase()} tại ${selectedAdminUnit.name} và so sánh qua các năm.`,
                               );
                               handleNavigateTab("ai");
                             }}

@@ -44,6 +44,9 @@ export function formatFeatureSubtitle(
   options?: { includeAdminLevel?: boolean; h3Unit?: string; choropleth?: MapChoroplethScale },
 ): string {
   const props = feature.properties ?? {};
+  if (kind === "enterprise") {
+    return [property(feature, "siteType"), property(feature, "adminUnitName")].filter(Boolean).join(" · ");
+  }
   if (kind === "poi") {
     const category = typeof props.category === "string" ? props.category : "";
     const adminName = typeof props.adminUnitName === "string" ? props.adminUnitName : "";
@@ -63,9 +66,12 @@ export function formatFeatureSubtitle(
     return [period, h3Index].filter(Boolean).join(" · ");
   }
   if (kind === "demographics") {
-    const pop = typeof props.population === "number" && Number.isFinite(props.population) ? props.population : null;
-    const code = typeof props.code === "string" && props.code ? `Mã ${props.code}` : "";
-    return [pop !== null ? `Dân số ${numberFormat.format(pop)}` : "", code].filter(Boolean).join(" · ");
+    const scale = options?.choropleth;
+    const value = props[scale?.property ?? "population"];
+    const text = typeof value === "number" && Number.isFinite(value)
+      ? `${scale?.label ?? "Dân số"} ${numberFormat.format(value)} ${scale?.unit ?? "người"}`
+      : "Chưa có số liệu";
+    return [text, property(feature, "periodStart").slice(0, 4)].filter(Boolean).join(" · ");
   }
   if (kind === "admin" || kind === undefined) {
     const choro = options?.choropleth;

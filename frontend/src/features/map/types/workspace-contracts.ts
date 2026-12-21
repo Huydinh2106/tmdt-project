@@ -11,11 +11,12 @@ export type WorkspaceTab =
   | "demographics"
   | "poi"
   | "h3"
+  | "research"
   | "buffer"
   | "custom-layers"
   | "ai";
 
-export type LeftWorkspaceTab = "admin" | "poi" | "h3" | "buffer" | "custom-layers" | "ai";
+export type LeftWorkspaceTab = "admin" | "poi" | "h3" | "research" | "buffer" | "custom-layers" | "ai";
 
 export type SelectedAdminUnit = {
   id: string;

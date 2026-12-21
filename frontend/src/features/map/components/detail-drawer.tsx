@@ -26,7 +26,10 @@ import {
   maxZoomForBufferRadius,
 } from "@/features/buffer/types";
 import { CustomLayerDetail } from "@/features/custom-layers/custom-layer-detail";
+import { useFilterStore } from "@/stores/filter-store";
+import { metrics, wardPeriod } from "@/features/demographics/map-metrics";
 import { DemographicsDetail } from "@/features/demographics/demographics-detail";
+import { EnterpriseDetail } from "@/features/enterprises/enterprise-detail";
 import { H3Detail } from "@/features/h3/h3-detail";
 import { layerColorOf } from "@/features/layers/catalog";
 import { featureBoundsTuple, featureName } from "@/features/layers/geojson";
@@ -134,7 +137,8 @@ export function DetailDrawer(props: FeatureDetailProps) {
     let prompt: string;
     if (layer?.kind === "demographics" && activeAdminUnit) {
       onSelectAdminUnit(activeAdminUnit);
-      prompt = `Phân tích xu hướng dân số, số hộ, thu nhập bình quân qua các năm và đánh giá tiềm năng thị trường tại ${activeAdminUnit.name}`;
+      const { metric, periodStart } = useFilterStore.getState().demographics;
+      prompt = `Phân tích ${metrics[metric].label.toLowerCase()} tại ${activeAdminUnit.name} năm ${wardPeriod(periodStart).slice(0, 4)} và so sánh với các phường, xã Hà Nội.`;
     } else if (layer?.kind === "admin") {
       if (activeAdminUnit) onSelectAdminUnit(activeAdminUnit);
       prompt = `Tóm tắt thị trường, dân số, thu nhập và cơ cấu điểm quan tâm (POI) của ${name}`;
@@ -360,6 +364,8 @@ export function DetailDrawer(props: FeatureDetailProps) {
           <AdminUnitDetail {...props} />
         ) : layer?.kind === "demographics" ? (
           <DemographicsDetail {...props} />
+        ) : layer?.kind === "enterprise" ? (
+          <EnterpriseDetail feature={selection.feature} />
         ) : layer?.kind === "poi" ? (
           <PoiDetail {...props} />
         ) : layer?.kind === "h3" ? (

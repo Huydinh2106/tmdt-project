@@ -1,0 +1,199 @@
+.panel {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 12px;
+  color: var(--gis-text);
+  font-size: 13px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.panel section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 13px;
+  background: var(--gis-surface-card);
+  border: 1px solid var(--gis-border-subtle);
+  border-radius: 16px;
+  box-shadow: var(--gis-shadow-sm);
+}
+.panel h3 {
+  font-size: 14px;
+  font-weight: 700;
+}
+.panel p,
+.panel small {
+  color: var(--gis-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.panel p[role="alert"] {
+  color: var(--gis-danger);
+}
+.panel details {
+  border-top: 1px solid var(--gis-border-subtle);
+  padding-top: 8px;
+}
+.panel details[open] > * + * {
+  margin-top: 10px;
+}
+.panel summary,
+.panel a {
+  color: var(--gis-accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.panel label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 550;
+  min-width: 0;
+}
+.panel select,
+.panel input:not([type="range"]),
+.panel button {
+  background: var(--gis-surface-btn);
+  border: 1px solid var(--gis-border-strong);
+  padding: 7px 9px;
+  border-radius: 10px;
+  min-width: 0;
+  font-size: 13px;
+}
+.panel select,
+.panel input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--gis-accent);
+}
+.panel button {
+  color: var(--gis-accent);
+  cursor: pointer;
+  font-weight: 600;
+}
+.panel button:hover {
+  background: var(--gis-surface-well);
+}
+.panel button[aria-pressed="true"] {
+  background: #dff4ed;
+}
+.panel .primary,
+.panel .primary:hover {
+  background: var(--gis-accent-gradient);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--gis-on-accent);
+  padding: 10px;
+}
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-radius: 12px;
+  background: var(--gis-surface-well);
+  padding: 3px;
+}
+.tabs button {
+  flex: 1;
+  padding: 7px 2px;
+  font-size: 12px;
+  border: none;
+  background: transparent;
+  color: var(--gis-muted);
+}
+.tabs button[aria-pressed="true"] {
+  color: var(--gis-accent);
+  background: var(--gis-surface-card);
+  box-shadow: var(--gis-shadow-sm);
+}
+.fields {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.row button {
+  font-size: 12px;
+  padding: 4px 7px;
+}
+.value {
+  color: var(--gis-accent);
+  font-size: 21px;
+  letter-spacing: -0.6px;
+}
+.panel .slider {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 5.7rem 1fr 2rem;
+  gap: 5px;
+  font-size: 12px;
+}
+.slider b {
+  text-align: right;
+}
+.track {
+  height: 6px;
+  background: var(--gis-surface-well);
+  border-radius: 8px;
+  overflow: hidden;
+  margin: 4px 0;
+}
+.track div {
+  height: 100%;
+  background: var(--gis-accent);
+  border-radius: inherit;
+}
+.result {
+  border-top: 1px solid var(--gis-border-subtle);
+  padding-top: 8px;
+}
+.result > button:first-child {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 7px;
+  padding: 6px 0;
+  width: 100%;
+  border: none;
+  color: var(--gis-text);
+}
+.result strong {
+  margin-left: auto;
+  color: var(--gis-accent);
+}
+.result small {
+  display: block;
+  font-weight: 400;
+}
+.rank {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #075e54;
+  color: white;
+  min-width: 23px;
+  height: 23px;
+}
+@container (max-width:245px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .panel section {
+    padding: 9px;
+  }
+  .tabs button {
+    font-size: 11px;
+  }
+  .result > button:first-child {
+    flex-wrap: wrap;
+  }
+}

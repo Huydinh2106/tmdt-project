@@ -8,11 +8,14 @@
   },
   "scripts": {
     "build": "tsc",
+    "test": "npm run build && node --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
     "@supabase/supabase-js": "^2.119.2",
+    "decimal.js": "10.6.0",
+    "h3-js": "4.5.0",
     "zod": "^3.25.0"
   },
   "devDependencies": {

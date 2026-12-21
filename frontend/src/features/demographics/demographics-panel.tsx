@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import {
   CartesianGrid,
   Legend,
@@ -18,18 +18,12 @@ import { formatViDate, type SelectedAdminUnit } from "@/features/map/types/works
 import { useFilterStore } from "@/stores/filter-store";
 import { useMapStore } from "@/stores/map-store";
 import { demographicsBundleQueryKey, getUnitDemographicsBundle } from "./repository";
+import { densityPerKm2, metrics, wardSource, type DemographicMetric } from "./map-metrics";
 import type { DemographicRecord } from "./types";
 
 const numberFmt = new Intl.NumberFormat("vi-VN");
 const compactDecFmt = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 
-const metrics = {
-  population: { label: "Dân số", field: "population", unit: "người" },
-  households: { label: "Số hộ", field: "households", unit: "hộ" },
-  income: { label: "Thu nhập bình quân", field: "incomePerCapitaMonthlyVnd", unit: "VND/người/tháng" },
-} as const;
-
-type Metric = keyof typeof metrics;
 const emptyRecords: DemographicRecord[] = [];
 
 const SERIES_COLORS = ["#b56b22", "#1d7484", "#2e7d5b", "#6b4c9a", "#c04d3e"];
@@ -84,7 +78,6 @@ export function DemographicsPanel({
 
   const unitId = selectedAdminUnit?.id;
   const canQuery = Boolean(userId && configured && unitId);
-  const lastAutoUnitRef = useRef<string | undefined>(undefined);
 
   const bundleQuery = useQuery({
     queryKey: demographicsBundleQueryKey(userId, unitId),
@@ -92,7 +85,12 @@ export function DemographicsPanel({
     enabled: canQuery,
   });
 
-  const records = bundleQuery.data?.records ?? emptyRecords;
+  const records = useMemo(
+    () => (bundleQuery.data?.records ?? emptyRecords).map((record) => ({
+      ...record, densityPerKm2: densityPerKm2(record.adminUnitId, record.population),
+    })),
+    [bundleQuery.data],
+  );
   const boundaryChange = bundleQuery.data?.boundaryChange ?? null;
 
   const periods = useMemo(
@@ -107,36 +105,16 @@ export function DemographicsPanel({
   const period = periods.includes(filter.periodStart ?? "") ? filter.periodStart : periods[0] ?? "";
   const source = sources.includes(filter.source ?? "") ? filter.source : null;
 
-  // DEM-01: Default to the newest period whenever the user switches to a different administrative unit,
-  // or when the previously selected period/source does not exist on this unit.
-  useEffect(() => {
-    if (!records.length || !unitId) return;
-    const switchedUnit = lastAutoUnitRef.current !== unitId;
-    const patch: { periodStart?: string | null; source?: string | null } = {};
-
-    if (switchedUnit) {
-      lastAutoUnitRef.current = unitId;
-      if (filter.periodStart !== (periods[0] ?? null)) {
-        patch.periodStart = periods[0] ?? null;
-      }
-      if (filter.source && !sources.includes(filter.source)) {
-        patch.source = null;
-      }
-    } else {
-      if (!periods.includes(filter.periodStart ?? "")) patch.periodStart = periods[0] ?? null;
-      if (filter.source && !sources.includes(filter.source)) patch.source = null;
-    }
-
-    if (Object.keys(patch).length > 0) setFilter(patch);
-  }, [filter.periodStart, filter.source, periods, records.length, setFilter, sources, unitId]);
-
+  // A newly selected unit may have different periods. Fall back locally without changing the map year.
   const sourceFilteredRecords = useMemo(
     () => records.filter((record) => !source || record.source === source),
     [records, source],
   );
 
   const periodRecords = useMemo(
-    () => sourceFilteredRecords.filter((record) => record.periodStart === period),
+    () => sourceFilteredRecords
+      .filter((record) => record.periodStart === period)
+      .sort((a, b) => Number(b.source === wardSource) - Number(a.source === wardSource)),
     [period, sourceFilteredRecords],
   );
 
@@ -154,7 +132,8 @@ export function DemographicsPanel({
     periodRecords.find((record) => record.incomePerCapitaMonthlyVnd !== null) ??
     sourceFilteredRecords.find((record) => record.incomePerCapitaMonthlyVnd !== null);
 
-  const metric = (filter.metric in metrics ? filter.metric : "population") as Metric;
+  const hasDensity = records.some((record) => record.densityPerKm2 !== null);
+  const metric = filter.metric === "density" && !hasDensity ? "population" : filter.metric;
   const metricField = metrics[metric].field;
 
   const activeChartSources = useMemo(() => {
@@ -195,7 +174,7 @@ export function DemographicsPanel({
     setLeftPanelOpen(true);
     setLeftTab("ai");
     setAiPendingPrompt(
-      `Phân tích xu hướng dân số, số hộ, thu nhập bình quân qua các năm và đánh giá tiềm năng thị trường tại ${selectedAdminUnit.name}`,
+      `Phân tích ${metrics[metric].label.toLowerCase()} tại ${selectedAdminUnit.name} năm ${period?.slice(0, 4)}, so sánh qua các năm và đánh giá tiềm năng thị trường.`,
     );
   }
 
@@ -262,7 +241,7 @@ export function DemographicsPanel({
             </label>
 
             <label>
-              <span>Nguồn số liệu</span>
+              <span>Nguồn chi tiết</span>
               <span className="gis-field">
                 <select
                   aria-label="Nguồn số liệu"
@@ -332,6 +311,12 @@ export function DemographicsPanel({
                   )}
                 </dd>
               </div>
+              {hasDensity && (
+                <div>
+                  <dt>Mật độ dân số</dt>
+                  <dd>{formatValue(populationRecord?.densityPerKm2 ?? null, metrics.density.unit)}</dd>
+                </div>
+              )}
               <div>
                 <dt>Số hộ</dt>
                 <dd>
@@ -371,9 +356,9 @@ export function DemographicsPanel({
                 <select
                   aria-label="Chỉ tiêu biểu đồ"
                   value={metric}
-                  onChange={(event) => setFilter({ metric: event.target.value as Metric })}
+                  onChange={(event) => setFilter({ metric: event.target.value as DemographicMetric })}
                 >
-                  {Object.entries(metrics).map(([key, item]) => (
+                  {Object.entries(metrics).filter(([key]) => key !== "density" || hasDensity).map(([key, item]) => (
                     <option key={key} value={key}>
                       {item.label}
                     </option>

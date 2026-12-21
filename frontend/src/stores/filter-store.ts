@@ -1,3 +1,4 @@
+import type { DemographicMetric } from "@/features/demographics/map-metrics";
 import { create } from "zustand";
 
 /**
@@ -7,7 +8,7 @@ import { create } from "zustand";
 export type DemographicsFilterState = {
   periodStart: string | null;
   source: string | null;
-  metric: "population" | "households" | "income";
+  metric: DemographicMetric;
 };
 
 export type PoiFilterState = {

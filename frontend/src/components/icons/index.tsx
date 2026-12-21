@@ -11,6 +11,7 @@ import {
   IconArrowUp,
   IconBookmark,
   IconBookmarkFilled,
+  IconBuildingSkyscraper,
   IconCalendar,
   IconCategory,
   IconChartBar,
@@ -52,6 +53,7 @@ import {
   IconPlayerStop,
   IconPlus,
   IconRefresh,
+  IconRoad,
   IconRotate2,
   IconSearch,
   IconSend2,
@@ -109,6 +111,7 @@ export const ArrowRightIcon = wrapTabler(IconArrowRight);
 export const ArrowUpIcon = wrapTabler(IconArrowUp);
 export const BookmarkFilledIcon = wrapTabler(IconBookmarkFilled);
 export const BookmarkIcon = wrapTabler(IconBookmark);
+export const EnterpriseIcon = wrapTabler(IconBuildingSkyscraper);
 export const CalendarIcon = wrapTabler(IconCalendar);
 export const CategoryIcon = wrapTabler(IconCategory);
 export const ChartBarIcon = wrapTabler(IconChartBar);
@@ -152,6 +155,7 @@ export const PinFilledIcon = wrapTabler(IconPinFilled);
 export const PinIcon = wrapTabler(IconPin);
 export const PlusIcon = wrapTabler(IconPlus);
 export const RefreshIcon = wrapTabler(IconRefresh);
+export const RoadIcon = wrapTabler(IconRoad);
 export const ResetIcon = wrapTabler(IconRotate2);
 export const SearchIcon = wrapTabler(IconSearch);
 export const SendIcon = wrapTabler(IconSend2);

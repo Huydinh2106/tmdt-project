@@ -617,6 +617,7 @@ export type Database = {
         Returns: number;
       };
       get_admin_unit_detail: { Args: { unit_id: string }; Returns: Json };
+      get_hanoi_enterprises: { Args: Record<PropertyKey, never>; Returns: Json };
       get_area_report_poi: {
         Args: {
           p_admin_unit_id?: string;

@@ -39,8 +39,8 @@ import {
 import { useMapStore } from "@/stores/map-store";
 import { AiHistoryDrawer, formatConversationTimeVi } from "./ai-history-drawer";
 import { AiMarkdown } from "./ai-markdown";
-import { AiVisualsList } from "./ai-visuals";
-import type { AiVisualTone, MapAiAction } from "./types";
+import { AiVisualsList, type VisualMapAction } from "./ai-visuals";
+import { withSiteLabels, type AiVisualTone } from "./types";
 import { useAiChat } from "./use-ai-chat";
 import "./ai-assistant.css";
 
@@ -160,10 +160,15 @@ export function AiPanel({
   }, []);
 
   const handleVisualMapAction = useCallback(
-    (action: MapAiAction) => {
-      void replayActions([action]);
+    (action: VisualMapAction) => {
+      if (action.type === "flyToPoint") {
+        if (window.matchMedia("(max-width: 990px)").matches) onMobileClose?.();
+        void replayActions([action], { at: [action.lng, action.lat], label: action.label, rowId: action.rowId });
+      } else {
+        void replayActions([action]);
+      }
     },
-    [replayActions],
+    [onMobileClose, replayActions],
   );
 
   const scrollToLatest = useCallback((behavior: ScrollBehavior = "smooth") => {
@@ -710,7 +715,7 @@ export function AiPanel({
                     msg.suggestedFollowUps.length > 0;
 
                   const kpiVisuals = msg.visuals?.filter((v) => v.type === "kpi_grid") ?? [];
-                  const dataVisuals = msg.visuals?.filter((v) => v.type !== "kpi_grid") ?? [];
+                  const dataVisuals = withSiteLabels(msg.visuals?.filter((v) => v.type !== "kpi_grid") ?? [], msg.mapActions);
                   const hasSteps = Boolean(msg.toolSteps && msg.toolSteps.length > 0);
                   const hasMapActions = Boolean(msg.mapActions && msg.mapActions.length > 0);
                   const isCopied = copiedId === msg.id;

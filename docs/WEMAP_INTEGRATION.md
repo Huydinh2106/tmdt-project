@@ -12,6 +12,14 @@ Bộ chọn nền `features/map/components/basemap-switcher.tsx` được tích 
 
 Trên chế độ vệ tinh (`hybrid` và `satellite`), lớp địa giới hành chính (`dia-gioi`) cùng trạng thái hover/highlight chỉ vẽ viền ranh giới sắc nét (không phủ màu nền lên ảnh vệ tinh) để giữ hình ảnh vệ tinh trong trẻo. Nếu trình duyệt không tải được tile ảnh vệ tinh, `MapCanvas` hiển thị thông báo nhẹ ở góc trên trái kèm nút quay về **Bản đồ**.
 
+## Lớp đường giao thông Hà Nội
+
+Trong **Lớp bản đồ**, bật **Đường giao thông Hà Nội** ngay dưới bộ chọn nền. Cả khách và người đăng nhập đều dùng được. Mặc định tắt. Adapter chỉ thêm nguồn ô vector khi bật, giữ lớp trên nền và dưới các lớp phân tích, không đổi camera. Tắt lớp sẽ gỡ cả nguồn và các đường viền, giữ nguyên chi tiết vốn có của nền. Nền dự phòng cũng dùng được lớp này khi thiếu token.
+
+Kiểm tra ở toàn cảnh, sau đó phóng tới mức 10 và 12 để thấy lần lượt đường liên khu vực và đường nội bộ. Chuyển qua ba nền, kiểm tra trạng thái công tắc, thử lại khi tải ô lỗi và di chuyển ra ngoài thành phố để kiểm tra khung nhìn trống.
+
+WebGIS AI nhận slug `duong-giao-thong` qua `visibleLayers`, điều khiển bằng `toggleLayer`. Công cụ chỉ đọc `get_hanoi_roads` gọi `get_admin_unit_detail` theo JWT và RLS, sau đó tra mã địa bàn được phép trong bản tổng hợp cùng kỳ với [dữ liệu đường](DATA_SOURCES.md#đường-giao-thông-hà-nội). Hình học và bản tổng hợp đóng gói cùng ứng dụng, không cần nạp từng đoạn đường lên Cloud.
+
 ## Cấu hình
 
 Đặt token WeMap vào `WEMAP_WEB_TOKEN` trong `frontend/.env.local`. Route `/api/wemap/` giữ token trên máy chủ và gắn `key` khi gọi API WeMap. Route có danh sách tài nguyên cố định cho style, TileJSON, tile, font và sprite. Các URL tài nguyên trong style được đổi sang cùng origin với ứng dụng. Trên Vercel, đặt biến này ở môi trường cần dùng và kiểm tra quyền WeMap cho môi trường triển khai.

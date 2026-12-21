@@ -1,6 +1,7 @@
 import {
   AdminBoundaryIcon,
   BufferZoneIcon,
+  ChartBarIcon,
   CustomLayerIcon,
   H3GridIcon,
   PoiMarkerIcon,
@@ -69,6 +70,14 @@ export const LEFT_WORKSPACE_MODULES: readonly LeftWorkspaceModuleMeta[] = [
     shortLabel: "Bán kính",
     tooltip: "Khảo sát vùng bán kính, đa vành đai & ước lượng dân cư",
     icon: BufferZoneIcon,
+    placement: "primary",
+  },
+  {
+    id: "research",
+    label: "Nghiên cứu mặt bằng",
+    shortLabel: "Mặt bằng",
+    tooltip: "Chấm điểm mặt bằng, tìm cơ hội và tính hòa vốn",
+    icon: ChartBarIcon,
     placement: "primary",
   },
   {

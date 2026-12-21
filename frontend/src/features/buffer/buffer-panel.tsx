@@ -43,6 +43,7 @@ import { ScenarioSaveButton, ScenarioSaveForm } from "@/features/site-scenarios/
 import { SavedScenariosCard } from "@/features/site-scenarios/scenario-list";
 import type { SiteScenario } from "@/features/site-scenarios/types";
 import { useFilterStore } from "@/stores/filter-store";
+import { useResearch } from "@/features/market-research/store";
 import { useMapStore } from "@/stores/map-store";
 import styles from "./buffer.module.css";
 import { analyzeBufferZone, analyzeMultiRingBuffer } from "./repository";
@@ -129,7 +130,7 @@ function exportMultiRingCsv(analysis: MultiRingBufferAnalysis, metricMode: Multi
       slice.estimatedHouseholds !== null ? String(slice.estimatedHouseholds) : "",
       slice.estimatedIncomeMonthlyVnd !== null ? String(slice.estimatedIncomeMonthlyVnd) : "",
       String(slice.totalPois),
-      String(slice.densityPerKm2),
+      String(slice.densityPerKm2 ?? ""),
       slice.poisPer10kPop !== null ? String(slice.poisPer10kPop) : "",
     ];
   });
@@ -553,7 +554,7 @@ export function BufferPanel({
                 {bufferPickMode
                   ? "Đang chấm · Bấm lên bản đồ"
                   : bufferZone
-                    ? "Chấm điểm khác"
+                    ? "Đổi điểm"
                     : "Chấm điểm trên bản đồ"}
               </span>
             </button>
@@ -659,6 +660,12 @@ export function BufferPanel({
 
           {bufferZone && (
             <section aria-label="Báo cáo khảo sát bán kính">
+              <button type="button" className="gis-neutral-button gis-compact-button" onClick={()=>{
+                const state=useResearch.getState();
+                state.configure({reference:[bufferZone.lng,bufferZone.lat], mode:"score"});
+                state.update({financialView:false});
+                onNavigateTab("research");
+              }}>Chấm điểm mặt bằng</button>
               {isZoneMulti && (
                 <p className="gis-small-note">Báo cáo toàn vùng trong bán kính ngoài cùng.</p>
               )}
@@ -1242,7 +1249,9 @@ function SingleRingResultView({
           </>
         ) : (
           <p className="gis-small-note" style={{ margin: 0 }}>
-            Chưa ghi nhận điểm quan tâm{categoryFilter ? ` thuộc nhóm "${categoryFilter}"` : ""} trong vùng bán kính này.
+            {data.totalPois > 0
+              ? "Chưa có thông tin phân nhóm cho các điểm đã ghi nhận."
+              : `Chưa ghi nhận điểm quan tâm${categoryFilter ? ` thuộc nhóm "${categoryFilter}"` : ""} trong vùng bán kính này.`}
           </p>
         )}
 
@@ -1452,7 +1461,7 @@ function MultiRingResultView({
                   <span>
                     {slice.poisPer10kPop !== null
                       ? `${dec1Fmt.format(slice.poisPer10kPop)} / 10k dân`
-                      : `${dec1Fmt.format(slice.densityPerKm2)} / km²`}
+                      : slice.densityPerKm2 === null ? "—" : `${dec1Fmt.format(slice.densityPerKm2)} / km²`}
                   </span>
                 </div>
               </div>

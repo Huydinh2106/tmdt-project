@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useRef } from "react";
-import { CloseIcon, CustomLayerIcon, LayersIcon } from "@/components/icons";
+import { CloseIcon, CustomLayerIcon, LayersIcon, RoadIcon } from "@/components/icons";
 import { BasemapSwitcher } from "@/features/map/components/basemap-switcher";
 import { defaultLayerSetting, useMapStore } from "@/stores/map-store";
-import type { LayerDefinition } from "./catalog";
+import { roadLayerSlug, type LayerDefinition } from "./catalog";
 import { LayerPanel, type LayerStatus } from "./layer-panel";
 
 type LayerPopoverProps = {
@@ -37,10 +37,13 @@ export function LayerPopover({
   const popoverId = useId();
   const headingId = useId();
   const layerSettings = useMapStore((state) => state.layerSettings);
+  const roadsVisible = layerSettings[roadLayerSlug]?.visible ?? false;
+  const setLayerSetting = useMapStore((state) => state.setLayerSetting);
 
-  const visibleCount = authenticated
-    ? layers.filter(({ slug }) => (layerSettings[slug] ?? defaultLayerSetting(slug)).visible).length
-    : 0;
+  const totalCount = layers.length + 1;
+  const visibleCount = Number(roadsVisible) + layers.filter(({ slug, kind }) =>
+    (authenticated || kind === "enterprise") && (layerSettings[slug] ?? defaultLayerSetting(slug)).visible,
+  ).length;
 
   useEffect(() => {
     if (!open) return;
@@ -67,14 +70,20 @@ export function LayerPopover({
     };
   }, [onOpenChange, open]);
 
-  const triggerLabel =
-    authenticated && layers.length > 0
-      ? `Lớp bản đồ (${visibleCount}/${layers.length} đang bật)`
-      : "Lớp bản đồ";
+  const triggerLabel = `Lớp bản đồ (${visibleCount}/${totalCount} đang bật)`;
 
   function handleClose() {
     onOpenChange(false);
     triggerRef.current?.focus();
+  }
+
+  function askAboutRoads() {
+    const state = useMapStore.getState();
+    const area = state.selectedAdminUnit?.name ?? "Hà Nội";
+    onOpenChange(false);
+    state.setLeftPanelOpen(true);
+    state.setLeftTab("ai");
+    state.setAiPendingPrompt(`Phân tích chiều dài từng nhóm đường giao thông tại ${area}.`);
   }
 
   return (
@@ -91,7 +100,7 @@ export function LayerPopover({
         onClick={() => onOpenChange(!open)}
       >
         <LayersIcon size={18} />
-        {authenticated && !pending && visibleCount > 0 && (
+        {visibleCount > 0 && (
           <span className="gis-layers-badge" aria-hidden="true">
             {visibleCount}
           </span>
@@ -107,15 +116,8 @@ export function LayerPopover({
           <div className="gis-section-heading gis-card-heading">
             <LayersIcon size={16} />
             <h2 id={headingId}>Lớp bản đồ</h2>
-            <span
-              className="gis-counter"
-              aria-label={
-                authenticated
-                  ? `${visibleCount} trên ${layers.length} lớp đang bật`
-                  : `${layers.length} lớp dữ liệu`
-              }
-            >
-              {authenticated ? `${visibleCount}/${layers.length}` : `${layers.length} lớp`}
+            <span className="gis-counter" aria-label={`${visibleCount} trên ${totalCount} lớp đang bật`}>
+              {visibleCount}/{totalCount}
             </span>
             {authenticated && (
               <button
@@ -144,6 +146,32 @@ export function LayerPopover({
 
           <div className="gis-layers-popover-scroll">
             <BasemapSwitcher />
+            <div className="gis-roads">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={roadsVisible}
+                className="gis-layer-row"
+                onClick={() => setLayerSetting(roadLayerSlug, { visible: !roadsVisible })}
+              >
+                <span className="gis-layer-icon"><RoadIcon size={17} /></span>
+                <span className="gis-layer-title">Đường giao thông Hà Nội</span>
+                <span className="gis-switch" aria-hidden="true"><span /></span>
+              </button>
+              {roadsVisible && (
+                <>
+                  <div className="gis-roads-key">
+                    <span>Trục chính</span><span>Liên khu vực</span><span>Nội bộ</span>
+                  </div>
+                  <p className="gis-layer-desc-inline">Phóng to để xem các đường nhỏ.</p>
+                  {authenticated && (
+                    <button type="button" className="gis-text-button" onClick={askAboutRoads}>
+                      Hỏi WebGIS AI về mạng đường
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
             <LayerPanel
               layers={layers}
               statuses={statuses}
@@ -157,7 +185,7 @@ export function LayerPopover({
 
           {!configured && (
             <div className="gis-sidebar-notice" role="status">
-              Dịch vụ dữ liệu chưa kết nối · chỉ hiển thị bản đồ nền.
+              Các lớp phân tích chưa kết nối.
             </div>
           )}
         </section>

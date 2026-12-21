@@ -1,6 +1,9 @@
+export const roadLayerSlug = "duong-giao-thong";
+
 export const layerColors = {
+  enterprise: "#7138c5",
   admin: "#2563a8",
-  demographics: "#b56b22",
+  demographics: "#07835b",
   poi: "#b44c3a",
   h3: "#0d7a64",
   custom: "#7c4d6f",
@@ -27,4 +30,11 @@ export const defaultCatalog: LayerDefinition[] = [
   { slug: "h3", name: "Lưới thị trường H3", description: "Chỉ số thị trường theo ô lục giác.", kind: "h3" },
 ];
 
-export const defaultLayerOrder = ["poi", "dan-so", "h3", "dia-gioi"];
+export const enterpriseLayer: LayerDefinition = {
+  slug: "doanh-nghiep",
+  name: "Doanh nghiệp Hà Nội",
+  description: "Văn phòng, cơ sở sản xuất và địa điểm kinh doanh đã ghi nhận. Một doanh nghiệp có thể có nhiều địa điểm.",
+  kind: "enterprise",
+};
+
+export const defaultLayerOrder = [enterpriseLayer.slug, "poi", "dan-so", "h3", "dia-gioi"];

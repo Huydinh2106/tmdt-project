@@ -1,3 +1,5 @@
+import { inHanoi, type Search } from "@market";
+import type { DemographicMetric } from "@/features/demographics/map-metrics";
 import type { LngLatBoundsTuple, MapViewport } from "@/features/map/types/map-provider";
 import type { AdminLevel } from "@/features/map/types/workspace-contracts";
 
@@ -27,7 +29,7 @@ export type MapAiAction =
   | {
       type: "setDemographicsFilter";
       periodStart?: string;
-      metric?: "population" | "households" | "income";
+      metric?: DemographicMetric;
       source?: string;
     }
   | { type: "setReferenceDate"; date: string }
@@ -39,6 +41,7 @@ export type MapAiAction =
       radiiMeters?: number[];
       label?: string;
     }
+  | { type: "markSite"; lng: number; lat: number }
   | { type: "clearBuffer" };
 
 export type AiCitation = {
@@ -181,7 +184,7 @@ export type AiWorkspaceContext = {
   demographicsFilter?: {
     periodStart: string | null;
     source: string | null;
-    metric: "population" | "households" | "income";
+    metric: DemographicMetric;
   };
   h3Filter: {
     periodStart: string | null;
@@ -201,6 +204,7 @@ export type AiWorkspaceContext = {
     }>;
   };
   bufferZone: MapBufferZone | null;
+  research?: Search;
 };
 
 export type AiChatRequestPayload = {
@@ -395,6 +399,7 @@ export const AI_ASSISTANT_OUTPUT_SCHEMA = {
               "setReferenceDate",
               "drawBuffer",
               "clearBuffer",
+              "markSite",
             ],
           },
           unitId: { type: ["string", "null"] },
@@ -697,7 +702,7 @@ function parseMapAction(raw: unknown): MapAiAction | null {
       const rawPeriod = asString(raw.periodStart);
       const periodStart = rawPeriod && DATE_RE.test(rawPeriod) ? rawPeriod : undefined;
       const metric =
-        raw.metric === "population" || raw.metric === "households" || raw.metric === "income"
+        raw.metric === "population" || raw.metric === "households" || raw.metric === "income" || raw.metric === "density"
           ? raw.metric
           : undefined;
       const source = asString(raw.source) ?? undefined;
@@ -706,6 +711,11 @@ function parseMapAction(raw: unknown): MapAiAction | null {
     case "setReferenceDate": {
       const date = asString(raw.date);
       return date && DATE_RE.test(date) ? { type: "setReferenceDate", date } : null;
+    }
+    case "markSite": {
+      const lng = asNumber(raw.lng);
+      const lat = asNumber(raw.lat);
+      return lng !== null && lat !== null && inHanoi([lng, lat]) ? { type: "markSite", lng, lat } : null;
     }
     case "drawBuffer": {
       const lng = asNumber(raw.lng);
@@ -830,9 +840,64 @@ export function parseAiCitations(raw: unknown): AiCitation[] {
 
 export function parseMapAiActions(raw: unknown): MapAiAction[] {
   if (!Array.isArray(raw)) return [];
+  const sites = new Set<string>();
   return raw.flatMap((entry) => {
     const action = parseMapAction(entry);
+    if (action?.type === "markSite") {
+      const key = `${action.lng},${action.lat}`;
+      if (sites.has(key) || sites.size >= 10) return [];
+      sites.add(key);
+    }
     return action ? [action] : [];
+  });
+}
+
+type SitePin = Extract<MapAiAction, { type: "markSite" }>;
+
+function sameSite(pin: SitePin, location: Pick<AiTableRow, "lng" | "lat">) {
+  // Allow rounding to four decimals. Adjacent resolution-8 centers are much farther apart.
+  return location.lng !== undefined && location.lat !== undefined &&
+    Math.abs(pin.lng - location.lng) <= 0.000051 && Math.abs(pin.lat - location.lat) <= 0.000051;
+}
+
+export function bindRankedSites(
+  actions: MapAiAction[],
+  rankings: MapAiAction[][],
+  visuals: AiVisualBlock[] = [],
+): MapAiAction[] {
+  const requested = actions.filter((action) => action.type === "markSite");
+  const rows = visuals.flatMap((visual) => visual.type === "table" ? visual.rows : []);
+  const pins = rankings.flatMap((ranking) => {
+    const sites = ranking.filter((action) => action.type === "markSite");
+    return rankings.length === 1 || sites.some((site) =>
+      requested.some((pin) => sameSite(site, pin)) || rows.some((row) => sameSite(site, row)))
+      ? sites : [];
+  });
+  // Use the first occurrence across tables, always retaining the tool coordinates.
+  const displayed = rows.flatMap((row) => pins.filter((pin) => sameSite(pin, row)));
+  return [
+    ...actions.filter((action) => action.type !== "markSite"),
+    ...parseMapAiActions([...displayed, ...pins]),
+  ];
+}
+
+export function withSiteLabels(visuals: AiVisualBlock[], actions: MapAiAction[] = []): AiVisualBlock[] {
+  const pins = actions.filter((action) => action.type === "markSite");
+  if (!pins.length) return visuals;
+  return visuals.map((visual) => {
+    if (visual.type !== "table") return visual;
+    const rows = visual.rows.map((row) => {
+      const exact = pins.findIndex((pin) => pin.lng === row.lng && pin.lat === row.lat);
+      const i = exact >= 0 ? exact : pins.findIndex((pin) => sameSite(pin, row));
+      const pin = pins[i];
+      return !pin ? row : {
+        ...row,
+        lng: pin.lng,
+        lat: pin.lat,
+        cells: [`Ghim ${i + 1} · ${row.cells[0]}`, ...row.cells.slice(1)],
+      };
+    });
+    return { ...visual, rows };
   });
 }
 

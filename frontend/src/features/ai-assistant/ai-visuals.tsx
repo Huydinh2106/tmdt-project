@@ -28,6 +28,7 @@ import {
   TableIcon,
   TrendingUpIcon,
 } from "@/components/icons";
+import { useResearch } from "@/features/market-research/store";
 import type {
   AiChartDatum,
   AiChartSeries,
@@ -201,12 +202,18 @@ export function downloadCsvFile(filenameBase: string, headers: string[], rows: s
   URL.revokeObjectURL(url);
 }
 
-function resolveLocationAction(item: { unitId?: string; lng?: number; lat?: number }): MapAiAction | null {
+export type VisualMapAction =
+  | Extract<MapAiAction, { type: "selectAdminUnit" }>
+  | (Extract<MapAiAction, { type: "flyToPoint" }> & { label: string; rowId?: string });
+
+function resolveLocationAction(item: AiTableRow | AiChartDatum, rowId?: string): VisualMapAction | null {
   if (item.unitId) {
     return { type: "selectAdminUnit", unitId: item.unitId };
   }
   if (item.lng !== undefined && item.lat !== undefined) {
-    return { type: "flyToPoint", lng: item.lng, lat: item.lat, zoom: 15.5 };
+    const text = "cells" in item ? item.cells[0] : item.label;
+    const label = cleanCellPlainText(text ?? "").replace(/^Ghim \d+ · /, "") || "Vị trí đã chọn";
+    return { type: "flyToPoint", lng: item.lng, lat: item.lat, zoom: 16, label, rowId };
   }
   return null;
 }
@@ -320,7 +327,7 @@ export function InteractiveDataTable({
   subtitle?: string;
   columns: AiTableColumn[];
   rows: AiTableRow[];
-  onTriggerMapAction?: (action: MapAiAction) => void;
+  onTriggerMapAction?: (action: VisualMapAction) => void;
   allowChartToggle?: boolean;
   embedded?: boolean;
 }) {
@@ -329,6 +336,14 @@ export function InteractiveDataTable({
   const [expanded, setExpanded] = useState(false);
   const [viewMode, setViewMode] = useState<"table" | "chart">("table");
   const [chartColIdx, setChartColIdx] = useState<number | null>(null);
+  const tableId = useId();
+  const focusedRowId = useResearch((state) => state.focusedAiSite?.rowId);
+
+  function selectLocation(action: VisualMapAction | null) {
+    if (!action || !onTriggerMapAction) return;
+    setExpanded(false);
+    onTriggerMapAction(action);
+  }
 
   const columnAnalysis = useMemo(() => {
     return columns.map((col, colIndex) => {
@@ -404,7 +419,7 @@ export function InteractiveDataTable({
             label: cleanCellPlainText(row.cells[0] ?? `#${i + 1}`),
             displayText: cleanCellPlainText(row.cells[activeChartCol] ?? formatChartNumber(val)),
             value: val,
-            action: resolveLocationAction(row),
+            action: resolveLocationAction(row, `${tableId}-${i}`),
           };
         })
         .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
@@ -438,9 +453,8 @@ export function InteractiveDataTable({
                   key={`${item.label}-${idx}`}
                   className="gis-ai-hbar-row"
                   data-clickable={isClickable}
-                  onClick={() => {
-                    if (item.action && onTriggerMapAction) onTriggerMapAction(item.action);
-                  }}
+                  aria-current={item.action?.type === "flyToPoint" && item.action.rowId === focusedRowId}
+                  onClick={() => selectLocation(item.action)}
                 >
                   <div className="gis-ai-hbar-top">
                     <span className="gis-ai-hbar-label" title={item.label}>
@@ -500,7 +514,8 @@ export function InteractiveDataTable({
           </thead>
           <tbody>
             {sortedRows.map(({ row, originalIndex }) => {
-              const locAction = resolveLocationAction(row);
+              const rowId = `${tableId}-${originalIndex}`;
+              const locAction = resolveLocationAction(row, rowId);
               const clickable = Boolean(locAction && onTriggerMapAction);
               return (
                 <tr
@@ -508,9 +523,13 @@ export function InteractiveDataTable({
                   data-highlight={Boolean(row.highlight)}
                   data-clickable={clickable}
                   title={clickable ? "Bấm để định vị trên bản đồ" : undefined}
-                  onClick={() => {
-                    if (locAction && onTriggerMapAction) {
-                      onTriggerMapAction(locAction);
+                  aria-current={rowId === focusedRowId}
+                  tabIndex={clickable ? 0 : undefined}
+                  onClick={() => selectLocation(locAction)}
+                  onKeyDown={(event) => {
+                    if (clickable && (event.key === "Enter" || event.key === " ")) {
+                      event.preventDefault();
+                      selectLocation(locAction);
                     }
                   }}
                 >
@@ -705,7 +724,7 @@ function BarChartCard({
   onTriggerMapAction,
 }: {
   block: Extract<AiVisualBlock, { type: "bar_chart" }>;
-  onTriggerMapAction?: (action: MapAiAction) => void;
+  onTriggerMapAction?: (action: VisualMapAction) => void;
 }) {
   const [mode, setMode] = useState<"chart" | "table">("chart");
   const [expanded, setExpanded] = useState(false);
@@ -865,7 +884,10 @@ function BarChartCard({
                     const clickedDatum = block.data[index];
                     if (!clickedDatum || !onTriggerMapAction) return;
                     const locAction = resolveLocationAction(clickedDatum);
-                    if (locAction) onTriggerMapAction(locAction);
+                    if (locAction) {
+                      setExpanded(false);
+                      onTriggerMapAction(locAction);
+                    }
                   }}
                 />
               ))}
@@ -951,7 +973,7 @@ function LineChartCard({
   onTriggerMapAction,
 }: {
   block: Extract<AiVisualBlock, { type: "line_chart" }>;
-  onTriggerMapAction?: (action: MapAiAction) => void;
+  onTriggerMapAction?: (action: VisualMapAction) => void;
 }) {
   const [mode, setMode] = useState<"chart" | "table">("chart");
   const [expanded, setExpanded] = useState(false);
@@ -1150,7 +1172,7 @@ function DonutChartCard({
   onTriggerMapAction,
 }: {
   block: Extract<AiVisualBlock, { type: "donut_chart" }>;
-  onTriggerMapAction?: (action: MapAiAction) => void;
+  onTriggerMapAction?: (action: VisualMapAction) => void;
 }) {
   const [mode, setMode] = useState<"chart" | "table">("chart");
   const [expanded, setExpanded] = useState(false);
@@ -1317,7 +1339,7 @@ export function AiVisualsList({
   onTriggerMapAction,
 }: {
   visuals: AiVisualBlock[];
-  onTriggerMapAction?: (action: MapAiAction) => void;
+  onTriggerMapAction?: (action: VisualMapAction) => void;
 }) {
   if (!visuals.length) return null;
 

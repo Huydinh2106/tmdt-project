@@ -97,7 +97,7 @@ export type BufferZoneAnalysis = {
 export type MultiRingMetricsSlice = {
   areaKm2: number;
   totalPois: number;
-  densityPerKm2: number;
+  densityPerKm2: number | null;
   poisPer10kPop: number | null;
   estimatedPopulation: number | null;
   populationDensityPerKm2: number | null;
