@@ -2,14 +2,10 @@
 
 import { IconLock } from "@tabler/icons-react";
 import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
-import { AlertIcon, EyeIcon, EyeOffIcon, ICON_STROKE, MailIcon, UserIcon, type AppIconComponent } from "@/components/icons";
+import { AlertIcon, EyeIcon, SpinnerIcon, EyeOffIcon, ICON_STROKE, MailIcon, UserIcon, type AppIconComponent } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import styles from "./auth.module.css";
 import { maxPasswordLength, minPasswordLength, resendCooldownSeconds } from "./password-rules";
-
-const inputBase = "h-11 w-full rounded-lg border bg-background text-[15px] outline-none transition placeholder:text-muted-foreground/70 focus:ring-2 read-only:bg-muted/40";
-const inputTone = (invalid: boolean) => invalid
-  ? "border-red-400 focus:border-red-500 focus:ring-red-500/15"
-  : "border-border focus:border-primary focus:ring-primary/15";
 
 /** Nhãn + ô nhập + dòng gợi ý hoặc lỗi riêng của ô đó. */
 function Field({ label, error, hint, children }: {
@@ -22,17 +18,17 @@ function Field({ label, error, hint, children }: {
   const noteId = error || hint ? `${id}-note` : undefined;
   return (
     <div className="grid gap-1.5">
-      <label className="grid gap-1.5 text-[13px] font-semibold text-foreground/90">
+      <label className={styles.label}>
         {label}
         {children(noteId, Boolean(error))}
       </label>
       {error ? (
-        <p id={noteId} className="flex items-start gap-1.5 text-[13px] leading-snug text-red-600">
+        <p id={noteId} className={styles.fieldError}>
           <AlertIcon size={14} className="mt-px shrink-0" />
           <span>{error}</span>
         </p>
       ) : hint ? (
-        <p id={noteId} className="text-xs text-muted-foreground">{hint}</p>
+        <p id={noteId} className={styles.fieldHint}>{hint}</p>
       ) : null}
     </div>
   );
@@ -47,9 +43,9 @@ function IconInput({ icon: Icon, label, error, hint, ...props }: InputHTMLAttrib
   return (
     <Field label={label} error={error} hint={hint}>
       {(describedBy, invalid) => (
-        <span className="relative">
-          <Icon size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-          <input {...props} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn(inputBase, inputTone(invalid), "pl-10 pr-3 font-normal")} />
+        <span className={styles.inputWrap}>
+          <Icon size={17} className={styles.inputIcon} />
+          <input {...props} aria-invalid={invalid || undefined} aria-describedby={describedBy} className={cn(styles.input, styles.withIcon)} />
         </span>
       )}
     </Field>
@@ -85,11 +81,11 @@ export function PasswordField({ name = "password", label = "Mật khẩu", autoC
   const [visible, setVisible] = useState(false);
   return (
     <div className="relative">
-      {aside && <div className="absolute right-0 top-0 text-[13px]">{aside}</div>}
+      {aside && <div className={styles.asideLink}>{aside}</div>}
       <Field label={label} error={error} hint={hint}>
         {(describedBy, invalid) => (
-          <span className="relative">
-            <IconLock size={17} stroke={ICON_STROKE} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+          <span className={styles.inputWrap}>
+            <IconLock size={17} stroke={ICON_STROKE} aria-hidden="true" className={styles.inputIcon} />
             <input
               name={name}
               type={visible ? "text" : "password"}
@@ -100,14 +96,14 @@ export function PasswordField({ name = "password", label = "Mật khẩu", autoC
               readOnly={readOnly}
               aria-invalid={invalid || undefined}
               aria-describedby={describedBy}
-              className={cn(inputBase, inputTone(invalid), "pl-10 pr-11 font-normal")}
+              className={cn(styles.input, styles.withIcon, styles.withEye)}
             />
             <button
               type="button"
               onClick={() => setVisible((value) => !value)}
               aria-label={visible ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
               aria-pressed={visible}
-              className="absolute right-1.5 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-primary"
+              className={styles.eye}
             >
               {visible ? <EyeOffIcon size={17} /> : <EyeIcon size={17} />}
             </button>
@@ -138,7 +134,7 @@ export function CodeField({ inputRef, readOnly, error }: { inputRef?: Ref<HTMLIn
           readOnly={readOnly}
           aria-invalid={invalid || undefined}
           aria-describedby={describedBy}
-          className={cn(inputBase, inputTone(invalid), "px-3 text-center text-lg font-semibold tracking-[0.4em] tabular-nums")}
+          className={cn(styles.input, styles.codeInput)}
         />
       )}
     </Field>
@@ -149,7 +145,7 @@ export function CodeField({ inputRef, readOnly, error }: { inputRef?: Ref<HTMLIn
 export function FormAlert({ message, action }: { message?: string | null; action?: ReactNode }) {
   if (!message) return null;
   return (
-    <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50/70 px-3 py-2 text-[13px] leading-snug text-red-700">
+    <p role="alert" className={styles.alert}>
       <AlertIcon size={15} className="mt-px shrink-0" />
       <span>{message}{action && <> {action}</>}</span>
     </p>
@@ -158,11 +154,20 @@ export function FormAlert({ message, action }: { message?: string | null; action
 
 export function FormNotice({ message }: { message?: string }) {
   if (!message) return null;
-  return <p role="status" className="text-[13px] text-primary">{message}</p>;
+  return <p role="status" className={styles.success}>{message}</p>;
 }
 
-export const submitClass = "h-11 w-full rounded-lg text-[15px] font-semibold";
-export const inlineLinkClass = "font-semibold text-primary underline-offset-2 hover:underline";
+export const inlineLinkClass = styles.link;
+
+/** Nút gửi biểu mẫu: hiện vòng quay và đổi chữ khi đang xử lý. */
+export function SubmitButton({ pending, label, pendingLabel }: { pending: boolean; label: string; pendingLabel: string }) {
+  return (
+    <button type="submit" disabled={pending} className={styles.submit}>
+      {pending && <SpinnerIcon size={16} className="animate-spin" />}
+      {pending ? pendingLabel : label}
+    </button>
+  );
+}
 
 function secondsLeft(sentAt: number | undefined) {
   if (!sentAt) return 0;
@@ -193,7 +198,7 @@ function CountdownButton({ sentAt, pending, label, className }: { sentAt?: numbe
       type="submit"
       disabled={pending || waiting}
       aria-live="polite"
-      className={cn("py-1 font-semibold tabular-nums", waiting ? "cursor-not-allowed text-muted-foreground" : "text-primary underline-offset-2 hover:underline", className)}
+      className={cn("py-1 tabular-nums", styles.link, waiting && styles.linkMuted, className)}
     >
       {pending ? "Đang gửi…" : waiting ? `${label} sau ${left} giây` : label}
     </button>

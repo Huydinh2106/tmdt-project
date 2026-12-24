@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useRef } from "react";
-import { SpinnerIcon } from "@/components/icons";
-import { Button } from "@/components/ui/button";
-import { CodeField, EmailField, FormAlert, FormNotice, NameField, PasswordField, passwordHint, ResendButton, submitClass } from "./form-fields";
+import { CodeField, EmailField, FormAlert, FormNotice, NameField, PasswordField, passwordHint, ResendButton, SubmitButton } from "./form-fields";
+import styles from "./auth.module.css";
 import { registerWithPassword, type RegisterState } from "./password-actions";
 
 export function RegisterForm({ defaultEmail = "" }: { defaultEmail?: string }) {
@@ -27,10 +26,7 @@ export function RegisterForm({ defaultEmail = "" }: { defaultEmail?: string }) {
           <CodeField inputRef={codeInput} readOnly={pending} error={state.fields?.code} />
           <FormAlert message={state.error} />
           <FormNotice message={state.message} />
-          <Button type="submit" disabled={pending} className={submitClass}>
-            {pending && <SpinnerIcon size={16} className="animate-spin" />}
-            {pending ? "Đang xác minh…" : "Xác minh email"}
-          </Button>
+          <SubmitButton pending={pending} label="Xác minh email" pendingLabel="Đang xác minh…" />
         </form>
         <div className="mt-2 flex items-center justify-between text-[13px]">
           <form action={action}>
@@ -51,15 +47,12 @@ export function RegisterForm({ defaultEmail = "" }: { defaultEmail?: string }) {
       <input type="hidden" name="intent" value="register" />
       <NameField defaultValue={state.fullName} readOnly={pending} error={state.fields?.fullName} />
       <EmailField defaultValue={state.email} readOnly={pending} error={state.alreadyRegistered
-        ? <>Email này đã có tài khoản. <Link href="/login" className="font-semibold underline underline-offset-2">Đăng nhập</Link></>
+        ? <>Email này đã có tài khoản. <Link href="/login" className={styles.link}>Đăng nhập</Link></>
         : state.fields?.email} />
       <PasswordField autoComplete="new-password" strict readOnly={pending} error={state.fields?.password} hint={passwordHint} />
       <PasswordField name="confirmPassword" label="Nhập lại mật khẩu" autoComplete="new-password" strict readOnly={pending} error={state.fields?.confirmPassword} />
       <FormAlert message={state.error} />
-      <Button type="submit" disabled={pending} className={submitClass}>
-        {pending && <SpinnerIcon size={16} className="animate-spin" />}
-        {pending ? "Đang tạo tài khoản…" : "Tạo tài khoản"}
-      </Button>
+      <SubmitButton pending={pending} label="Tạo tài khoản" pendingLabel="Đang tạo tài khoản…" />
     </form>
   );
 }

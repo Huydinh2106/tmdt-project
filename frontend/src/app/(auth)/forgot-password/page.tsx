@@ -1,12 +1,13 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
+import styles from "@/features/auth/auth.module.css";
 import { AuthShell } from "@/features/auth/auth-shell";
 import { ForgotPasswordForm } from "@/features/auth/forgot-password-form";
 import { passwordResetCookie } from "@/features/auth/password-reset-cookie";
 import { ResetPasswordForm } from "@/features/auth/reset-password-form";
 import { getSupabaseServer } from "@/lib/supabase/server";
 
-const linkClass = "font-semibold text-primary underline-offset-2 hover:underline";
+const linkClass = styles.link;
 
 /** Một trang cho cả hai bước: nhập email để nhận link, rồi (sau khi bấm link) đặt mật khẩu mới. */
 export default async function ForgotPasswordPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
