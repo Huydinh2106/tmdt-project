@@ -166,7 +166,7 @@ export const h3Sectors = [
   { key: "health", label: "Y tế & Sức khỏe" },
   { key: "finance", label: "Ngân hàng & Tài chính" },
   { key: "education", label: "Giáo dục & Đào tạo" },
-  { key: "anchor", label: "Văn phòng · Lưu trú · Giao thông" },
+  { key: "anchor", label: "Dân cư · Dịch vụ · Tiện ích" },
 ];
 
 export const defaultH3Metrics: H3MetricDefinition[] = [
@@ -233,10 +233,10 @@ export const defaultH3Metrics: H3MetricDefinition[] = [
   },
   {
     key: "sectors.anchor",
-    label: "Văn phòng, Lưu trú & Giao thông",
+    label: "Dân cư, Dịch vụ & Tiện ích",
     shortLabel: "Điểm hút khách",
     unit: "điểm",
-    scopeDescription: "Số tòa nhà văn phòng, khách sạn, ga/bến xe, trạm xăng và công viên tạo lưu lượng khách.",
+    scopeDescription: "Số điểm dân cư, công nghiệp, văn phòng, lưu trú và tiện ích trong ô. Điểm giao thông được thống kê riêng.",
     zeroLabel: "0 điểm hút khách — khu vực đã khảo sát",
     missingLabel: "Bộ dữ liệu này chưa có phân tách nhóm Điểm hút khách",
     stops: zipStops(sectorThresholdsForResolution(H3_DEFAULT_RESOLUTION, false), H3_ANCHOR_COLORS),

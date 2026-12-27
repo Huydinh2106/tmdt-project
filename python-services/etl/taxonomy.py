@@ -18,6 +18,7 @@ from typing import Any
 from shapely.geometry import MultiPolygon
 from shapely.ops import unary_union
 
+from .site_tags import site_classification, subtype, transport_type
 from .admin_boundaries import (
     POST2025_GEOJSON_ZIP_URL,
     POST2025_UNITS_URL,
@@ -46,7 +47,7 @@ SECTOR_LABELS_VI: dict[str, str] = {
     "health": "Y tế & Sức khỏe",
     "finance": "Ngân hàng & Tài chính",
     "education": "Giáo dục & Đào tạo",
-    "anchor": "Văn phòng, Lưu trú & Giao thông",
+    "anchor": "Dân cư, Dịch vụ & Tiện ích",
 }
 
 H3_COMPACT_RESOLUTIONS: tuple[int, ...] = (6, 7, 8, 9, 10)
@@ -180,21 +181,150 @@ def _match_any(norm_name: str, patterns: tuple[str, ...]) -> bool:
     return any(re.search(pat, norm_name) for pat in patterns)
 
 
+# Explicit tags only. Apply after the original rules so a secondary tag
+# doesn't change the category of a venue already present in the grid.
+TRADE_TAGS: dict[str, dict[str, tuple[str, str]]] = {
+    "amenity": {
+        "veterinary": ("health", "Thú y"),
+        "bureau_de_change": ("finance", "Đổi ngoại tệ"),
+        "library": ("education", "Thư viện"),
+        "research_institute": ("education", "Viện & Trung tâm nghiên cứu"),
+        "research_centre": ("education", "Viện & Trung tâm nghiên cứu"),
+        "driver_training": ("education", "Trung tâm đào tạo"),
+        "dancing_school": ("education", "Trung tâm đào tạo"),
+        "car_rental": ("anchor", "Cho thuê ô tô & Xe máy"),
+        "motorcycle_rental": ("anchor", "Cho thuê ô tô & Xe máy"),
+        "car_wash": ("retail", "Rửa xe"),
+        "post_office": ("anchor", "Bưu điện & Chuyển phát"),
+        "post_depot": ("anchor", "Bưu điện & Chuyển phát"),
+        "theatre": ("anchor", "Nhà hát & Nghệ thuật"),
+        "arts_centre": ("anchor", "Nhà hát & Nghệ thuật"),
+        "events_venue": ("anchor", "Hội nghị & Sự kiện"),
+        "conference_centre": ("anchor", "Hội nghị & Sự kiện"),
+        "exhibition_centre": ("anchor", "Hội nghị & Sự kiện"),
+        "community_centre": ("anchor", "Nhà văn hóa & Sinh hoạt cộng đồng"),
+        "internet_cafe": ("anchor", "Trò chơi điện tử"),
+        "karaoke_box": ("anchor", "Karaoke"),
+    },
+    "shop": {
+        "car": ("retail", "Kinh doanh ô tô"),
+        "motorcycle": ("retail", "Cửa hàng xe máy"),
+        "bicycle": ("retail", "Cửa hàng xe đạp"),
+        "car_repair": ("retail", "Sửa chữa ô tô"),
+        "motorcycle_repair": ("retail", "Sửa chữa xe máy"),
+        "tyres": ("retail", "Lốp & Phụ tùng xe"),
+        "car_parts": ("retail", "Lốp & Phụ tùng xe"),
+        "hairdresser": ("retail", "Cắt tóc & Làm tóc"),
+        "tailor": ("retail", "May đo"),
+        "laundry": ("retail", "Giặt là"),
+        "dry_cleaning": ("retail", "Giặt là"),
+        "books": ("retail", "Sách & Văn phòng phẩm"),
+        "stationery": ("retail", "Sách & Văn phòng phẩm"),
+        "copyshop": ("retail", "In ấn & Photocopy"),
+        "printer_ink": ("retail", "In ấn & Photocopy"),
+        "photo": ("retail", "Nhiếp ảnh"),
+        "sports": ("retail", "Đồ thể thao & Dã ngoại"),
+        "outdoor": ("retail", "Đồ thể thao & Dã ngoại"),
+        "toys": ("retail", "Đồ chơi & Đồ trẻ em"),
+        "baby_goods": ("retail", "Đồ chơi & Đồ trẻ em"),
+        "pet": ("retail", "Đồ dùng thú cưng"),
+        "florist": ("retail", "Hoa & Cây cảnh"),
+        "garden_centre": ("retail", "Hoa & Cây cảnh"),
+        "gift": ("retail", "Quà tặng & Mỹ nghệ"),
+        "pottery": ("retail", "Quà tặng & Mỹ nghệ"),
+        "art": ("retail", "Quà tặng & Mỹ nghệ"),
+        "variety_store": ("retail", "Cửa hàng tổng hợp"),
+        "general": ("retail", "Cửa hàng tổng hợp"),
+        "travel_agency": ("anchor", "Dịch vụ lữ hành"),
+        "ticket": ("anchor", "Đại lý vé"),
+        "pawnbroker": ("finance", "Cầm đồ"),
+        "fashion_accessories": ("retail", "Thời trang & Mỹ phẩm"),
+        "leather": ("retail", "Thời trang & Mỹ phẩm"),
+        **dict.fromkeys(("bed", "kitchen", "bathroom_furnishing", "lighting", "carpet", "curtain",
+                         "flooring", "tiles", "doors", "paint"), ("retail", "Nội thất & Vật liệu hoàn thiện")),
+        **dict.fromkeys(("farm", "butcher", "seafood", "dairy", "deli", "grocery", "rice",
+                         "frozen_food", "health_food"), ("retail", "Thực phẩm & Nông sản")),
+    },
+    "office": {
+        "research": ("education", "Viện & Trung tâm nghiên cứu"),
+        "educational_institution": ("education", "Cơ sở giáo dục"),
+        "employment_agency": ("anchor", "Dịch vụ việc làm"),
+        "notary": ("anchor", "Luật & Công chứng"),
+        "lawyer": ("anchor", "Luật & Công chứng"),
+        "travel_agent": ("anchor", "Dịch vụ lữ hành"),
+        "courier": ("anchor", "Bưu điện & Chuyển phát"),
+        "publisher": ("anchor", "Báo chí & Xuất bản"),
+        "newspaper": ("anchor", "Báo chí & Xuất bản"),
+        "architect": ("anchor", "Kiến trúc & Xây dựng"),
+        "construction_company": ("anchor", "Kiến trúc & Xây dựng"),
+        "interior_design": ("anchor", "Kiến trúc & Xây dựng"),
+    },
+    "healthcare": {
+        "vaccination_centre": ("health", "Tiêm chủng"),
+        "alternative": ("health", "Y học bổ sung"),
+        "podiatrist": ("health", "Phòng khám"),
+    },
+    "leisure": {
+        "pitch": ("anchor", "Sân thể thao"),
+        "sports_hall": ("anchor", "Nhà thi đấu"),
+        "swimming_pool": ("anchor", "Bể bơi"),
+        "golf_course": ("anchor", "Sân golf"),
+        "amusement_arcade": ("anchor", "Trò chơi điện tử"),
+        "indoor_play": ("anchor", "Công viên & Giải trí"),
+        "resort": ("anchor", "Khách sạn & Lưu trú"),
+    },
+    "tourism": {
+        "attraction": ("anchor", "Điểm tham quan"),
+        "theme_park": ("anchor", "Công viên & Giải trí"),
+        "zoo": ("anchor", "Điểm tham quan"),
+        "museum": ("anchor", "Bảo tàng & Phòng trưng bày"),
+        "gallery": ("anchor", "Bảo tàng & Phòng trưng bày"),
+        "camp_site": ("anchor", "Khu cắm trại"),
+    },
+    "craft": {
+        "tailor": ("retail", "May đo"),
+        "dressmaker": ("retail", "May đo"),
+        "photographer": ("retail", "Nhiếp ảnh"),
+        "handicraft": ("retail", "Quà tặng & Mỹ nghệ"),
+        "printer": ("retail", "In ấn & Photocopy"),
+    },
+}
+
+
+def trade_tag(tags: dict[str, str]) -> tuple[str, str] | None:
+    for key, rules in TRADE_TAGS.items():
+        value = tags.get(key, "").strip().lower()
+        if value in rules:
+            return key, value
+    return None
+
+
 def classify_osm_poi(name: str, tags: dict[str, str]) -> tuple[str, str] | None:
     """Map an OSM object's tags & name into ``(sector, category)`` or ``None`` if out of scope.
 
     Strict rule: only classify objects with explicit OSM business/amenity/infrastructure tags.
     Never invent speculative classifications for untagged residential/placeholder objects.
     """
+    if transport_type(tags) or tags.get("public_transport") in {"platform", "stop_position"}:
+        return None
+    core = classify_original(name, tags)
+    if core:
+        if core[1] in {"Trường học", "Khách sạn & Lưu trú", "Thời trang & Mỹ phẩm", "Tòa nhà văn phòng",
+                       "Công viên & Giải trí", "Điện máy & Gia dụng", "Sân thể thao", "Spa & Thẩm mỹ",
+                       "Trung tâm đào tạo"}:
+            return core[0], subtype(tags) or core[1]
+        return core
+    site = site_classification(tags, normalize_vi(name))
+    return site[:2] if site else None
+
+
+def classify_original(name: str, tags: dict[str, str]) -> tuple[str, str] | None:
     amenity = (tags.get("amenity") or "").strip().lower()
     shop = (tags.get("shop") or "").strip().lower()
     healthcare = (tags.get("healthcare") or "").strip().lower()
     tourism = (tags.get("tourism") or "").strip().lower()
     office = (tags.get("office") or "").strip().lower()
     leisure = (tags.get("leisure") or "").strip().lower()
-    railway = (tags.get("railway") or "").strip().lower()
-    public_transport = (tags.get("public_transport") or "").strip().lower()
-    aeroway = (tags.get("aeroway") or "").strip().lower()
     building = (tags.get("building") or "").strip().lower()
     cuisine = (tags.get("cuisine") or "").strip().lower()
     norm = normalize_vi(name)
@@ -266,18 +396,9 @@ def classify_osm_poi(name: str, tags: dict[str, str]) -> tuple[str, str] | None:
             return "fnb", "Nhà hàng"
         return "fnb", "Quán ăn bình dân"
 
-    # 6. Anchor (Demand generators: offices, hotels, transit hubs, fuel stations, parks)
-    if amenity == "fuel":
-        return "anchor", "Trạm xăng"
+    # 6. Non-transport anchors
     if tourism in ("hotel", "hostel", "motel", "guest_house", "resort", "apartment", "chalet"):
         return "anchor", "Khách sạn & Lưu trú"
-    if (
-        amenity in ("bus_station", "ferry_terminal")
-        or railway in ("station", "subway_entrance")
-        or public_transport == "station"
-        or aeroway == "aerodrome"
-    ):
-        return "anchor", "Ga & Bến xe"
     if office in ("company", "corporate", "coworking", "it", "financial", "insurance", "telecommunication", "estate_agent", "commercial", "government") or (
         building == "office" and name
     ):
@@ -285,7 +406,18 @@ def classify_osm_poi(name: str, tags: dict[str, str]) -> tuple[str, str] | None:
     if leisure in ("park", "water_park", "theme_park", "stadium", "sports_centre", "fitness_centre") or amenity == "cinema":
         return "anchor", "Công viên & Giải trí"
 
-    return None
+    match = trade_tag(tags)
+    if match is None or not (tags.get("name:vi") or tags.get("name") or tags.get("official_name")):
+        return None
+    if (tags.get("access") in {"private", "no"} or tags.get("construction")
+            or any(tags.get(key) == "yes" for key in ("disused", "abandoned", "demolished"))
+            or tags.get("public_transport") in {"platform", "stop_position"}
+            or tags.get("highway") == "bus_stop"
+            or len(norm) < 3 or not re.search("[a-z]", norm)
+            or re.match(r"^(nha (rieng|toi|minh|co|bac|chu|anh|chi|cua)|test|unknown|nhom\s*\d+|(ngo|ngach|so) \d+)\b", norm)):
+        return None
+    key, value = match
+    return TRADE_TAGS[key][value]
 
 
 def compact_osm_attributes(

@@ -176,6 +176,7 @@ function buildWorkspaceContext(): AiWorkspaceContext {
         }
       : null,
     visibleLayers,
+    transportCategory: mapState.transportCategory,
     poiFilter: {
       ...filterState.poi,
       displayMode: mapState.poiDisplayMode,

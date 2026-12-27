@@ -12,6 +12,7 @@ import {
   GripIcon,
   H3GridIcon,
   PoiMarkerIcon,
+  RoadIcon,
   SearchIcon,
   SlidersIcon,
   SpinnerIcon,
@@ -24,6 +25,7 @@ import { searchText } from "./geojson";
 
 export const layerIcons = {
   enterprise: EnterpriseIcon,
+  transport: RoadIcon,
   admin: AdminBoundaryIcon,
   demographics: DemographicsIcon,
   poi: PoiMarkerIcon,
@@ -35,7 +37,7 @@ export type LayerStatus =
   | { state: "guest" | "unconfigured" | "hidden" | "pending" }
   | { state: "zoom-required"; minZoom: number }
   | { state: "error"; retry: () => void }
-  | { state: "ready"; count: number; limited: boolean };
+  | { state: "ready"; count: number; limited: boolean; categories?: [string, number][] };
 
 export function LayerPanel({
   layers,
@@ -63,6 +65,8 @@ export function LayerPanel({
   const settings = useMapStore((state) => state.layerSettings);
   const setSetting = useMapStore((state) => state.setLayerSetting);
   const moveLayer = useMapStore((state) => state.moveLayer);
+  const transportCategory = useMapStore((state) => state.transportCategory);
+  const setTransportCategory = useMapStore((state) => state.setTransportCategory);
   const poiDisplayMode = useMapStore((state) => state.poiDisplayMode);
   const setPoiDisplayMode = useMapStore((state) => state.setPoiDisplayMode);
 
@@ -227,8 +231,8 @@ export function LayerPanel({
                         ) : status.state === "ready" ? (
                           <span className="gis-layer-pill" data-tone="ready">
                             {status.count > 0
-                              ? kind === "demographics" ? `${status.count} phường, xã` : kind === "enterprise" ? `${status.count} địa điểm` : `${status.count}${status.limited ? "+" : ""} đối tượng`
-                              : kind === "demographics" ? "Chưa có số liệu năm này" : "Trống trong khung nhìn"}
+                              ? kind === "demographics" ? `${status.count} phường, xã` : kind === "enterprise" || kind === "transport" ? `${status.count.toLocaleString("vi-VN")} địa điểm` : `${status.count}${status.limited ? "+" : ""} đối tượng`
+                              : kind === "demographics" ? "Chưa có số liệu năm này" : kind === "transport" ? "Chưa có điểm phù hợp" : "Trống trong khung nhìn"}
                           </span>
                         ) : status.state === "zoom-required" ? (
                           <span className="gis-layer-pill" data-tone="warn">
@@ -263,6 +267,25 @@ export function LayerPanel({
                     <span aria-hidden="true" />
                   </button>
                 </div>
+
+                {kind === "transport" && setting.visible && status?.state === "ready" && (
+                  <div className="gis-ward-controls">
+                    <label style={{ gridColumn: "1 / -1" }}>
+                      Loại điểm
+                      <select aria-label="Loại điểm giao thông" value={transportCategory}
+                        onChange={(event) => setTransportCategory(event.target.value)}>
+                        <option value="">Tất cả điểm giao thông</option>
+                        {status.categories?.map(([category, count]) => (
+                          <option key={category} value={category}>{category} ({count.toLocaleString("vi-VN")})</option>
+                        ))}
+                        {transportCategory && !status.categories?.some(([c]) => c === transportCategory) && (
+                          <option value={transportCategory}>{transportCategory} (0)</option>
+                        )}
+                      </select>
+                    </label>
+                    <span>Thống kê riêng, không cộng vào điểm kinh doanh.</span>
+                  </div>
+                )}
 
                 {kind === "demographics" && setting.visible && (
                   <div className="gis-ward-controls">

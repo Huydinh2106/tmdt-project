@@ -55,6 +55,8 @@ type MapState = {
   selectedAdminUnit: SelectedAdminUnit | null;
   provinceDrilldownActive: boolean;
   poiDisplayMode: PoiDisplayMode;
+  transportCategory: string;
+  setTransportCategory: (category: string) => void;
   bufferZone: MapBufferOverlay | null;
   bufferPickMode: boolean;
   aiPendingPrompt: string | null;
@@ -118,7 +120,7 @@ export const useMapStore = create<MapState>((set) => ({
   hoveredFeature: null,
   selectedAdminUnit: null,
   provinceDrilldownActive: false,
-  poiDisplayMode: "points",
+  poiDisplayMode: "points", transportCategory: "",
   bufferZone: null,
   bufferPickMode: false,
   aiPendingPrompt: null,
@@ -193,6 +195,7 @@ export const useMapStore = create<MapState>((set) => ({
           ? "province"
           : state.autoAdminLevel,
     })),
+  setTransportCategory: (transportCategory) => set({ transportCategory }),
   setPoiDisplayMode: (poiDisplayMode) => set({ poiDisplayMode }),
   setBufferZone: (bufferZone) => set({ bufferZone }),
   setBufferPickMode: (bufferPickMode) => set({ bufferPickMode }),
@@ -238,7 +241,7 @@ export const useMapStore = create<MapState>((set) => ({
       hoveredFeature: null,
       selectedAdminUnit: null,
       provinceDrilldownActive: false,
-      poiDisplayMode: "points",
+      poiDisplayMode: "points", transportCategory: "",
       bufferZone: null,
       bufferPickMode: false,
       aiPendingPrompt: null,

@@ -2,6 +2,7 @@ export const roadLayerSlug = "duong-giao-thong";
 
 export const layerColors = {
   enterprise: "#7138c5",
+  transport: "#0369a1",
   admin: "#2563a8",
   demographics: "#07835b",
   poi: "#b44c3a",
@@ -37,4 +38,11 @@ export const enterpriseLayer: LayerDefinition = {
   kind: "enterprise",
 };
 
-export const defaultLayerOrder = [enterpriseLayer.slug, "poi", "dan-so", "h3", "dia-gioi"];
+export const transportLayer: LayerDefinition = {
+  slug: "diem-giao-thong",
+  name: "Điểm giao thông",
+  description: "Điểm dừng xe buýt, ga, bến xe, bãi đỗ, trạm xăng, trạm sạc và tủ đổi pin.",
+  kind: "transport",
+};
+
+export const defaultLayerOrder = [transportLayer.slug, enterpriseLayer.slug, "poi", "dan-so", "h3", "dia-gioi"];

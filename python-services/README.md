@@ -39,6 +39,25 @@ Hai lệnh POI OSM và H3 chỉ nhận mã `01`. Lệnh `--from-db` đọc đầ
 .\.venv\Scripts\python -m etl.h3_market_grid --from-db --load
 ```
 
+## Bổ sung nhóm nghề vào kỳ POI và H3 hiện có
+
+Dùng cho cùng bản trích Geofabrik Việt Nam và lưới `webgis_h3_v2` đã có đủ 5 cấp tại Hà Nội. Cần CLI đã liên kết, PBF, địa giới và WorldPop 2025 trong cache. Kiểm tra mốc PBF trong `.cache/pois_osm_metro_report.json` trước khi chọn kỳ lưới.
+
+```powershell
+.\.venv\Scripts\python -m etl.pois_osm_geofabrik --offline
+.\.venv\Scripts\python -m etl.enrich_pois --period 2026-12-13
+```
+
+Lệnh thứ hai đọc ranh giới và dữ liệu Cloud, đối chiếu mã OSM và tên trong 60 m, rồi tạo `.cache/enrich-pois.sql` nếu còn điểm mới. Không chạy thêm trình nạp toàn bộ `--from-file --load` cho đợt bổ sung này. Duyệt điểm, kỳ, số lượng và dự án đích trước khi chạy từ thư mục gốc bằng `npx --yes supabase@3.4.0 db query --remote --file python-services/.cache/enrich-pois.sql --yes`. Giao dịch chỉ thêm POI, cộng số lượng cho từng ngành trên H3, giữ số liệu nhân khẩu của ô cũ và kiểm tra tổng từng cấp trước khi ghi. Chạy lại bước chuẩn bị sau khi nạp để xác nhận còn 0 điểm mới.
+
+Sau khi áp dụng migration `20261221185747_hanoi_transport_points`, bước bổ sung cũng đối chiếu mã với bảng giao thông. Tệp `.cache/refine-pois.sql` cập nhật nhãn nhóm cho đúng mã OSM, ngành và nhãn cũ, giữ nguyên ID và số đếm H3. Duyệt và chạy riêng tệp này bằng lệnh trên với đường dẫn tương ứng.
+
+## Tách điểm giao thông Hà Nội
+
+Chạy `.\.venv\Scripts\python -m etl.hanoi_transport` trong `python-services` cho PBF ngày 12/12/2026 và kỳ H3 ngày 13/12/2026. Lệnh đọc Cloud, ghi GeoJSON công khai tại `output/diem-giao-thong-ha-noi.geojson` ở gốc dự án và chuẩn bị `.cache/transport.sql`. Kiểm tra số điểm chuyển, số điểm hiển thị theo loại và dự án đích. Sau khi duyệt, tại gốc dự án chạy `npx --yes supabase@3.4.0 db query --remote --file python-services/.cache/transport.sql --yes`.
+
+Giao dịch lưu bản gốc và hình học EWKB trong cột riêng trước khi chuyển từng POI khớp mã, loại và vị trí. Giao dịch trừ các điểm đã chuyển khỏi H3, kiểm tra cả năm cấp và hủy nếu thiếu điểm hoặc sai tổng. Chuẩn bị lại từ dữ liệu hiện tại phải cho 0 điểm cần chuyển. Không dùng lại SQL cũ. Chỉ lớp đã công bố được trả về qua RPC cho người đăng nhập.
+
 ## Chạy ETL địa giới hành chính
 
 Backend dự án dùng **100% Supabase Cloud** (`tmdt-project` · `ttimfsuhvwvojklwrtbm`), không cần chạy Supabase local:

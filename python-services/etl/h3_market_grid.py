@@ -52,6 +52,7 @@ from .db_env import (
 )
 from .demographics_hanoi import HANOI_BBOX, NORMALIZED_CSV, SOURCE_SAE_HANOI, ensure_worldpop_hanoi_crop
 from .pois_osm_geofabrik import OUTPUT_GEOJSON as OSM_POI_GEOJSON
+from .site_tags import cached_transport
 from .taxonomy import (
     CACHE_ROOT,
     DEFAULT_METRO_CODES,
@@ -205,7 +206,7 @@ def read_pois_from_files(
         for f in feats:
             props = f.get("properties") or {}
             pcode = str(props.get("province_code") or "").zfill(2)
-            if pcode and pcode not in allowed_provs:
+            if cached_transport(props) or (pcode and pcode not in allowed_provs):
                 continue
             lon, lat = f["geometry"]["coordinates"]
             sector = str(props.get("sector") or "fnb")

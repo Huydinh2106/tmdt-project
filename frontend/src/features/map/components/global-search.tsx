@@ -3,8 +3,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { Feature, FeatureCollection } from "geojson";
-import { AdminBoundaryIcon, CloseIcon, EnterpriseIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
-import { enterpriseLayer } from "@/features/layers/catalog";
+import { AdminBoundaryIcon, CloseIcon, EnterpriseIcon, RoadIcon, SearchIcon, SpinnerIcon } from "@/components/icons";
+import { enterpriseLayer, transportLayer } from "@/features/layers/catalog";
 import { featureName, property, searchText } from "@/features/layers/geojson";
 import type { MapSelection } from "../types/map-provider";
 import { adminUnitsSearchQueryKey, searchAdminUnits } from "@/features/admin-units/repository";
@@ -17,14 +17,15 @@ const OMNIBOX_LIMIT = 12;
 
 type GlobalSearchProps = {
   enterprises?: FeatureCollection;
-  onSelectEnterprise: (selection: MapSelection) => void;
+  transport?: FeatureCollection;
+  onSelectSite: (selection: MapSelection) => void;
   userId: string | null;
   configured: boolean;
   referenceDate: string;
   onSelectAdminUnit: (unit: SelectedAdminUnit) => void;
 };
 
-export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminUnit, enterprises, onSelectEnterprise }: GlobalSearchProps) {
+export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminUnit, enterprises, transport, onSelectSite }: GlobalSearchProps) {
   const [draftValue, setDraftValue] = useState<string | null>(null);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [open, setOpen] = useState(false);
@@ -105,9 +106,14 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
   });
 
   const needle = searchText(debouncedQuery);
-  const sites = open && enterprises && needle
+  const companies = open && enterprises && needle
     ? enterprises.features.filter((feature) => searchText(featureName(feature)).includes(needle)).slice(0, OMNIBOX_LIMIT)
     : [];
+  const stops = open && transport && needle
+    ? transport.features.filter((feature) => searchText([featureName(feature), property(feature, "stopRef"),
+        property(feature, "category")].join(" ")).includes(needle)).slice(0, OMNIBOX_LIMIT)
+    : [];
+  const sites = [...companies, ...stops];
   const items = [...(authenticated ? searchQuery.data?.items ?? [] : []), ...sites];
   const activeIndex = items.length > 0 ? Math.min(highlightedIndex, items.length - 1) : -1;
 
@@ -115,7 +121,7 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
     if ("geometry" in item) {
       if (item.geometry.type !== "Point") return;
       const [lng, lat] = item.geometry.coordinates;
-      onSelectEnterprise({ layerId: enterpriseLayer.slug, feature: item, at: [lng, lat] });
+      onSelectSite({ layerId: stops.includes(item) ? transportLayer.slug : enterpriseLayer.slug, feature: item, at: [lng, lat] });
       setOpen(false);
       setDraftValue(null);
       setDebouncedQuery("");
@@ -139,10 +145,10 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           name="global-admin-search"
           autoComplete="off"
           aria-autocomplete="list"
-          aria-label={enterprises ? "Tìm địa bàn hoặc doanh nghiệp" : "Tìm nhanh Hà Nội, phường/xã hoặc mã địa bàn"}
+          aria-label={transport ? "Tìm địa bàn và điểm trên bản đồ" : enterprises ? "Tìm địa bàn hoặc doanh nghiệp" : "Tìm nhanh Hà Nội, phường/xã hoặc mã địa bàn"}
           aria-expanded={open}
           aria-controls="gis-omnibox-results"
-          placeholder={enterprises ? "Tìm doanh nghiệp, phường, xã…" : "Tìm phường, xã Hà Nội…"}
+          placeholder={transport ? "Tìm địa bàn, tên hoặc mã điểm…" : enterprises ? "Tìm doanh nghiệp, phường, xã…" : "Tìm phường, xã Hà Nội…"}
           value={inputValue}
           onFocus={() => {
             setOpen(true);
@@ -241,15 +247,15 @@ export function GlobalSearch({ userId, configured, referenceDate, onSelectAdminU
           ) : (
             <ul>
               {items.map((item, index) => "geometry" in item ? (
-                <li key={item.id} role="option" aria-selected={index === activeIndex}>
+                <li key={`${stops.includes(item) ? "stop" : "site"}-${item.id}`} role="option" aria-selected={index === activeIndex}>
                   <button type="button" data-highlighted={index === activeIndex}
                     onMouseEnter={() => setHighlightedIndex(index)} onClick={() => selectItem(item)}>
-                    <EnterpriseIcon size={16} className="gis-omnibox-pin" />
+                    {stops.includes(item) ? <RoadIcon size={16} className="gis-omnibox-pin" /> : <EnterpriseIcon size={16} className="gis-omnibox-pin" />}
                     <span className="gis-omnibox-meta">
                       <strong>{featureName(item)}</strong>
-                      <small>{property(item, "adminUnitName")}</small>
+                      <small>{[property(item, "stopRef"), property(item, "adminUnitName")].filter(Boolean).join(" · ")}</small>
                     </span>
-                    <span className="gis-badge">Doanh nghiệp</span>
+                    <span className="gis-badge">{stops.includes(item) ? property(item, "category") : "Doanh nghiệp"}</span>
                   </button>
                 </li>
               ) : (

@@ -47,7 +47,7 @@ export function formatFeatureSubtitle(
   if (kind === "enterprise") {
     return [property(feature, "siteType"), property(feature, "adminUnitName")].filter(Boolean).join(" · ");
   }
-  if (kind === "poi") {
+  if (kind === "poi" || kind === "transport") {
     const category = typeof props.category === "string" ? props.category : "";
     const adminName = typeof props.adminUnitName === "string" ? props.adminUnitName : "";
     return [category, adminName].filter(Boolean).join(" · ");

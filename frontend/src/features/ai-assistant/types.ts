@@ -16,6 +16,7 @@ export type MapAiAction =
   | { type: "selectAdminUnit"; unitId: string }
   | { type: "flyToBounds"; bounds: LngLatBoundsTuple; maxZoom?: number }
   | { type: "flyToPoint"; lng: number; lat: number; zoom?: number }
+  | { type: "setTransportFilter"; category: string }
   | { type: "toggleLayer"; slug: string; visible: boolean }
   | {
       type: "setPoiFilter";
@@ -174,6 +175,7 @@ export type AiWorkspaceContext = {
     validTo: string | null;
   } | null;
   visibleLayers: string[];
+  transportCategory?: string;
   poiFilter: {
     query: string;
     sector?: string;
@@ -393,6 +395,7 @@ export const AI_ASSISTANT_OUTPUT_SCHEMA = {
               "flyToBounds",
               "flyToPoint",
               "toggleLayer",
+              "setTransportFilter",
               "setPoiFilter",
               "setH3Filter",
               "setDemographicsFilter",
@@ -678,6 +681,11 @@ function parseMapAction(raw: unknown): MapAiAction | null {
       const slug = asString(raw.slug);
       if (!slug || !SLUG_RE.test(slug) || typeof raw.visible !== "boolean") return null;
       return { type: "toggleLayer", slug, visible: raw.visible };
+    }
+    case "setTransportFilter": {
+      if (raw.category !== null && typeof raw.category !== "string") return null;
+      const category = raw.category?.trim() ?? "";
+      return category.length <= 100 ? { type: "setTransportFilter", category } : null;
     }
     case "setPoiFilter": {
       const sector = typeof raw.sector === "string" ? raw.sector.trim().toLowerCase() : undefined;

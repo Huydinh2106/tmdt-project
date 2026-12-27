@@ -52,10 +52,32 @@ Tái tạo bằng `.venv/Scripts/python -m etl.hanoi_roads` trong `python-servic
 | Bộ dữ liệu | Phạm vi & cấu trúc | Nguồn gốc | Giấy phép / Ghi chú |
 | --- | --- | --- | --- |
 | **POI F&B Hà Nội (`source = 'wemap'`)** | 73.805 cơ sở F&B (8 nhóm) phủ 126/126 phường/xã Hà Nội · kỳ `2026-12-06` | WeMap `geocode-1/nearby` (nền OpenStreetMap) qua [pois_fnb_wemap.py](../python-services/etl/pois_fnb_wemap.py) | © WeMap · Data © OpenStreetMap contributors, **ODbL 1.0** |
-| **POI đa ngành Hà Nội (`source = 'osm_geofabrik'`)** | 10.538 POI thuộc 5 ngành bổ sung (`retail`, `health`, `finance`, `education`, `anchor`) sau khi đối chiếu với WeMap | Geofabrik `vietnam-latest.osm.pbf` (node & tâm đa giác area) qua [pois_osm_geofabrik.py](../python-services/etl/pois_osm_geofabrik.py) & [taxonomy.py](../python-services/etl/taxonomy.py) | Data © OpenStreetMap contributors, **ODbL 1.0**; giữ JSONB `attributes` gọn (~130 byte/dòng) và chống trùng `osm_id` với WeMap |
-| **Lưới thị trường H3 đa chỉ số (`source = 'webgis_h3_v2'`)** | 25.958 ô tại Hà Nội, cấp 6–10, kỳ `2026-12-13`. Mỗi ô có nhiều chỉ số (`poiCount`, `sectors: { fnb, retail, health, finance, education, anchor }`, `populationEst` từ WorldPop R2025A, `incomeEst` từ SAE phường/xã). Các ô có giá trị `0` phủ ranh giới Hà Nội ở **Cấp 7–8** theo `H3-04` | Tổng hợp từ `public.pois`, WorldPop R2025A (`CC BY 4.0`) và thu nhập SAE qua [h3_market_grid.py](../python-services/etl/h3_market_grid.py) | ODbL 1.0 (POI) · CC BY 4.0 (WorldPop / `xa.csv`) · Cục Thống kê |
+| **POI đa ngành Hà Nội (`source = 'osm_geofabrik'`)** | 17.541 POI thuộc 5 ngành bổ sung (`retail`, `health`, `finance`, `education`, `anchor`) sau đối chiếu với WeMap | [Geofabrik Việt Nam](https://download.geofabrik.de/asia/vietnam.html), mốc đồng bộ `2026-12-12T21:21:21Z`, qua [pois_osm_geofabrik.py](../python-services/etl/pois_osm_geofabrik.py) và [taxonomy.py](../python-services/etl/taxonomy.py) | © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) |
+| **Lưới thị trường H3 đa chỉ số (`source = 'webgis_h3_v2'`)** | 28.569 ô tại Hà Nội, cấp 6–10, kỳ `2026-12-13`. Mỗi ô có nhiều chỉ số (`poiCount`, `sectors: { fnb, retail, health, finance, education, anchor }`, `populationEst` từ WorldPop R2025A, `incomeEst` từ SAE phường/xã). Các ô có giá trị `0` phủ ranh giới Hà Nội ở **Cấp 7–8** theo `H3-04` | Tổng hợp từ `public.pois`, WorldPop R2025A (`CC BY 4.0`) và thu nhập SAE qua [h3_market_grid.py](../python-services/etl/h3_market_grid.py) | ODbL 1.0 (POI) · CC BY 4.0 (WorldPop / `xa.csv`) · Cục Thống kê |
 
-Đối chiếu ngày 20/12/2026 ghi nhận 84.343 POI từ hai nguồn. Trong đó 84.310 điểm gắn được với 126 phường, xã. Thống kê theo địa bàn chỉ tính các điểm đã gắn mã. Lưới H3 tính cả 33 điểm có tọa độ nhưng chưa khớp ranh giới phường, xã.
+Ngày 22/12/2026, [đợt bổ sung đầu tiên](../python-services/etl/enrich_pois.py) thêm **2.845 điểm tại 122 phường, xã**, đưa danh mục từ 29 lên **82 nhóm** trong 6 ngành. Gồm 1.604 điểm dịch vụ, giao thông, văn hóa và tiện ích (`anchor`), 1.002 điểm bán lẻ và dịch vụ tiêu dùng, 212 điểm giáo dục và nghiên cứu, 22 điểm sức khỏe và 5 điểm tài chính. Trong số điểm mới, 1.157 có địa chỉ, 644 có thương hiệu hoặc đơn vị vận hành và 254 có giờ mở cửa.
+
+Hai đợt bổ sung chỉ lấy đối tượng có tên và thẻ ngành phù hợp (`attributes.osm_tag`), giữ mã OSM và ngày nguồn (`as_of`). Với vùng, dùng điểm nằm trong đa giác, không suy ra cổng vào. Điểm phải thuộc đúng một phường, xã theo địa giới công bố. Loại trùng mã OSM hoặc tên chuẩn hóa trong 60 m, ưu tiên node. Ngưỡng này có thể gộp các chi nhánh gần nhau. Mức độ đầy đủ và thông tin hoạt động phụ thuộc người đóng góp. Không dùng số điểm thay cho số doanh nghiệp đang hoạt động.
+
+Đợt mở rộng tiếp theo bổ sung **5.126 POI** trên cả 126 phường, xã. Trong đó có 4.784 điểm dân cư, dịch vụ và tiện ích, 260 điểm bán lẻ, 71 điểm giáo dục và 11 điểm sức khỏe. [Quy tắc phân nhóm](../python-services/etl/site_tags.py) còn tách các nhóm cũ theo thẻ nguồn, chẳng hạn mầm non, phòng tập thể hình và sân pickleball. Chung cư, khu dân cư, cơ sở công cộng và di tích là địa điểm tham chiếu. Khi đo cạnh tranh, cần lọc đúng nhóm kinh doanh.
+
+Sau khi tách 968 điểm giao thông khỏi danh mục trước đợt mở rộng, Cloud có **91.346 POI thuộc 219 nhóm**, trong đó 91.314 điểm gắn được với 126 phường, xã. Thống kê theo địa bàn chỉ tính các điểm đã gắn mã. Cả 5 cấp H3 tính cả 32 điểm cũ có tọa độ nhưng chưa khớp ranh giới phường, xã. Lưới giữ kỳ 13/12/2026 vì đợt bổ sung dùng cùng bản trích.
+
+### Điểm giao thông Hà Nội
+
+Lớp **Điểm giao thông** có **5.892 điểm thuộc 18 loại** trên 126 phường, xã. Lớp đường thể hiện mạng lưới tuyến riêng. Bảng `public.hanoi_transport_points` và RPC `get_hanoi_transport` dùng [Geofabrik Việt Nam](https://download.geofabrik.de/asia/vietnam.html) lúc `2026-12-12T21:21:21Z`, © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Tọa độ EPSG:4326 theo thứ tự kinh độ, vĩ độ.
+
+| Loại | Số điểm |
+|---|---:|
+| Điểm dừng xe buýt | 4.897 |
+| Trạm xăng, trạm sạc xe điện, tủ đổi pin | 309, 225, 138 |
+| Cho thuê xe đạp, bãi đỗ xe, đăng kiểm xe | 92, 73, 26 |
+| Lối vào ga metro, ga metro, ga đường sắt, ga cáp treo | 41, 20, 22, 2 |
+| Bến xe, điểm đón taxi | 17, 2 |
+| Bến phà, cảng, bến du thuyền | 15, 6, 2 |
+| Nhà ga hàng không, sân bay | 4, 1 |
+
+[Trình trích xuất](../python-services/etl/hanoi_transport.py) chỉ công bố điểm có tên thuộc đúng một phường, xã. Loại các điểm có dấu hiệu đang quy hoạch, thi công, ngừng hoạt động hoặc hạn chế tiếp cận. Ưu tiên bản ghi cũ. Khi trùng loại, tên chuẩn hóa và mã điểm, loại ứng viên mới trong 4 m cho xe buýt và 60 m cho các loại khác. Hai chiều xe buýt có thể có hai điểm dừng. Ga và lối vào ga được tính riêng. Các điểm này không cộng vào POI hoặc H3. Không suy ra lịch chạy, lưu lượng hay tình trạng khai thác từ dữ liệu vị trí.
 
 ## 5. Địa điểm doanh nghiệp Hà Nội
 

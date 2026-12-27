@@ -21,7 +21,8 @@ import { hanoiBounds, hanoiId, hanoiSince } from "@/features/admin-units/hanoi";
 import { decorateWards, metrics, wardPeriod, wardScale, wardSource } from "@/features/demographics/map-metrics";
 import { useAdminExplorerStore } from "@/features/admin-units/store";
 import { choroplethForH3Metric, H3_MIN_ZOOM } from "@/features/h3/types";
-import { defaultCatalog, enterpriseLayer, layerColorOf, type LayerDefinition } from "@/features/layers/catalog";
+import { defaultCatalog, enterpriseLayer, transportLayer, layerColorOf, type LayerDefinition } from "@/features/layers/catalog";
+import { getTransportPoints } from "@/features/transport/repository";
 import { getEnterpriseLocations } from "@/features/enterprises/repository";
 import type { LayerStatus } from "@/features/layers/layer-panel";
 import { getLayerGeoJson, listLayers, type LayerQueryOptions } from "@/features/layers/repository";
@@ -220,6 +221,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   const adminChoroplethMode = useAdminExplorerStore((state) => state.choroplethMode);
   const effectiveAdminLevel: AdminLevel = adminLevelFilter === "auto" ? autoAdminLevel : adminLevelFilter;
 
+  const transportCategory = useMapStore((state) => state.transportCategory);
   const poiFilter = useFilterStore((state) => state.poi);
   const demographicsFilter = useFilterStore((state) => state.demographics);
   const h3Filter = useFilterStore((state) => state.h3);
@@ -232,7 +234,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
   });
 
   const available = useMemo(
-    () => [enterpriseLayer, ...(authenticated ? catalog.data ?? noLayers : defaultCatalog)],
+    () => [transportLayer, enterpriseLayer, ...(authenticated ? catalog.data ?? noLayers : defaultCatalog)],
     [authenticated, catalog.data],
   );
   const layers = useMemo(() => {
@@ -327,7 +329,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     options: LayerQueryOptions,
   ): MapViewport {
     // All 126 wards fit in one response. Panning must not change the administrative scope.
-    if (layer.kind === "admin" || layer.kind === "demographics" || layer.kind === "enterprise") return HANOI_VIEWPORT;
+    if (layer.kind === "admin" || layer.kind === "demographics" || layer.kind === "enterprise" || layer.kind === "transport") return HANOI_VIEWPORT;
 
     const canonicalZoom = 10;
     if (userId) {
@@ -357,6 +359,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
             return {
               queryKey: ["layer-geojson", userId, layer.slug, options, targetViewport],
               queryFn: async ({ signal }: { signal: AbortSignal }) => {
+                if (layer.kind === "transport") return getTransportPoints(signal);
                 if (layer.kind === "enterprise") return getEnterpriseLocations(authenticated, signal);
                 const raw = await getLayerGeoJson(layer.slug, targetViewport, options, signal);
                 if (layer.kind === "demographics") return decorateWards(raw);
@@ -371,6 +374,24 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         : [],
     combine,
   });
+
+  // A pan changes the viewport for other layers. Keep the city-wide source stable
+  // so the map does not rebuild thousands of clusters on every pan.
+  const transportData = queries.data[queriedLayers.findIndex(({ kind }) => kind === "transport")];
+  const transportView = useMemo(() => {
+    if (!transportData) return null;
+    const counts = new Map<string, number>();
+    const features = transportData.features.filter(({ properties }) => {
+      const category: unknown = properties?.category;
+      if (typeof category !== "string") return false;
+      counts.set(category, (counts.get(category) ?? 0) + 1);
+      return !transportCategory || category === transportCategory;
+    });
+    return {
+      data: transportCategory ? { type: "FeatureCollection" as const, features } : transportData,
+      categories: [...counts].sort(([a], [b]) => a.localeCompare(b, "vi")),
+    };
+  }, [transportData, transportCategory]);
 
   const layerMetrics = useMemo(() => {
     const statuses = new Map<string, LayerStatus>();
@@ -407,7 +428,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
         continue;
       }
 
-      const collection = queries.data[idx];
+      const collection = layer.kind === "transport" ? transportView?.data : queries.data[idx];
       if (queries.errors[idx]) {
         statuses.set(layer.slug, { state: "error", retry: queries.refetchers[idx] });
         if (collection && !queries.placeholder[idx]) {
@@ -423,6 +444,15 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
 
       if (!queries.fetching[idx] && !queries.placeholder[idx]) {
         settledLayers.add(layer.slug);
+      }
+
+      if (layer.kind === "transport") {
+        statuses.set(layer.slug, {
+          state: "ready", count: collection.features.length, limited: false,
+          categories: transportView?.categories,
+        });
+        results.set(layer.slug, collection);
+        continue;
       }
 
       const layerLimit = limitForLayerKind(layer.kind);
@@ -443,6 +473,7 @@ export function useWorkspaceData(userId: string | null, configured: boolean) {
     queries.fetching,
     queries.placeholder,
     queries.refetchers,
+    transportView,
     rawViewport,
     settings,
     userId,

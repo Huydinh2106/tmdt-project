@@ -4,6 +4,12 @@
 
 Tài liệu gốc cần đọc kèm: [AGENTS.md](../../AGENTS.md), [03-diem-quan-tam-poi.md](03-diem-quan-tam-poi.md) (yêu cầu `POI-01`–`POI-04`), [TEAM_MODULE_GUIDE.md](../TEAM_MODULE_GUIDE.md).
 
+## Cập nhật đa ngành ngày 22/12/2026
+
+Cloud có **91.346 POI thuộc 219 nhóm** sau hai đợt bổ sung và tách điểm giao thông. Giữ nguyên 73.805 điểm F&B. Cả 5 cấp H3 từ 6 đến 10 khớp tổng POI và tổng từng ngành. Tab **Địa điểm** cho phép chọn ngành hoặc mở **Tất cả nhóm** theo bảng chữ cái. Chi tiết hiển thị thương hiệu và giờ mở cửa khi có.
+
+Trong **Lớp bản đồ**, bật **Điểm giao thông** để lọc 18 loại, tìm theo tên hoặc mã, mở chi tiết và hỏi WebGIS AI. Lớp có 5.892 điểm, hoạt động độc lập với đường giao thông. Công cụ `search_hanoi_transport` lọc theo địa bàn, loại, từ khóa và bán kính. Kiểm tra với quyền `authenticated` cho kết quả 20 ga metro và 5 điểm tiêm chủng. Xem [nguồn và cách đếm](../DATA_SOURCES.md) và [quy trình nạp bổ sung](../../python-services/README.md).
+
 ## 1. Mục tiêu và phạm vi
 
 - **Nhiệm vụ:** tìm và lọc cửa hàng, cơ sở kinh doanh trên bản đồ; xem chi tiết; thống kê theo khu vực.

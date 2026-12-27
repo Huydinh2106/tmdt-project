@@ -20,6 +20,15 @@ function propString(value: unknown): string | null {
   return typeof value === "string" && value.trim() ? value : null;
 }
 
+const dayLabels: Record<string, string> = {
+  Mo: "T2", Tu: "T3", We: "T4", Th: "T5", Fr: "T6", Sa: "T7", Su: "CN", PH: "Ngày lễ", off: "nghỉ",
+};
+
+function formatHours(hours: string): string {
+  if (hours === "24/7") return "Cả ngày, mọi ngày";
+  return hours.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH|off)\b/g, (day) => dayLabels[day]);
+}
+
 function formatRadius(meters: number): string {
   return meters >= 1000 ? `${number.format(meters / 1000)} km` : `${number.format(meters)} m`;
 }
@@ -52,7 +61,7 @@ export function PoiDetail({ selection, userId, onNavigateTab }: FeatureDetailPro
     staleTime: 5 * 60 * 1000,
   });
 
-  const detail = detailQuery.data ?? null;
+  const detail = detailQuery.data?.id === id ? detailQuery.data : null;
   const category = detail?.category ?? propString(props.category);
   const ward = detail?.adminUnitName ?? propString(props.adminUnitName);
   const address =
@@ -117,6 +126,18 @@ export function PoiDetail({ selection, userId, onNavigateTab }: FeatureDetailPro
             )}
           </dd>
         </div>
+        {detail?.brand && detail.brand !== detail.name && (
+          <div>
+            <dt>Thương hiệu / đơn vị</dt>
+            <dd>{detail.brand}</dd>
+          </div>
+        )}
+        {detail?.openingHours && (
+          <div>
+            <dt>Giờ mở cửa</dt>
+            <dd>{formatHours(detail.openingHours)}</dd>
+          </div>
+        )}
         <div>
           <dt>Địa chỉ</dt>
           <dd>{detailQuery.isPending && userId && id ? "Đang tải…" : address ?? "Chưa có địa chỉ"}</dd>

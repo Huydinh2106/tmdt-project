@@ -29,6 +29,7 @@ import { CustomLayerDetail } from "@/features/custom-layers/custom-layer-detail"
 import { useFilterStore } from "@/stores/filter-store";
 import { metrics, wardPeriod } from "@/features/demographics/map-metrics";
 import { DemographicsDetail } from "@/features/demographics/demographics-detail";
+import { TransportDetail } from "@/features/transport/transport-detail";
 import { EnterpriseDetail } from "@/features/enterprises/enterprise-detail";
 import { H3Detail } from "@/features/h3/h3-detail";
 import { layerColorOf } from "@/features/layers/catalog";
@@ -142,6 +143,8 @@ export function DetailDrawer(props: FeatureDetailProps) {
     } else if (layer?.kind === "admin") {
       if (activeAdminUnit) onSelectAdminUnit(activeAdminUnit);
       prompt = `Tóm tắt thị trường, dân số, thu nhập và cơ cấu điểm quan tâm (POI) của ${name}`;
+    } else if (layer?.kind === "transport") {
+      prompt = `Phân tích khả năng tiếp cận quanh ${name} (${lng}, ${lat}). Tìm các điểm giao thông trong 500 m và phân tích riêng các nhóm địa điểm kinh doanh quanh đây.`;
     } else if (layer?.kind === "poi") {
       prompt = `Phân tích bán kính 2 km quanh ${name} (tọa độ ${lng}, ${lat})`;
     } else if (layer?.kind === "h3") {
@@ -364,6 +367,8 @@ export function DetailDrawer(props: FeatureDetailProps) {
           <AdminUnitDetail {...props} />
         ) : layer?.kind === "demographics" ? (
           <DemographicsDetail {...props} />
+        ) : layer?.kind === "transport" ? (
+          <TransportDetail feature={selection.feature} />
         ) : layer?.kind === "enterprise" ? (
           <EnterpriseDetail feature={selection.feature} />
         ) : layer?.kind === "poi" ? (

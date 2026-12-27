@@ -1142,8 +1142,9 @@ export function MapWorkspace({
 
         <div className="gis-header-center">
           <GlobalSearch
+            transport={data.overlays.find((overlay) => overlay.kind === "transport")?.data}
             enterprises={data.overlays.find((overlay) => overlay.kind === "enterprise")?.data}
-            onSelectEnterprise={(selection) => {
+            onSelectSite={(selection) => {
               handleSelectFeature(selection);
               focusPoint(selection.at, 16);
             }}

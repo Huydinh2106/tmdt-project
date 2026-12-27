@@ -166,6 +166,8 @@ export async function getPoiDetail(
     id,
     name,
     category,
+    brand: asString(attributes.brand),
+    openingHours: asString(attributes.opening_hours),
     address: asString(attributes.address),
     housenumber: asString(attributes.housenumber),
     street: asString(attributes.street),

@@ -1,4 +1,4 @@
-﻿export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   // Allows to automatically instantiate createClient with right options
@@ -382,6 +382,99 @@ export type Database = {
         };
         Relationships: [];
       };
+      hanoi_enterprise_locations: {
+        Row: {
+          address: string | null;
+          admin_unit_id: string;
+          as_of: string;
+          geom: unknown;
+          location_method: string;
+          name: string;
+          osm_ref: string;
+          site_type: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          address?: string | null;
+          admin_unit_id: string;
+          as_of: string;
+          geom: unknown;
+          location_method: string;
+          name: string;
+          osm_ref: string;
+          site_type: string;
+        };
+        Update: {
+          address?: string | null;
+          admin_unit_id?: string;
+          as_of?: string;
+          geom?: unknown;
+          location_method?: string;
+          name?: string;
+          osm_ref?: string;
+          site_type?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hanoi_enterprise_locations_admin_unit_id_fkey";
+            columns: ["admin_unit_id"];
+            isOneToOne: false;
+            referencedRelation: "admin_units";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      hanoi_transport_points: {
+        Row: {
+          address: string | null;
+          admin_unit_id: string | null;
+          as_of: string;
+          category: string;
+          geom: unknown;
+          name: string;
+          operator_name: string | null;
+          original_poi: Json | null;
+          osm_ref: string;
+          published: boolean;
+          stop_ref: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          address?: string | null;
+          admin_unit_id?: string | null;
+          as_of: string;
+          category: string;
+          geom: unknown;
+          name: string;
+          operator_name?: string | null;
+          original_poi?: Json | null;
+          osm_ref: string;
+          published?: boolean;
+          stop_ref?: string | null;
+        };
+        Update: {
+          address?: string | null;
+          admin_unit_id?: string | null;
+          as_of?: string;
+          category?: string;
+          geom?: unknown;
+          name?: string;
+          operator_name?: string | null;
+          original_poi?: Json | null;
+          osm_ref?: string;
+          published?: boolean;
+          stop_ref?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "hanoi_transport_points_admin_unit_id_fkey";
+            columns: ["admin_unit_id"];
+            isOneToOne: false;
+            referencedRelation: "admin_units";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       layer_catalog: {
         Row: {
           color: string | null;
@@ -617,7 +710,6 @@ export type Database = {
         Returns: number;
       };
       get_admin_unit_detail: { Args: { unit_id: string }; Returns: Json };
-      get_hanoi_enterprises: { Args: Record<PropertyKey, never>; Returns: Json };
       get_area_report_poi: {
         Args: {
           p_admin_unit_id?: string;
@@ -630,6 +722,11 @@ export type Database = {
       };
       get_area_report_radius_estimates: {
         Args: { p_lat: number; p_lng: number; p_radius_meters: number };
+        Returns: Json;
+      };
+      get_hanoi_enterprises: { Args: Record<PropertyKey, never>; Returns: Json };
+      get_hanoi_transport: {
+        Args: { p_category?: string; p_unit_id?: string };
         Returns: Json;
       };
       get_layer_geojson: {
@@ -700,6 +797,19 @@ export type Database = {
       poi_resolve_scope: {
         Args: { p_admin_unit_id: string };
         Returns: Record<string, unknown>;
+      };
+      rank_h3_potential: {
+        Args: {
+          p_east: number;
+          p_metric: string;
+          p_north: number;
+          p_period: string;
+          p_resolution: number;
+          p_source: string;
+          p_south: number;
+          p_west: number;
+        };
+        Returns: Json;
       };
       rank_market_units: {
         Args: {

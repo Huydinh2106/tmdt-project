@@ -1,7 +1,7 @@
 """Offline Hanoi multi-sector POI ETL powered by Geofabrik Vietnam OSM PBF.
 
 Downloads ``vietnam-latest.osm.pbf`` once into ``python-services/.cache/osm/`` (zero API limits,
-Data © OpenStreetMap contributors, ODbL 1.0), streams both point nodes and polygon centroids
+Data © OpenStreetMap contributors, ODbL 1.0), streams both nodes and points on polygons
 (hospitals, schools, universities, malls, parks, buildings) in a single pass with ``osmium``,
 classifies them into the 6 standardized business sectors, attaches post-2025 ``admin_unit_id``
 via spatial join, deduplicates node/way overlaps, and writes compact JSONB attributes.
@@ -29,8 +29,8 @@ from pathlib import Path
 from typing import Any
 
 import osmium
-from shapely import STRtree
-from shapely.geometry import Point, box
+from shapely import STRtree, from_wkb
+from shapely.geometry import Point
 from shapely.prepared import prep
 
 from .db_env import (
@@ -41,16 +41,20 @@ from .db_env import (
     redact,
     sql_literal,
 )
+from .site_tags import SITE_TAGS, cached_transport, site_classification
 from .taxonomy import (
     CACHE_ROOT,
     DEFAULT_METRO_CODES,
     HANOI_NAME,
     MetroWard,
     SECTOR_ORDER,
+    TRADE_TAGS,
+    classify_original,
     classify_osm_poi,
     compact_osm_attributes,
     load_metro_units,
     normalize_vi,
+    trade_tag,
 )
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -69,16 +73,25 @@ UA = "tmdt-webgis-etl/0.2 (+https://github.com/Huydinh2106/tmdt-project)"
 
 # Quick pre-filter keys so osmium ignores millions of highway/building-only objects instantly.
 RELEVANT_KEYS = frozenset({
-    "amenity",
-    "shop",
-    "healthcare",
-    "tourism",
-    "office",
-    "leisure",
+    *TRADE_TAGS, *SITE_TAGS,
     "railway",
     "public_transport",
     "aeroway",
 })
+
+# Name and trade conflict, private label or duplicate in this specific extract.
+REVIEW_EXCLUSIONS = {
+    "2026-12-12": {
+        "node/2545040274", "node/2945460695", "node/3490140934", "node/4213658790",
+        "node/4368900990", "node/4440046591", "node/8360657746", "node/8747127389",
+        "node/12492312479", "node/998227753", "node/1074742317", "node/4913875432",
+        "node/5377896021", "node/8320483364", "node/4783069521", "node/9805222061",
+        "way/1230069746", "node/4888882768", "way/1507597289", "way/1452309088",
+        "node/10856178293", "way/1108952389",
+        # Same normalized name within 60 m of a migrated charger or car park.
+        "way/1117030203", "way/1307631418",
+    }
+}
 
 
 def download_pbf(*, offline: bool = False) -> Path:
@@ -110,7 +123,7 @@ def download_pbf(*, offline: bool = False) -> Path:
 
 
 def _default_name(tags: dict[str, str], category: str) -> str:
-    for key in ("name:vi", "name", "brand", "operator", "official_name"):
+    for key in ("name:vi", "name", "official_name", "brand", "operator"):
         val = (tags.get(key) or "").strip()
         if val:
             return val
@@ -140,6 +153,7 @@ class MetroPoiCollector(osmium.SimpleHandler):
         super().__init__()
         self.metro_bboxes = metro_bboxes
         self.allowed_sectors = allowed_sectors
+        self.factory = osmium.geom.WKBFactory()
         self.raw_candidates: list[dict[str, Any]] = []
         self.scanned_nodes = 0
         self.scanned_areas = 0
@@ -163,7 +177,7 @@ class MetroPoiCollector(osmium.SimpleHandler):
         if not has_relevant:
             return
 
-        name_hint = (tags.get("name:vi") or tags.get("name") or tags.get("brand") or tags.get("operator") or "").strip()
+        name_hint = _default_name(tags, "")
         classified = classify_osm_poi(name_hint, tags)
         if classified is None:
             return
@@ -198,26 +212,17 @@ class MetroPoiCollector(osmium.SimpleHandler):
         self.scanned_areas += 1
         if len(a.tags) == 0:
             return
-        # Fast tag check before iterating outer ring coordinates
+        # A vertex average can fall outside a concave site or inside a courtyard.
         if not any(k in a.tags for k in RELEVANT_KEYS) and a.tags.get("building") != "office":
             return
         try:
-            lons: list[float] = []
-            lats: list[float] = []
-            for ring in a.outer_rings():
-                for node_ref in ring:
-                    if node_ref.location.valid():
-                        lons.append(node_ref.location.lon)
-                        lats.append(node_ref.location.lat)
-                break  # Primary outer ring centroid is sufficient and fast
-            if not lons:
+            point = from_wkb(self.factory.create_multipolygon(a)).representative_point()
+            if point.is_empty:
                 return
-            lon = sum(lons) / len(lons)
-            lat = sum(lats) / len(lats)
-        except osmium.InvalidLocationError:
+        except (osmium.InvalidLocationError, RuntimeError):
             return
         kind = "way" if a.from_way() else "relation"
-        self._maybe_collect(kind, a.orig_id(), lon, lat, a.tags)
+        self._maybe_collect(kind, a.orig_id(), point.x, point.y, a.tags)
 
 
 def extract_metro_pois(
@@ -239,8 +244,14 @@ def extract_metro_pois(
 
     metro_bboxes = [(code, province_geoms[code].bounds) for code in province_codes]
     collector = MetroPoiCollector(metro_bboxes, allowed_sectors)
-    print(f"Đang quét {pbf_path.name} bằng osmium (nodes + area centroids) ...", flush=True)
-    collector.apply_file(str(pbf_path), locations=True, idx="flex_mem")
+    snapshot = osmium.io.Reader(str(pbf_path)).header().get("osmosis_replication_timestamp")
+    if not snapshot:
+        raise ValueError("Thiếu mốc đồng bộ trong tiêu đề PBF.")
+    print(f"Đang quét {pbf_path.name} ({snapshot}) ...", flush=True)
+    collector.apply_file(str(pbf_path), locations=True, idx="flex_mem", filters=[
+        osmium.filter.KeyFilter(*RELEVANT_KEYS, "building"),
+        osmium.filter.KeyFilter("name", "name:vi", "official_name", "brand", "operator", "amenity"),
+    ])
     print(
         f"  ... quét xong trong {time.monotonic() - started:.1f}s: "
         f"{len(collector.raw_candidates):,} ứng viên trong bbox Hà Nội.",
@@ -262,12 +273,27 @@ def extract_metro_pois(
     collector.raw_candidates.sort(key=lambda item: (-item["priority"], item["osm_ref"]))
 
     for cand in collector.raw_candidates:
+        if cand["osm_ref"] in REVIEW_EXCLUSIONS.get(snapshot[:10], set()):
+            dropped["loại sau đối chiếu"] += 1
+            continue
+        tag = trade_tag(cand["tags"])
+        original = classify_original(cand["name"], cand["tags"])
+        if original is None:
+            site = site_classification(cand["tags"], normalize_vi(cand["name"]))
+            if not site or not any(cand["tags"].get(k) for k in ("name", "name:vi", "official_name")):
+                continue
+            tag = site[2]
+        is_trade = tag is not None and (not original or TRADE_TAGS[tag[0]][tag[1]] == original)
         lon, lat = cand["lon"], cand["lat"]
         pt = Point(lon, lat)
 
         # Find exact ward first via STRtree; fall back to province polygon if near boundary edge.
         matched_ward: MetroWard | None = None
-        for idx in ward_tree.query(pt, predicate="intersects"):
+        matches = ward_tree.query(pt, predicate="intersects")
+        if is_trade and (len(matches) != 1 or not prov_prepped["01"].contains(pt)):
+            dropped["nhóm bổ sung không khớp duy nhất một phường/xã"] += 1
+            continue
+        for idx in matches:
             matched_ward = wards[idx]
             break
 
@@ -304,6 +330,11 @@ def extract_metro_pois(
             province_code=pcode,
             fetched_at=fetched_at,
         )
+        if is_trade and tag:
+            attrs["osm_tag"] = "=".join(tag)
+            attrs["as_of"] = snapshot[:10]
+            if cand["tags"].get("sport"):
+                attrs["sport"] = cand["tags"]["sport"]
         features.append(
             {
                 "type": "Feature",
@@ -313,6 +344,7 @@ def extract_metro_pois(
                     "name": cand["name"],
                     "sector": cand["sector"],
                     "category": cand["category"],
+                    **({"previous_category": original[1]} if original and original[1] != cand["category"] else {}),
                     "province_code": pcode,
                     "admin_unit_id": matched_ward.id if matched_ward else None,
                     "admin_unit_name": matched_ward.name if matched_ward else None,
@@ -336,6 +368,7 @@ def extract_metro_pois(
         "source": SOURCE,
         "licence": "Data © OpenStreetMap contributors, ODbL 1.0 (via Geofabrik)",
         "pbf_file": pbf_path.name,
+        "pbf_snapshot": snapshot,
         "pbf_fetched_at": fetched_at,
         "elapsed_seconds": round(time.monotonic() - started, 1),
         "provinces": list(province_codes),
@@ -608,6 +641,7 @@ def main() -> int:
             feature for feature in json.loads(OUTPUT_GEOJSON.read_text(encoding="utf-8"))["features"]
             if feature["properties"].get("province_code") in province_codes
             and feature["properties"].get("attributes", {}).get("province_code") in province_codes
+            and not cached_transport(feature["properties"])
         ]
         print(f"Đọc {len(features):,} POI từ {OUTPUT_GEOJSON.name}.", flush=True)
     else:

@@ -1,3 +1,4 @@
+import { summarizeTransport, transportInput } from "./transport.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { readFile } from "node:fs/promises";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
@@ -100,6 +101,9 @@ server.registerTool(
           slug: "doanh-nghiep", kind: "enterprise", name: "Doanh nghiệp Hà Nội",
           description: "Địa điểm doanh nghiệp có tọa độ, tra cứu theo tên và địa bàn.",
         }, {
+          slug: "diem-giao-thong", kind: "transport", name: "Điểm giao thông",
+          description: "Điểm dừng, ga, bến, bãi đỗ, trạm xăng, trạm sạc và tủ đổi pin. Tách khỏi POI.",
+        }, {
           slug: "duong-giao-thong", kind: "roads", name: "Đường giao thông Hà Nội",
           description: "Trục chính, đường liên khu vực và đường nội bộ.",
         }],
@@ -168,6 +172,26 @@ server.registerTool(
       });
     } catch {
       return failText("Chưa thể tra cứu địa điểm doanh nghiệp.");
+    }
+  },
+);
+
+server.registerTool(
+  "search_hanoi_transport",
+  {
+    description: "Đếm và tìm điểm giao thông Hà Nội theo loại, địa bàn, tên hoặc bán kính. Bỏ category để xem danh mục và số lượng. Điểm giao thông tách khỏi POI và lưới thị trường.",
+    inputSchema: transportInput,
+    annotations: READ_ONLY_TOOL_ANNOTATIONS,
+  },
+  async (args) => {
+    try {
+      const { data, error } = await createUserScopedSupabase().rpc("get_hanoi_transport", {
+        p_unit_id: args.unitId ?? null, p_category: args.category ?? null,
+      });
+      if (error) return failText(errorMessage(error));
+      return okJson(summarizeTransport(data, args));
+    } catch {
+      return failText("Chưa thể tra cứu điểm giao thông.");
     }
   },
 );

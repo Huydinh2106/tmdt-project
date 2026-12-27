@@ -1374,7 +1374,7 @@ function makeController(
         ? (["interpolate", ["linear"], ["zoom"], 13.8, 0, 15.2, opacity] as unknown as ExpressionSpecification)
         : opacity,
     );
-    if (kind === "poi" || kind === "enterprise") {
+    if (kind === "poi" || kind === "enterprise" || kind === "transport") {
       map.setPaintProperty(layerId(id, "point"), "circle-stroke-width", isSatellite ? 1.8 : 1.5);
       map.setPaintProperty(layerId(id, "point"), "circle-stroke-color", "#ffffff");
     } else if (kind === "custom") {
@@ -1785,7 +1785,7 @@ function makeController(
             : [event.lngLat.lng, event.lngLat.lat];
 
         const ownerOverlay = overlays.get(id);
-        if ((ownerOverlay?.kind === "poi" || ownerOverlay?.kind === "enterprise") && map.getZoom() >= 14.2) {
+        if ((ownerOverlay?.kind === "poi" || ownerOverlay?.kind === "enterprise" || ownerOverlay?.kind === "transport") && map.getZoom() >= 14.2) {
           const poiHitLayers = [layerId(id, "point"), layerId(id, "poi-symbol")].filter((lid) =>
             Boolean(map.getLayer(lid)),
           );
@@ -1847,7 +1847,7 @@ function makeController(
                     ? entry.feature.properties.category
                     : null;
                 const dot = document.createElement("i");
-                dot.style.backgroundColor = ownerOverlay.kind === "enterprise" ? ownerOverlay.color : poiCategoryColor(cat);
+                dot.style.backgroundColor = ownerOverlay.kind === "poi" ? poiCategoryColor(cat) : ownerOverlay.color;
                 btn.appendChild(dot);
 
                 const meta = document.createElement("span");
@@ -1974,7 +1974,7 @@ function makeController(
           if (previous) removeOverlay(id);
           const sourceData = prepareSourceData(overlay);
           const isPoi = kind === "poi";
-          const clusteredPoints = isPoi || kind === "enterprise";
+          const clusteredPoints = isPoi || kind === "enterprise" || kind === "transport";
           const isPoiHeatmap = isPoi && overlay.poiMode === "heatmap";
           const isPolygonGrid = kind === "admin" || kind === "demographics" || kind === "h3";
           map.addSource(
@@ -1986,7 +1986,7 @@ function makeController(
                   maxzoom: 16,
                   tolerance: 0.35,
                   cluster: true,
-                  clusterMaxZoom: kind === "enterprise" && fallbackBasemap ? 12 : 14,
+                  clusterMaxZoom: !isPoi && fallbackBasemap ? 12 : 14,
                   clusterRadius: 44,
                   ...(isPoi ? { clusterProperties: buildPoiClusterProperties() } : fallbackBasemap ? {
                     attribution: '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap</a>',

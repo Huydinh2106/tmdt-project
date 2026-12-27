@@ -177,10 +177,7 @@ export function PoiPanel({
   const allCategories = catalogQuery.data?.byCategory ?? [];
   const allSectors = catalogQuery.data?.bySector ?? [];
   const quickChipCategories = allCategories.slice(0, TOP_CHIP_CATEGORIES);
-  const overflowCategories = allCategories.slice(TOP_CHIP_CATEGORIES);
-  const activeOverflowCategory = Boolean(
-    poiFilter.category && !quickChipCategories.some((c) => c.category === poiFilter.category),
-  );
+  const categoryOptions = [...allCategories].sort((a, b) => a.category.localeCompare(b.category, "vi"));
 
   const scopeShort =
     usingAdminScope && selectedAdminUnit
@@ -287,7 +284,7 @@ export function PoiPanel({
             <PanelSearchInput
               name="poi-query"
               ariaLabel="Tìm địa điểm theo tên"
-              placeholder="Tìm quán phở, cà phê, nhà hàng…"
+              placeholder="Tìm địa điểm theo tên…"
               value={queryValue}
               onChange={(next) => setQueryDraft(next)}
               onClear={clearQuery}
@@ -328,6 +325,31 @@ export function PoiPanel({
             </div>
           )}
 
+          {(categoryOptions.length > 0 || poiFilter.category) && (
+            <div className="gis-filter-form" style={{ marginBottom: 0 }}>
+              <label>
+                <span className="sr-only">Lọc theo nhóm địa điểm</span>
+                <span className="gis-field">
+                  <select
+                    aria-label="Nhóm địa điểm"
+                    value={poiFilter.category}
+                    onChange={(event) => pickCategory(event.target.value)}
+                  >
+                    <option value="">Tất cả nhóm ({categoryOptions.length})</option>
+                    {categoryOptions.map(({ category, count }) => (
+                      <option key={category} value={category}>
+                        {category} ({number.format(count)})
+                      </option>
+                    ))}
+                    {poiFilter.category && !categoryOptions.some((c) => c.category === poiFilter.category) && (
+                      <option value={poiFilter.category}>{poiFilter.category}</option>
+                    )}
+                  </select>
+                </span>
+              </label>
+            </div>
+          )}
+
           {allCategories.length > 0 && (
             <div className="gis-chip-strip" role="group" aria-label="Lọc nhanh nhóm địa điểm">
               <button
@@ -359,27 +381,6 @@ export function PoiPanel({
                   </button>
                 );
               })}
-
-              {(overflowCategories.length > 0 || activeOverflowCategory) && (
-                <select
-                  aria-label="Chọn nhóm địa điểm khác"
-                  className={styles.moreCategorySelect}
-                  data-active={activeOverflowCategory}
-                  value={activeOverflowCategory ? poiFilter.category : ""}
-                  onChange={(event) => pickCategory(event.target.value)}
-                >
-                  <option value="">Nhóm khác ({overflowCategories.length})…</option>
-                  {overflowCategories.map(({ category, count }) => (
-                    <option key={category} value={category}>
-                      {category} ({number.format(count)})
-                    </option>
-                  ))}
-                  {activeOverflowCategory &&
-                    !overflowCategories.some((c) => c.category === poiFilter.category) && (
-                      <option value={poiFilter.category}>{poiFilter.category}</option>
-                    )}
-                </select>
-              )}
             </div>
           )}
 

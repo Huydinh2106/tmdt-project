@@ -56,6 +56,11 @@ export async function executeMapAiActions(
         mapStore.setLayerSetting(action.slug, { visible: action.visible });
         appliedCount += 1;
         break;
+      case "setTransportFilter":
+        mapStore.setTransportCategory(action.category);
+        mapStore.setLayerSetting("diem-giao-thong", { visible: true });
+        appliedCount += 1;
+        break;
       case "setPoiFilter":
         filterStore.setPoiFilter({
           sector: action.sector ?? "",
