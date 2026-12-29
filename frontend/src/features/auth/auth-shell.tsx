@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowLeftIcon } from "@/components/icons";
 import { Brand } from "@/components/layout/brand";
+import { cn } from "@/lib/utils";
+import home from "@/features/home/home.module.css";
 import { signInWithGoogle } from "./actions";
 import { FormAlert } from "./form-fields";
 import styles from "./auth.module.css";
@@ -37,19 +39,19 @@ export function AuthShell({ title, subtitle, configured, oauthError, googleLabel
   children: ReactNode;
 }) {
   return (
-    <main className={styles.page}>
-      <div aria-hidden="true" className={styles.backdrop} />
+    <main className={cn(home.page, styles.page)}>
+      <div aria-hidden="true" className={home.pageGridBackdrop} />
 
       <header className={styles.topbar}>
         <Brand />
-        <Link href="/" className={styles.homeLink}><ArrowLeftIcon size={16} /> Về trang chủ</Link>
+        <Link href="/" className={home.btnSecondary}><ArrowLeftIcon size={16} /> Về trang chủ</Link>
       </header>
 
       <div className={styles.main}>
         <div className={styles.intro}>
-          <span className={styles.pill}>Nền tảng Phân tích Không gian &amp; Thị trường Hà Nội</span>
-          <p className={styles.introTitle}>Định vị cơ hội thị trường trên <span className={styles.accent}>bản đồ số Hà Nội</span></p>
-          <p className={styles.introText}>Khám phá địa bàn, điểm kinh doanh và các chỉ tiêu thị trường trên WeMap.</p>
+          <span className={home.heroPill}>Nền tảng Phân tích Không gian &amp; Thị trường Hà Nội</span>
+          <p className={styles.introTitle}>Định vị cơ hội thị trường trên <span className={home.heroAccent}>bản đồ số Hà Nội</span></p>
+          <p className={styles.introText}>Khám phá địa bàn, điểm kinh doanh và các chỉ tiêu thị trường của Hà Nội.</p>
           <ul className={styles.features}>
             {highlights.map((item) => (
               <li key={item.title} className={styles.feature}>
@@ -67,7 +69,7 @@ export function AuthShell({ title, subtitle, configured, oauthError, googleLabel
             <div className={styles.cardBody}>
               {configured ? children : (
                 <p role="status" className={styles.notice}>
-                  Supabase chưa được cấu hình. Bạn vẫn có thể mở không gian bản đồ.
+                  Dịch vụ đăng nhập tạm thời chưa khả dụng. Bạn vẫn có thể mở bản đồ.
                 </p>
               )}
 

@@ -3,6 +3,7 @@
 import { IconLock } from "@tabler/icons-react";
 import { useEffect, useId, useState, type InputHTMLAttributes, type ReactNode, type Ref } from "react";
 import { AlertIcon, EyeIcon, SpinnerIcon, EyeOffIcon, ICON_STROKE, MailIcon, UserIcon, type AppIconComponent } from "@/components/icons";
+import home from "@/features/home/home.module.css";
 import { cn } from "@/lib/utils";
 import styles from "./auth.module.css";
 import { maxPasswordLength, minPasswordLength, resendCooldownSeconds } from "./password-rules";
@@ -162,7 +163,7 @@ export const inlineLinkClass = styles.link;
 /** Nút gửi biểu mẫu: hiện vòng quay và đổi chữ khi đang xử lý. */
 export function SubmitButton({ pending, label, pendingLabel }: { pending: boolean; label: string; pendingLabel: string }) {
   return (
-    <button type="submit" disabled={pending} className={styles.submit}>
+    <button type="submit" disabled={pending} className={cn(home.btnPrimary, home.btnLg, styles.fullButton)}>
       {pending && <SpinnerIcon size={16} className="animate-spin" />}
       {pending ? pendingLabel : label}
     </button>
